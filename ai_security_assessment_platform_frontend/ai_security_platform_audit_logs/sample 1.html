@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AegisAI — Audit Logs</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "primary-fixed-dim": "#2fd9f4",
+            "on-tertiary-fixed": "#002114",
+            "surface-container-highest": "#31353f",
+            "on-secondary": "#381385",
+            "secondary-fixed-dim": "#cebdff",
+            "inverse-on-surface": "#2c303a",
+            "error": "#ffb4ab",
+            "on-surface": "#dfe2ef",
+            "primary-fixed": "#a2eeff",
+            "on-tertiary": "#003825",
+            "surface-container-low": "#181b25",
+            "surface-variant": "#31353f",
+            "tertiary-container": "#3dd99e",
+            "error-container": "#93000a",
+            "on-primary-fixed-variant": "#004e5a",
+            "outline-variant": "#3c494c",
+            "primary": "#8aebff",
+            "primary-container": "#22d3ee",
+            "surface-tint": "#2fd9f4",
+            "on-error-container": "#ffdad6",
+            "on-background": "#dfe2ef",
+            "on-tertiary-fixed-variant": "#005137",
+            "secondary-container": "#4f319c",
+            "on-secondary-fixed": "#21005e",
+            "on-primary-fixed": "#001f25",
+            "surface-container-lowest": "#0a0e17",
+            "surface": "#0f131c",
+            "on-primary": "#00363e",
+            "surface-container": "#1c1f29",
+            "tertiary": "#61f6b9",
+            "surface-bright": "#353943",
+            "outline": "#859397",
+            "on-primary-container": "#005763",
+            "surface-container-high": "#262a34",
+            "inverse-primary": "#006877",
+            "surface-dim": "#0f131c",
+            "on-error": "#690005",
+            "on-secondary-fixed-variant": "#4f319c",
+            "on-tertiary-container": "#005a3e",
+            "background": "#0f131c",
+            "on-secondary-container": "#bea8ff",
+            "inverse-surface": "#dfe2ef",
+            "tertiary-fixed": "#68fcbf",
+            "on-surface-variant": "#bbc9cd",
+            "secondary-fixed": "#e8ddff",
+            "tertiary-fixed-dim": "#45dfa4",
+            "secondary": "#cebdff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "margin": "1.5rem",
+            "space-xl": "2rem",
+            "space-lg": "1.5rem",
+            "space-md": "1rem",
+            "gutter": "1.25rem"
+          },
+          "fontFamily": {
+            "headline-lg": ["Inter"],
+            "headline-sm": ["Inter"],
+            "headline-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "label-md": ["Inter"],
+            "body-md": ["Inter"],
+            "mono-md": ["JetBrains Mono"],
+            "headline-lg-mobile": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "label-lg": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg": ["30px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "mono-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-fixed">
+<div class="min-h-screen flex">
+<!-- SideNavBar -->
+<aside class="hidden md:flex fixed left-0 top-0 h-screen bg-surface-container-low dark:bg-surface-container-low border-r border-outline-variant dark:border-outline-variant flex-col justify-between w-64 px-4 py-6 z-30">
+<div class="flex flex-col gap-space-lg">
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2">
+<div class="w-9 h-9 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary text-[20px]">shield</span>
+</div>
+<div class="flex flex-col">
+<span class="text-headline-sm font-headline-sm text-on-surface dark:text-on-surface tracking-tight">AegisAI</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Security Operations</span>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Primary Navigation" class="flex flex-col gap-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">folder_open</span>
+<span>Projects</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">radar</span>
+<span>Scans</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">bug_report</span>
+<span>Findings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">description</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">smart_toy</span>
+<span>AI Settings</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg bg-surface-container text-primary dark:text-primary font-semibold border-l-2 border-primary dark:border-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">history</span>
+<span>Audit Logs</span>
+</a>
+</nav>
+</div>
+<!-- Bottom System Status -->
+<div class="px-3 py-3 rounded-xl bg-surface-container-lowest border border-outline-variant">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-label-md text-label-md text-on-surface-variant">Telemetry Stream</span>
+<span class="inline-flex items-center gap-1.5 font-mono-sm text-mono-sm text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+            LIVE
+          </span>
+</div>
+<p class="font-mono-sm text-mono-sm text-outline">WORM Storage · 99.99%</p>
+</div>
+</aside>
+<!-- Main Shell -->
+<div class="flex-1 md:ml-64 flex flex-col min-w-0">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-20 bg-surface-container-low dark:bg-surface-container-low border-b border-outline-variant dark:border-outline-variant flex justify-between items-center w-full px-6 py-3">
+<!-- Search Bar on Left -->
+<div class="flex items-center gap-4 flex-1 max-w-md">
+<div class="relative w-full">
+<span class="material-symbols-outlined text-outline text-[18px] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg pl-9 pr-12 py-1.5 font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" placeholder="Search logs, actors, IPs, or target IDs..." type="text"/>
+<kbd class="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 font-mono-sm text-mono-sm text-outline bg-surface-container border border-outline-variant rounded">⌘K</kbd>
+</div>
+</div>
+<!-- Trailing Actions & Profile -->
+<div class="flex items-center gap-3">
+<button aria-label="Active Scans" class="p-2 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">radar</span>
+</button>
+<button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+</button>
+<div class="h-5 w-px bg-outline-variant mx-1"></div>
+<div class="flex items-center gap-3 pl-1">
+<div class="hidden sm:flex flex-col items-end">
+<span class="font-label-md text-label-md text-on-surface">Elena Vance</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Head of Security</span>
+</div>
+<img class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="A professional studio portrait of a female cybersecurity executive in her late thirties wearing a dark tailored blazer, set against a deep obsidian slate background. Soft, cool cyan rim lighting highlights her face with a calm, authoritative, and vigilant expression, matching a dark modern enterprise security dashboard aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDOpln4auk-_u9r5WdRRlEr9W0j4M4NOq3boMIqiVXG6qjr8JLiZtUAFCQxPupZ0pbrGtt2rmgFU-FnY_ETdKbOYosKKbrtp8YtwC6aI8RAlzD_W6pkcpvk2Wkr4AU-fD1uLgLl6Yl32Sh3liPKAYTsSNgol97uWySgAqroi-sAo7hgsd8Z6h22E0y5pqciCg1e4kOpAlMsqTz5MLFytTaLB1xNx_a7ffJQeHKOTIiQ"/>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 p-margin flex flex-col gap-gutter max-w-[1600px] w-full mx-auto">
+<!-- Page Header -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface">Audit Logs</h1>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">Immutable record of all platform actions</p>
+</div>
+<div class="flex items-center gap-3">
+<button class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-surface-container-low border border-outline-variant font-label-lg text-label-lg text-on-surface hover:bg-surface-container hover:border-primary-container/40 transition-all duration-150" id="export-csv-btn" type="button">
+<span class="material-symbols-outlined text-[18px] text-primary">download</span>
+<span>Export CSV</span>
+</button>
+</div>
+</div>
+<!-- Security Banner -->
+<div class="bg-surface-container-low border border-outline-variant rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary text-[18px]">lock</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Audit logs are append-only and retained per policy.
+            </p>
+</div>
+<span class="hidden md:inline-flex items-center gap-1.5 font-mono-sm text-mono-sm text-outline">
+<span class="material-symbols-outlined text-[14px] text-tertiary">verified_user</span>
+            SHA-256 Chain Verified
+          </span>
+</div>
+<!-- Horizontal Filter Bar -->
+<div class="bg-surface-container-low border border-outline-variant rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+<div class="flex flex-wrap items-center gap-3">
+<!-- Date Range Picker -->
+<button class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-md text-body-md text-on-surface hover:border-primary-container/40 transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px] text-primary">calendar_today</span>
+<span>Last 7 days · Mar 19 – Mar 26, 2025</span>
+<span class="material-symbols-outlined text-[16px] text-outline">expand_more</span>
+</button>
+<!-- Actor Dropdown -->
+<div class="relative">
+<select aria-label="Filter by Actor" class="appearance-none bg-surface-container-lowest border border-outline-variant rounded-lg pl-3 pr-8 py-2 font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container cursor-pointer">
+<option value="all">All Actors</option>
+<option value="elena">Elena Vance</option>
+<option value="marcus">Marcus Chen</option>
+<option value="alex">Alex Rivera</option>
+<option value="system">System · Automated</option>
+</select>
+<span class="material-symbols-outlined text-[16px] text-outline absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+<!-- Action-Type Dropdown -->
+<div class="relative">
+<select aria-label="Filter by Action Type" class="appearance-none bg-surface-container-lowest border border-outline-variant rounded-lg pl-3 pr-8 py-2 font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container cursor-pointer">
+<option value="all">All Actions</option>
+<option value="scan">scan.*</option>
+<option value="scope">scope.*</option>
+<option value="ai_key">ai_key.*</option>
+<option value="finding">finding.*</option>
+<option value="auth">auth.*</option>
+</select>
+<span class="material-symbols-outlined text-[16px] text-outline absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+<!-- Project Dropdown -->
+<div class="relative">
+<select aria-label="Filter by Project" class="appearance-none bg-surface-container-lowest border border-outline-variant rounded-lg pl-3 pr-8 py-2 font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container cursor-pointer">
+<option value="all">All Projects</option>
+<option value="k8s">Prod-K8s-Ingress</option>
+<option value="api">api.example.com</option>
+<option value="llm">LLM-Gateway-v2</option>
+</select>
+<span class="material-symbols-outlined text-[16px] text-outline absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+</div>
+<div class="font-mono-sm text-mono-sm text-on-surface-variant">
+            Showing <span class="text-on-surface">9</span> of <span class="text-on-surface">1,428</span> events
+          </div>
+</div>
+<!-- Dense Monospace Forensic Table -->
+<div class="bg-surface-container-low border border-outline-variant rounded-xl overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant bg-surface-container-lowest/60">
+<th class="py-3 px-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider whitespace-nowrap">Timestamp</th>
+<th class="py-3 px-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider whitespace-nowrap">Actor</th>
+<th class="py-3 px-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider whitespace-nowrap">Action</th>
+<th class="py-3 px-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider whitespace-nowrap">Target</th>
+<th class="py-3 px-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider whitespace-nowrap">IP Address</th>
+<th class="py-3 px-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider whitespace-nowrap">Result</th>
+<th class="py-3 px-4 w-32"></th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant">
+<!-- Row 1: Active Hover State Example -->
+<tr class="group bg-surface-container/80 hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">2025-03-26 14:22:08 UTC</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<span class="w-6 h-6 rounded-full bg-primary-container/15 border border-primary-container/40 text-primary font-mono-sm text-mono-sm flex items-center justify-center shrink-0">EV</span>
+<span class="font-body-md text-body-md text-on-surface">Elena Vance</span>
+<span class="font-body-sm text-body-sm text-outline">· Head of Security</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<code class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-primary">scope.approved</code>
+</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface whitespace-nowrap">Prod-K8s-Ingress (#SCN-418)</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">10.42.18.94</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-container/15 border border-tertiary-container/40 font-mono-sm text-mono-sm text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                      success
+                    </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<span class="inline-flex items-center gap-1 font-label-md text-label-md text-primary">
+                      View details
+                      <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</span>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="group hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">2025-03-26 14:15:42 UTC</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<span class="w-6 h-6 rounded-full bg-surface-container-high border border-outline-variant text-on-surface font-mono-sm text-mono-sm flex items-center justify-center shrink-0">MC</span>
+<span class="font-body-md text-body-md text-on-surface">Marcus Chen</span>
+<span class="font-body-sm text-body-sm text-outline">· SecOps Lead</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<code class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-primary">scan.started</code>
+</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface whitespace-nowrap">api.example.com</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">10.42.19.12</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-container/15 border border-tertiary-container/40 font-mono-sm text-mono-sm text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                      success
+                    </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<span class="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 font-label-md text-label-md text-primary transition-opacity duration-150">
+                      View details
+                      <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</span>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="group hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">2025-03-26 13:58:19 UTC</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<span class="w-6 h-6 rounded-full bg-secondary-container/40 border border-secondary/40 text-secondary font-mono-sm text-mono-sm flex items-center justify-center shrink-0">SY</span>
+<span class="font-body-md text-body-md text-on-surface">System</span>
+<span class="font-body-sm text-body-sm text-outline">· Automated</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<code class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-secondary">redaction.policy_checked</code>
+</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface whitespace-nowrap">PII-Strict-v4</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">127.0.0.1</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-container/15 border border-tertiary-container/40 font-mono-sm text-mono-sm text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                      success
+                    </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<span class="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 font-label-md text-label-md text-primary transition-opacity duration-150">
+                      View details
+                      <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</span>
+</td>
+</tr>
+<!-- Row 4 -->
+<tr class="group hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">2025-03-26 13:41:05 UTC</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<span class="w-6 h-6 rounded-full bg-primary-container/15 border border-primary-container/40 text-primary font-mono-sm text-mono-sm flex items-center justify-center shrink-0">EV</span>
+<span class="font-body-md text-body-md text-on-surface">Elena Vance</span>
+<span class="font-body-sm text-body-sm text-outline">· Head of Security</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<code class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-secondary">ai_key.updated</code>
+</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface whitespace-nowrap">Gemini Enterprise Key</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">10.42.18.94</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-container/15 border border-tertiary-container/40 font-mono-sm text-mono-sm text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                      success
+                    </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<span class="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 font-label-md text-label-md text-primary transition-opacity duration-150">
+                      View details
+                      <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</span>
+</td>
+</tr>
+<!-- Row 5 -->
+<tr class="group hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">2025-03-26 12:19:33 UTC</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<span class="w-6 h-6 rounded-full bg-surface-container-high border border-outline-variant text-on-surface font-mono-sm text-mono-sm flex items-center justify-center shrink-0">AR</span>
+<span class="font-body-md text-body-md text-on-surface">Alex Rivera</span>
+<span class="font-body-sm text-body-sm text-outline">· AppSec Engineer</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<code class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-primary">finding.accepted_risk</code>
+</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface whitespace-nowrap">FND-2025-0842</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">192.168.10.5</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-container/15 border border-tertiary-container/40 font-mono-sm text-mono-sm text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                      success
+                    </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<span class="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 font-label-md text-label-md text-primary transition-opacity duration-150">
+                      View details
+                      <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</span>
+</td>
+</tr>
+<!-- Row 6: Failed Auth -->
+<tr class="group hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">2025-03-26 11:04:51 UTC</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<span class="w-6 h-6 rounded-full bg-error-container/40 border border-error/40 text-error font-mono-sm text-mono-sm flex items-center justify-center shrink-0">UK</span>
+<span class="font-body-md text-body-md text-on-surface">Unknown</span>
+<span class="font-body-sm text-body-sm text-outline">· External</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<code class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-error">auth.login_failed</code>
+</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface whitespace-nowrap">sso-gateway-prod</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">203.0.113.42</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-error-container/30 border border-error/40 font-mono-sm text-mono-sm text-error">
+<span class="w-1.5 h-1.5 rounded-full bg-error"></span>
+                      fail
+                    </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<span class="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 font-label-md text-label-md text-primary transition-opacity duration-150">
+                      View details
+                      <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</span>
+</td>
+</tr>
+<!-- Row 7 -->
+<tr class="group hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">2025-03-26 10:30:12 UTC</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<span class="w-6 h-6 rounded-full bg-surface-container-high border border-outline-variant text-on-surface font-mono-sm text-mono-sm flex items-center justify-center shrink-0">MC</span>
+<span class="font-body-md text-body-md text-on-surface">Marcus Chen</span>
+<span class="font-body-sm text-body-sm text-outline">· SecOps Lead</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<code class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-primary">retest.triggered</code>
+</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface whitespace-nowrap">FND-2025-0799</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">10.42.19.12</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-container/15 border border-tertiary-container/40 font-mono-sm text-mono-sm text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                      success
+                    </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<span class="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 font-label-md text-label-md text-primary transition-opacity duration-150">
+                      View details
+                      <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</span>
+</td>
+</tr>
+<!-- Row 8 -->
+<tr class="group hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">2025-03-26 09:47:28 UTC</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<span class="w-6 h-6 rounded-full bg-primary-container/15 border border-primary-container/40 text-primary font-mono-sm text-mono-sm flex items-center justify-center shrink-0">EV</span>
+<span class="font-body-md text-body-md text-on-surface">Elena Vance</span>
+<span class="font-body-sm text-body-sm text-outline">· Head of Security</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<code class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-primary">report.exported</code>
+</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface whitespace-nowrap">Q1-External-Assessment.pdf</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">10.42.18.94</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-container/15 border border-tertiary-container/40 font-mono-sm text-mono-sm text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                      success
+                    </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<span class="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 font-label-md text-label-md text-primary transition-opacity duration-150">
+                      View details
+                      <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</span>
+</td>
+</tr>
+<!-- Row 9 -->
+<tr class="group hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">2025-03-26 08:12:04 UTC</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex items-center gap-2.5">
+<span class="w-6 h-6 rounded-full bg-surface-container-high border border-outline-variant text-on-surface font-mono-sm text-mono-sm flex items-center justify-center shrink-0">AR</span>
+<span class="font-body-md text-body-md text-on-surface">Alex Rivera</span>
+<span class="font-body-sm text-body-sm text-outline">· AppSec Engineer</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<code class="px-2 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-mono-sm text-mono-sm text-primary">project.created</code>
+</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface whitespace-nowrap">LLM-Gateway-v2</td>
+<td class="py-3.5 px-4 font-mono-md text-mono-md text-on-surface-variant whitespace-nowrap">192.168.10.5</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-container/15 border border-tertiary-container/40 font-mono-sm text-mono-sm text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                      success
+                    </span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<span class="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 font-label-md text-label-md text-primary transition-opacity duration-150">
+                      View details
+                      <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Footer / Pagination -->
+<div class="border-t border-outline-variant px-4 py-3 flex items-center justify-between bg-surface-container-lowest/40">
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">Page 1 of 159</span>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1 rounded-lg bg-surface-container border border-outline-variant font-label-md text-label-md text-outline opacity-50 cursor-not-allowed" disabled="" type="button">Previous</button>
+<button class="px-3 py-1 rounded-lg bg-surface-container border border-outline-variant font-label-md text-label-md text-on-surface hover:border-primary-container/40 transition-colors duration-150" type="button">Next</button>
+</div>
+</div>
+</div>
+</main>
+</div>
+</div>
+<!-- Subtle Export Feedback Toast -->
+<div class="hidden fixed bottom-6 right-6 z-50 bg-surface-container border border-primary-container/40 rounded-xl px-4 py-3 flex items-center gap-3 shadow-lg" id="export-toast">
+<span class="material-symbols-outlined text-tertiary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Audit log export queued (CSV · SHA-256 signed).</span>
+</div>
+<script>
+    const exportBtn = document.getElementById('export-csv-btn');
+    const exportToast = document.getElementById('export-toast');
+    if (exportBtn && exportToast) {
+      exportBtn.addEventListener('click', () => {
+        exportToast.classList.remove('hidden');
+        setTimeout(() => {
+          exportToast.classList.add('hidden');
+        }, 3000);
+      });
+    }
+  </script>
+</body></html>

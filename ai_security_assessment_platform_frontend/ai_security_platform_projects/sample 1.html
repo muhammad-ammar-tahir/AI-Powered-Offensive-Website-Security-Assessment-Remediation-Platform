@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AegisAI — Projects</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container": "#1c1f29",
+            "surface-container-low": "#181b25",
+            "surface": "#0f131c",
+            "surface-bright": "#353943",
+            "secondary-container": "#4f319c",
+            "surface-container-highest": "#31353f",
+            "inverse-primary": "#006877",
+            "tertiary-container": "#3dd99e",
+            "on-surface-variant": "#bbc9cd",
+            "on-primary-fixed-variant": "#004e5a",
+            "on-tertiary": "#003825",
+            "on-secondary": "#381385",
+            "on-error": "#690005",
+            "outline": "#859397",
+            "on-primary-fixed": "#001f25",
+            "on-tertiary-fixed-variant": "#005137",
+            "primary-fixed": "#a2eeff",
+            "primary-container": "#22d3ee",
+            "secondary": "#cebdff",
+            "surface-container-high": "#262a34",
+            "on-secondary-container": "#bea8ff",
+            "inverse-on-surface": "#2c303a",
+            "background": "#0f131c",
+            "on-primary": "#00363e",
+            "surface-container-lowest": "#0a0e17",
+            "tertiary-fixed": "#68fcbf",
+            "secondary-fixed-dim": "#cebdff",
+            "tertiary-fixed-dim": "#45dfa4",
+            "on-tertiary-container": "#005a3e",
+            "on-background": "#dfe2ef",
+            "error-container": "#93000a",
+            "primary": "#8aebff",
+            "outline-variant": "#3c494c",
+            "on-error-container": "#ffdad6",
+            "secondary-fixed": "#e8ddff",
+            "on-secondary-fixed": "#21005e",
+            "on-tertiary-fixed": "#002114",
+            "on-secondary-fixed-variant": "#4f319c",
+            "inverse-surface": "#dfe2ef",
+            "error": "#ffb4ab",
+            "surface-variant": "#31353f",
+            "primary-fixed-dim": "#2fd9f4",
+            "tertiary": "#61f6b9",
+            "surface-dim": "#0f131c",
+            "surface-tint": "#2fd9f4",
+            "on-surface": "#dfe2ef",
+            "on-primary-container": "#005763"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "gutter": "1.25rem",
+            "space-xl": "2rem",
+            "margin": "1.5rem"
+          },
+          "fontFamily": {
+            "label-md": ["Inter"],
+            "mono-md": ["JetBrains Mono"],
+            "label-lg": ["Inter"],
+            "headline-lg": ["Inter"],
+            "headline-lg-mobile": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "headline-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "body-sm": ["Inter"]
+          },
+          "fontSize": {
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "mono-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-lg": ["30px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+            "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+    }
+    .card-glow:hover {
+      box-shadow: 0 0 20px -5px rgba(34, 211, 238, 0.15);
+      border-color: rgba(34, 211, 238, 0.4);
+    }
+    .btn-primary-glow:hover {
+      box-shadow: 0 0 20px -5px rgba(34, 211, 238, 0.4);
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-fixed">
+<div class="flex min-h-screen w-full">
+<!-- Left Sidebar Navigation (Desktop) -->
+<aside class="hidden md:flex flex-col justify-between h-screen sticky top-0 w-64 px-4 py-6 bg-surface-container-low dark:bg-surface-container-low border-r border-outline-variant dark:border-outline-variant shrink-0">
+<div class="flex flex-col gap-6">
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2">
+<div class="w-9 h-9 rounded-lg bg-surface-container flex items-center justify-center border border-outline-variant text-primary">
+<span class="material-symbols-outlined text-[20px]" data-icon="shield">shield</span>
+</div>
+<div class="flex flex-col">
+<span class="text-headline-sm font-headline-sm text-on-surface dark:text-on-surface font-bold tracking-tight">AegisAI</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Security Operations</span>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Primary Navigation" class="flex flex-col gap-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="dashboard">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-r-lg text-label-lg font-label-lg text-primary dark:text-primary font-semibold border-l-2 border-primary dark:border-primary bg-surface-container/60 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="folder_open">folder_open</span>
+<span>Projects</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="radar">radar</span>
+<span>Scans</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="bug_report">bug_report</span>
+<span>Findings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="description">description</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="smart_toy">smart_toy</span>
+<span>AI Settings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="history">history</span>
+<span>Audit Logs</span>
+</a>
+</nav>
+</div>
+<!-- Bottom User Profile & Role Badge -->
+<div class="pt-4 border-t border-outline-variant">
+<div class="flex items-center gap-3 px-2 py-2 rounded-lg bg-surface-container/50 border border-outline-variant/60">
+<img alt="Head of Security user avatar" class="w-9 h-9 rounded-full object-cover border border-outline-variant shrink-0" data-alt="Professional studio portrait of a female Head of Security executive in dark minimalist attire, illuminated by cool cyan rim lighting against a deep obsidian slate background, sharp focus, authoritative and calm expression, modern cybersecurity aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCYC-AedLxqt9y44Ma2rLUZV_5cDiUANAiJLFP4dI2t9Ftb3hU9OmJ5gfVJ3DVmDwBMs6bz_QDpMDnAl9tshIgh5ZsEyOYMfwOCjYsY_w_i1A9bTva5SE90y-Wv4jpnNOtcg2RKViTE3jkYmS97Eq3cyt-C8qRi45rJtjHsYPkCHeO2lDq9tOVBSMqleahdtHBjC2AQKuiXVxyk9m_DCQ_dwOfJA_XZIw0BlyqxVHcJ"/>
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface truncate">Elena Vance</span>
+<span class="inline-flex items-center w-fit px-1.5 py-0.5 mt-0.5 rounded bg-surface-container-high border border-outline-variant font-mono-sm text-mono-sm text-primary">Head of Security</span>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Content Wrapper -->
+<div class="flex-1 flex flex-col min-w-0">
+<!-- Top Navigation Bar -->
+<header class="sticky top-0 z-20 flex justify-between items-center w-full px-6 py-3 bg-surface-container-low dark:bg-surface-container-low border-b border-outline-variant dark:border-outline-variant">
+<!-- Left: Global Search -->
+<div class="flex items-center gap-4 flex-1 max-w-md">
+<div class="md:hidden flex items-center gap-2">
+<span class="text-headline-sm font-headline-sm text-on-surface font-bold">AegisAI</span>
+</div>
+<div class="relative w-full">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" data-icon="search">search</span>
+<input class="w-full pl-9 pr-12 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-body-md font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" placeholder="Search targets, CVEs, or scan IDs..." type="text"/>
+<span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-surface-container border border-outline-variant font-mono-sm text-mono-sm text-on-surface-variant absolute right-2.5 top-1/2 -translate-y-1/2">⌘K</span>
+</div>
+</div>
+<!-- Right: Trailing Actions -->
+<div class="flex items-center gap-3 ml-4">
+<button aria-label="Active Scans" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150 relative" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="radar">radar</span>
+<span class="w-2 h-2 rounded-full bg-primary-container absolute top-1.5 right-1.5"></span>
+</button>
+<button aria-label="Notifications" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150 relative" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="notifications">notifications</span>
+<span class="w-2 h-2 rounded-full bg-error absolute top-1.5 right-1.5"></span>
+</button>
+<div class="hidden sm:flex items-center gap-2 pl-3 border-l border-outline-variant">
+<span class="px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant font-label-md text-label-md text-primary">Head of Security</span>
+<img alt="Head of Security user avatar" class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="Professional studio portrait of a female Head of Security executive in dark minimalist attire, illuminated by cool cyan rim lighting against a deep obsidian slate background, sharp focus, authoritative and calm expression, modern cybersecurity aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCCkBcTDsOqWkDLTGiL79Av3x2puaP_Wg0JGuWhWcFj3PI8hKJUEVWs1e7I6T4fUxtrW8fiscTBpIS_2WLxsEnPppqbh2NJNgGeYISQbRNhQjXE9fqIpiheGBgaWyzf4h7xJTGHB2Woi1NRkfzSd6qj8q5g86JTR7yfQimSJtH397NHRRufZDuDCkdZJ28NiCzygKACd1qa7xrAiUKtvA_rAnrP60stDUA2pQNzC4IG"/>
+</div>
+</div>
+</header>
+<!-- Main Workspace -->
+<main class="flex-1 p-4 md:p-margin max-w-7xl w-full mx-auto flex flex-col gap-space-lg">
+<!-- Page Header -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div>
+<h1 class="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-on-surface">Projects</h1>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">All registered assessment targets</p>
+</div>
+<button class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary-container text-on-primary-fixed font-label-lg text-label-lg font-semibold btn-primary-glow transition-all duration-150 shrink-0" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="add">add</span>
+<span>+ Register Project</span>
+</button>
+</div>
+<!-- Filter Bar -->
+<section aria-label="Project Filters" class="p-4 rounded-xl bg-surface-container-low border border-outline-variant flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
+<!-- Search Input -->
+<div class="relative flex-1 min-w-[220px]">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" data-icon="search">search</span>
+<input class="w-full pl-9 pr-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" id="projectSearch" placeholder="Search projects, target URLs, or owners..." type="text"/>
+</div>
+<!-- Environment Dropdown -->
+<div class="relative">
+<select aria-label="Environment" class="w-full sm:w-40 pl-3 pr-8 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-label-md text-label-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container" id="envFilter">
+<option value="ALL">Environment: All</option>
+<option value="PRODUCTION">Production</option>
+<option value="STAGING">Staging</option>
+<option value="DEV">Dev</option>
+</select>
+</div>
+<!-- Status Dropdown -->
+<div class="relative">
+<select aria-label="Status" class="w-full sm:w-36 pl-3 pr-8 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant font-label-md text-label-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container" id="statusFilter">
+<option value="ALL">Status: All</option>
+<option value="Active">Active</option>
+<option value="Paused">Paused</option>
+<option value="Archived">Archived</option>
+</select>
+</div>
+</div>
+<!-- Severity Filter Chips -->
+<div aria-label="Severity Filter" class="flex items-center gap-1.5 flex-wrap" role="group">
+<button class="sev-chip px-3 py-1.5 rounded-full font-label-md text-label-md border border-primary-container bg-primary-container/15 text-primary transition-colors duration-150" data-sev="ALL" type="button">All</button>
+<button class="sev-chip px-3 py-1.5 rounded-full font-label-md text-label-md border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface transition-colors duration-150" data-sev="Critical" type="button">Critical</button>
+<button class="sev-chip px-3 py-1.5 rounded-full font-label-md text-label-md border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface transition-colors duration-150" data-sev="High" type="button">High</button>
+<button class="sev-chip px-3 py-1.5 rounded-full font-label-md text-label-md border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface transition-colors duration-150" data-sev="Medium" type="button">Medium</button>
+<button class="sev-chip px-3 py-1.5 rounded-full font-label-md text-label-md border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface transition-colors duration-150" data-sev="Low" type="button">Low</button>
+</div>
+</section>
+<!-- 2-Column Project Cards Grid -->
+<section aria-label="Registered Projects" class="grid grid-cols-1 lg:grid-cols-2 gap-gutter" id="projectsGrid">
+<!-- Card 1: Prod-K8s-Ingress -->
+<article class="project-card p-5 md:p-6 rounded-xl bg-surface-container-low border border-outline-variant card-glow transition-all duration-150 flex flex-col justify-between gap-4" data-env="PRODUCTION" data-sev="Medium" data-status="Active">
+<div class="flex flex-col gap-3">
+<!-- Header -->
+<div class="flex items-start justify-between gap-3">
+<div class="flex items-center gap-2.5 flex-wrap">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-bold">Prod-K8s-Ingress</h2>
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-tertiary-container/15 text-tertiary border border-tertiary-container/40">PRODUCTION</span>
+</div>
+<span class="inline-flex items-center gap-1.5 font-label-md text-label-md text-tertiary shrink-0">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+                  Active
+                </span>
+</div>
+<!-- Target URL -->
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-outline" data-icon="link">link</span>
+<span class="font-mono-md text-mono-md text-on-surface-variant truncate">https://ingress.prod.aegis.internal</span>
+</div>
+<!-- Owner + Scope -->
+<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+<div class="flex items-center gap-2">
+<img alt="Elena Vance" class="w-5 h-5 rounded-full object-cover border border-outline-variant" data-alt="Minimalist dark-mode headshot of Elena Vance, cybersecurity lead, wearing a dark blazer with subtle cyan ambient light, clean slate background, crisp professional photography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuANO3G5l1F5YeWwOcW9teTJvEaiabp-La5mE5rwXXdwpUBe5LQuOcV-28wtS4nDV6EKpW3sG6i47R-xUbSiqnJWZD0HyiAW2j2_-luSarH_peUQBC9EjCpD-oRWdSqyUXw8BJhAic2t77re1qh1Pbkuea1ddmGL9r1f0z7DqR81dvGOHhKqoZuu1mvxQ87GKQgTpqr12G_mdrSFYlCHomOsOE8oB8rb6-EHUVYH_wvS"/>
+<span class="font-body-sm text-body-sm text-on-surface">Elena Vance</span>
+</div>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">3 domains · 2 IP ranges · 12 ports</span>
+</div>
+<!-- Last Scan Row -->
+<div class="flex items-center justify-between py-2 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/60">
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px]" data-icon="schedule">schedule</span>
+<span class="font-mono-sm text-mono-sm">Last scan: 14m ago</span>
+</div>
+<span class="px-2 py-0.5 rounded bg-secondary-container/30 border border-secondary/30 font-mono-sm text-mono-sm text-secondary">Deep</span>
+</div>
+</div>
+<!-- Footer Row -->
+<div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/70">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-surface-container text-on-surface-variant border border-outline-variant">0 Critical</span>
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-primary-container/10 text-primary border border-primary-container/30">2 Medium</span>
+</div>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant font-label-md text-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-container/60 bg-primary-container/10 font-label-md text-label-md text-primary hover:bg-primary-container hover:text-on-primary-fixed transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="play_arrow">play_arrow</span>
+<span>Run Scan</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 2: LLM-Gateway-Staging -->
+<article class="project-card p-5 md:p-6 rounded-xl bg-surface-container-low border border-outline-variant card-glow transition-all duration-150 flex flex-col justify-between gap-4" data-env="STAGING" data-sev="Critical" data-status="Active">
+<div class="flex flex-col gap-3">
+<div class="flex items-start justify-between gap-3">
+<div class="flex items-center gap-2.5 flex-wrap">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-bold">LLM-Gateway-Staging</h2>
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-secondary-container/30 text-secondary border border-secondary/40">STAGING</span>
+</div>
+<span class="inline-flex items-center gap-1.5 font-label-md text-label-md text-tertiary shrink-0">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+                  Active
+                </span>
+</div>
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-outline" data-icon="link">link</span>
+<span class="font-mono-md text-mono-md text-on-surface-variant truncate">https://llm-gw.staging.aegis.internal</span>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+<div class="flex items-center gap-2">
+<img alt="Marcus Chen" class="w-5 h-5 rounded-full object-cover border border-outline-variant" data-alt="Minimalist dark-mode headshot of Marcus Chen, AI security engineer, wearing glasses and a dark turtleneck with cool slate studio lighting, modern tech aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDsx_dsKdZAX6gkrlaL9mufxPUEbsHbR4Akn6ITJZFR0me1W5zr_uPql7AJmYKolicGTeKcwg7WC1ahMu6Hhq4HPfpNhRmiB1IkTgY-XjcbKYyYUQerQ-re9eZn2zION3uw_6IUn2geNgfdQbCDDeBQtlrpSihDECOgTB44VmjEA0veaVnhe7E9l8_ySwJxQyoGX_2rpL8YkeuQBFDA77m1-zjsEOsI8sUVdLfnx_Ub"/>
+<span class="font-body-sm text-body-sm text-on-surface">Marcus Chen</span>
+</div>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">2 domains · 1 IP range · 8 ports</span>
+</div>
+<div class="flex items-center justify-between py-2 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/60">
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px]" data-icon="schedule">schedule</span>
+<span class="font-mono-sm text-mono-sm">Last scan: 42m ago</span>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container border border-outline-variant font-mono-sm text-mono-sm text-on-surface-variant">Black-Box</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/70">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-error-container/30 text-error border border-error/40">1 Critical</span>
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-secondary-container/30 text-secondary border border-secondary/40">3 High</span>
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-primary-container/10 text-primary border border-primary-container/30">4 Medium</span>
+</div>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant font-label-md text-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-container/60 bg-primary-container/10 font-label-md text-label-md text-primary hover:bg-primary-container hover:text-on-primary-fixed transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="play_arrow">play_arrow</span>
+<span>Run Scan</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 3: Core-IAM-Vault -->
+<article class="project-card p-5 md:p-6 rounded-xl bg-surface-container-low border border-outline-variant card-glow transition-all duration-150 flex flex-col justify-between gap-4" data-env="PRODUCTION" data-sev="Critical" data-status="Active">
+<div class="flex flex-col gap-3">
+<div class="flex items-start justify-between gap-3">
+<div class="flex items-center gap-2.5 flex-wrap">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-bold">Core-IAM-Vault</h2>
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-tertiary-container/15 text-tertiary border border-tertiary-container/40">PRODUCTION</span>
+</div>
+<span class="inline-flex items-center gap-1.5 font-label-md text-label-md text-tertiary shrink-0">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+                  Active
+                </span>
+</div>
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-outline" data-icon="link">link</span>
+<span class="font-mono-md text-mono-md text-on-surface-variant truncate">https://vault.iam.aegis.internal</span>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+<div class="flex items-center gap-2">
+<img alt="Elena Vance" class="w-5 h-5 rounded-full object-cover border border-outline-variant" data-alt="Minimalist dark-mode headshot of Elena Vance, cybersecurity lead, wearing a dark blazer with subtle cyan ambient light, clean slate background, crisp professional photography." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDhSB5q6iZjruTW2BeY2nrKEWWIPyX-x2WpCaHSjUTl0lj39KrwW3abooPj4noPRnoRE71UozI3UQ4lpavIYLe_eKazDn0n1FT_sWGsFVNDlotlBeBx8tQnw-NpCcPeKPBN_6GtUPE74WjvHvwW1fDMMGAaPhrehSIXW-64z9Ikkn6WxIDtWCufgvi54l7gnFTqqT_8YmCO6JPLooPyVxe4CPbgziOxvF7L8h8ZACgi"/>
+<span class="font-body-sm text-body-sm text-on-surface">Elena Vance</span>
+</div>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">1 domain · 4 IP ranges · 6 ports</span>
+</div>
+<div class="flex items-center justify-between py-2 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/60">
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px]" data-icon="schedule">schedule</span>
+<span class="font-mono-sm text-mono-sm">Last scan: 2h ago</span>
+</div>
+<span class="px-2 py-0.5 rounded bg-secondary-container/30 border border-secondary/30 font-mono-sm text-mono-sm text-secondary">Deep</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/70">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-error-container/30 text-error border border-error/40">2 Critical</span>
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-secondary-container/30 text-secondary border border-secondary/40">5 High</span>
+</div>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant font-label-md text-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-container/60 bg-primary-container/10 font-label-md text-label-md text-primary hover:bg-primary-container hover:text-on-primary-fixed transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="play_arrow">play_arrow</span>
+<span>Run Scan</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 4: Billing-API-v2 -->
+<article class="project-card p-5 md:p-6 rounded-xl bg-surface-container-low border border-outline-variant card-glow transition-all duration-150 flex flex-col justify-between gap-4" data-env="PRODUCTION" data-sev="Low" data-status="Active">
+<div class="flex flex-col gap-3">
+<div class="flex items-start justify-between gap-3">
+<div class="flex items-center gap-2.5 flex-wrap">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-bold">Billing-API-v2</h2>
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-tertiary-container/15 text-tertiary border border-tertiary-container/40">PRODUCTION</span>
+</div>
+<span class="inline-flex items-center gap-1.5 font-label-md text-label-md text-tertiary shrink-0">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+                  Active
+                </span>
+</div>
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-outline" data-icon="link">link</span>
+<span class="font-mono-md text-mono-md text-on-surface-variant truncate">https://api-v2.billing.aegis.internal</span>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+<div class="flex items-center gap-2">
+<img alt="Priya Nair" class="w-5 h-5 rounded-full object-cover border border-outline-variant" data-alt="Minimalist dark-mode headshot of Priya Nair, cloud security architect, wearing dark professional attire with subtle slate rim lighting, sharp modern portrait." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCPtq_t_T1j2S4drzJpsn3Ajka2GSfJUzfIh4WbkYQQC0gmAUw8Totmf8Rgl_uOYsMa9GJCMKr_n1C4xmCnMj4nxq0F7NQijMrsMVD_Isbg_yTOUeLrhBt13nyLRzsFgZTnnKpJhNPu6PBdprGWq5VlLr9do5pBgHXvRXLRHd64y56CdNzlM1FoFH2ZgMr-2El35WsT6iUagIbobfl6IelLyC4Sy2rE_fvqoDyUDcbQ"/>
+<span class="font-body-sm text-body-sm text-on-surface">Priya Nair</span>
+</div>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">4 domains · 1 IP range · 14 ports</span>
+</div>
+<div class="flex items-center justify-between py-2 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/60">
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px]" data-icon="schedule">schedule</span>
+<span class="font-mono-sm text-mono-sm">Last scan: 5h ago</span>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container border border-outline-variant font-mono-sm text-mono-sm text-on-surface-variant">Black-Box</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/70">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-surface-container text-on-surface-variant border border-outline-variant">4 Low</span>
+</div>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant font-label-md text-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-container/60 bg-primary-container/10 font-label-md text-label-md text-primary hover:bg-primary-container hover:text-on-primary-fixed transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="play_arrow">play_arrow</span>
+<span>Run Scan</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 5: Auth-Edge-Dev -->
+<article class="project-card p-5 md:p-6 rounded-xl bg-surface-container-low border border-outline-variant card-glow transition-all duration-150 flex flex-col justify-between gap-4" data-env="DEV" data-sev="High" data-status="Paused">
+<div class="flex flex-col gap-3">
+<div class="flex items-start justify-between gap-3">
+<div class="flex items-center gap-2.5 flex-wrap">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-bold">Auth-Edge-Dev</h2>
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-surface-container-high text-on-surface-variant border border-outline-variant">DEV</span>
+</div>
+<span class="inline-flex items-center gap-1.5 font-label-md text-label-md text-on-surface-variant shrink-0">
+<span class="w-2 h-2 rounded-full bg-outline"></span>
+                  Paused
+                </span>
+</div>
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-outline" data-icon="link">link</span>
+<span class="font-mono-md text-mono-md text-on-surface-variant truncate">https://auth-dev.eu-west.aegis.internal</span>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+<div class="flex items-center gap-2">
+<img alt="David Kim" class="w-5 h-5 rounded-full object-cover border border-outline-variant" data-alt="Minimalist dark-mode headshot of David Kim, platform security engineer, wearing a dark jacket against a deep obsidian slate background, crisp studio lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAfRS1tFiRz-CqO7J0f-1R9yZwIYDDwuVQxWCauOPzwhnTGIJeP9Jshso8TNjjswqKwVdPUXL-c_7ok-6Td07co5szDxKxUJk41010DFUD9yiTDDIYgT5FbmPMybOQchiVnN7UF87s2_bltbFd_lry7n7gQV9Mj-0ImRrrKtXvZ0KAI2_VWNszKeRzqnxl6my2yd3TmL2WFmkBQSKYqOI8ofYIR5s5P-mdfeIeLinaU"/>
+<span class="font-body-sm text-body-sm text-on-surface">David Kim</span>
+</div>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">2 domains · 1 IP range · 5 ports</span>
+</div>
+<div class="flex items-center justify-between py-2 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant/60">
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px]" data-icon="schedule">schedule</span>
+<span class="font-mono-sm text-mono-sm">Last scan: 1d ago</span>
+</div>
+<span class="px-2 py-0.5 rounded bg-secondary-container/30 border border-secondary/30 font-mono-sm text-mono-sm text-secondary">Deep</span>
+</div>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-outline-variant/70">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-secondary-container/30 text-secondary border border-secondary/40">1 High</span>
+<span class="px-2 py-0.5 rounded-full font-mono-sm text-mono-sm bg-primary-container/10 text-primary border border-primary-container/30">2 Medium</span>
+</div>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant font-label-md text-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-container/60 bg-primary-container/10 font-label-md text-label-md text-primary hover:bg-primary-container hover:text-on-primary-fixed transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="play_arrow">play_arrow</span>
+<span>Run Scan</span>
+</button>
+</div>
+</div>
+</article>
+</section>
+<!-- Empty State Variant Hint Banner -->
+<section aria-label="Empty State Preview" class="p-4 rounded-xl border border-dashed border-outline-variant bg-surface-container-lowest/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface-variant shrink-0">
+<span class="material-symbols-outlined text-[20px]" data-icon="folder_off">folder_off</span>
+</div>
+<div>
+<p class="font-label-md text-label-md text-on-surface">Empty State Preview: No projects registered yet — Register your first project</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Shown when a workspace has zero assessment targets or all filters return no matches.</p>
+</div>
+</div>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container border border-outline-variant font-label-md text-label-md text-primary hover:border-primary-container transition-colors duration-150 shrink-0" type="button">
+            + Register Project
+          </button>
+</section>
+</main>
+</div>
+</div>
+<script>
+    (function () {
+      const searchInput = document.getElementById('projectSearch');
+      const envFilter = document.getElementById('envFilter');
+      const statusFilter = document.getElementById('statusFilter');
+      const sevChips = document.querySelectorAll('.sev-chip');
+      const cards = document.querySelectorAll('.project-card');
+      let activeSev = 'ALL';
+
+      function applyFilters() {
+        const query = (searchInput.value || '').toLowerCase().trim();
+        const env = envFilter.value;
+        const status = statusFilter.value;
+
+        cards.forEach((card) => {
+          const text = card.textContent.toLowerCase();
+          const cardEnv = card.getAttribute('data-env');
+          const cardStatus = card.getAttribute('data-status');
+          const cardSev = card.getAttribute('data-sev');
+
+          const matchesQuery = !query || text.includes(query);
+          const matchesEnv = env === 'ALL' || cardEnv === env;
+          const matchesStatus = status === 'ALL' || cardStatus === status;
+          const matchesSev = activeSev === 'ALL' || cardSev === activeSev;
+
+          card.style.display = matchesQuery && matchesEnv && matchesStatus && matchesSev ? 'flex' : 'none';
+        });
+      }
+
+      searchInput.addEventListener('input', applyFilters);
+      envFilter.addEventListener('change', applyFilters);
+      statusFilter.addEventListener('change', applyFilters);
+
+      sevChips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          activeSev = chip.getAttribute('data-sev');
+          sevChips.forEach((c) => {
+            c.classList.remove('border-primary-container', 'bg-primary-container/15', 'text-primary');
+            c.classList.add('border-outline-variant', 'bg-surface-container-lowest', 'text-on-surface-variant');
+          });
+          chip.classList.remove('border-outline-variant', 'bg-surface-container-lowest', 'text-on-surface-variant');
+          chip.classList.add('border-primary-container', 'bg-primary-container/15', 'text-primary');
+          applyFilters();
+        });
+      });
+    })();
+  </script>
+</body></html>

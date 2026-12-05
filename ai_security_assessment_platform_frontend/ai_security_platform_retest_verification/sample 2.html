@@ -1,0 +1,587 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Retest — api.example.com — AI Security Platform</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#090d16',
+        'on-surface': '#f8fafc',
+        'on-surface-variant': '#94a3b8',
+        'surface-container': '#0f172a',
+        'surface-container-high': '#162033',
+        'surface-container-lowest': '#060910',
+        'outline': '#334155',
+        'outline-variant': '#1e293b',
+        'primary': '#22d3ee',
+        'on-primary': '#090d16',
+        'primary-container': '#0e3a4c',
+        'on-primary-container': '#a5f3fc',
+        'error': '#ef4444',
+        'on-error': '#090d16',
+        'error-container': '#3b1219',
+        'on-error-container': '#fca5a5',
+        'warning': '#fbbf24',
+        'on-warning': '#090d16',
+        'warning-container': '#332409',
+        'on-warning-container': '#fde68a',
+        'success': '#34d399',
+        'on-success': '#090d16',
+        'success-container': '#0b2e23',
+        'on-success-container': '#a7f3d0',
+        'ai-violet': '#a78bfa',
+        'on-ai-violet': '#090d16',
+        'ai-violet-container': '#261c47',
+        'on-ai-violet-container': '#ddd6fe',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'lg': '12px',
+        'xl': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.7px', fontWeight: '700' }],
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'panel-collapse': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-collapse': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-collapse': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .brand-text,
+    .sidebar-collapsed .user-meta,
+    .sidebar-collapsed .nav-badge {
+      display: none;
+    }
+    .sidebar-collapsed {
+      width: 68px;
+    }
+    .sidebar-collapsed .nav-item,
+    .sidebar-collapsed .user-row {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary/20 selection:text-primary">
+
+  <div class="min-h-[1024px] flex bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Collapsible Left Sidebar (Verbatim Shell, Scans Active) -->
+    <aside id="sidebar" class="min-h-[1024px] w-60 shrink-0 bg-surface-container-lowest border-r border-outline-variant flex flex-col justify-between transition-[width] duration-panel-collapse ease-panel-collapse" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Brand Header -->
+        <div class="h-16 px-lg flex items-center justify-between border-b border-outline-variant">
+          <a href="#dashboard" class="flex items-center gap-md min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+              <i data-lucide="shield-check" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+            </div>
+            <div class="brand-text flex flex-col min-w-0">
+              <span class="font-headline text-title-md text-on-surface truncate" data-design-text-token="title-md">AI Security Platform</span>
+            </div>
+          </a>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Primary navigation" class="p-md flex flex-col gap-xs">
+          <a href="#dashboard" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Dashboard</span>
+            </span>
+          </a>
+
+          <a href="#projects" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="folder-git-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Projects</span>
+            </span>
+          </a>
+
+          <a href="#scans" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg bg-primary-container text-on-primary-container border border-primary/25 transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="radar" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Scans</span>
+            </span>
+            <span class="nav-badge font-mono text-mono-sm px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container border border-primary/30 tabular-nums" data-design-text-token="mono-sm">2</span>
+          </a>
+
+          <a href="#findings" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="shield-alert" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Findings</span>
+            </span>
+            <span class="nav-badge font-mono text-mono-sm px-sm py-0.5 rounded-full bg-error-container text-on-error-container tabular-nums" data-design-text-token="mono-sm">47</span>
+          </a>
+
+          <a href="#reports" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="file-bar-chart-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Reports</span>
+            </span>
+          </a>
+
+          <a href="#ai-settings" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="sparkles" class="w-4 h-4 text-ai-violet shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">AI Settings</span>
+            </span>
+          </a>
+
+          <a href="#audit-logs" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="scroll-text" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Audit Logs</span>
+            </span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- User Avatar & Role Badge Footer -->
+      <div class="p-md border-t border-outline-variant">
+        <div class="user-row flex items-center gap-md px-sm py-xs rounded-xl bg-surface-container border border-outline-variant">
+          <div class="w-8 h-8 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-md text-on-primary-container shrink-0" aria-hidden="true">
+            EV
+          </div>
+          <div class="user-meta flex flex-col gap-0.5 min-w-0">
+            <span class="font-label text-label-md text-on-surface truncate" data-design-text-token="label-md">Elena Vance</span>
+            <span class="inline-flex w-fit items-center px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container border border-primary/30 font-label text-label-sm" data-design-text-token="label-sm">Head of Security</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Top Bar -->
+      <header class="h-16 sticky top-0 z-20 bg-surface-container-lowest border-b border-outline-variant px-2xl flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-md min-w-0">
+          <!-- COMPONENT: button-icon -->
+          <button id="sidebar-toggle" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle sidebar" class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-on-surface hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <i data-lucide="panel-left-close" class="w-4 h-4"></i>
+          </button>
+
+          <div class="flex items-baseline gap-md min-w-0">
+            <h1 class="font-headline text-headline-md text-on-surface truncate" data-design-text-token="headline-md">Retest — api.example.com</h1>
+            <span class="hidden sm:inline font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">Compare current scan against baseline</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-md shrink-0">
+          <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums hidden md:inline" data-design-text-token="mono-sm">#SCN-8410 → #SCN-8492</span>
+
+          <button type="button" aria-label="Security alerts" class="relative inline-flex items-center justify-center w-9 h-9 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-error"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content Container -->
+      <main class="flex-1 w-full max-w-[1440px] mx-auto px-2xl py-2xl flex flex-col gap-xl">
+
+        <!-- Top Comparison Summary Strip (4 Stat Tiles) -->
+        <section aria-label="Retest comparison summary" class="grid grid-cols-2 lg:grid-cols-4 gap-lg items-stretch">
+          <!-- Fixed -->
+          <div class="rounded-xl bg-surface-container border border-outline-variant p-xl flex items-center justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Fixed</span>
+              <span class="font-headline text-headline-lg text-success tabular-nums" data-design-text-token="headline-lg">12</span>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-success-container border border-success/30 flex items-center justify-center shrink-0">
+              <i data-lucide="check-circle-2" class="w-5 h-5 text-success" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <!-- Unresolved -->
+          <div class="rounded-xl bg-surface-container border border-outline-variant p-xl flex items-center justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Unresolved</span>
+              <span class="font-headline text-headline-lg text-warning tabular-nums" data-design-text-token="headline-lg">4</span>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-warning-container border border-warning/30 flex items-center justify-center shrink-0">
+              <i data-lucide="alert-circle" class="w-5 h-5 text-warning" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <!-- Regressed (Highlighted Red Border) -->
+          <div class="rounded-xl bg-error-container/20 border border-error/50 p-xl flex items-center justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <span class="font-label text-label-md text-on-error-container" data-design-text-token="label-md">Regressed</span>
+              <span class="font-headline text-headline-lg text-error tabular-nums" data-design-text-token="headline-lg">2</span>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-error-container border border-error/40 flex items-center justify-center shrink-0">
+              <i data-lucide="alert-octagon" class="w-5 h-5 text-error" aria-hidden="true"></i>
+            </div>
+          </div>
+
+          <!-- Accepted Risk -->
+          <div class="rounded-xl bg-surface-container border border-outline-variant p-xl flex items-center justify-between gap-md">
+            <div class="flex flex-col gap-xs">
+              <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Accepted Risk</span>
+              <span class="font-headline text-headline-lg text-on-surface-variant tabular-nums" data-design-text-token="headline-lg">3</span>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center shrink-0">
+              <i data-lucide="shield-off" class="w-5 h-5 text-on-surface-variant" aria-hidden="true"></i>
+            </div>
+          </div>
+        </section>
+
+        <!-- Two-Column Split: Diff Table + Verification Summary Card -->
+        <div class="grid grid-cols-1 lg:grid-cols-[1.8fr_1fr] gap-xl items-start">
+
+          <!-- Left Column: Diff Table -->
+          <section data-component-id="table-standard" data-component-type="table" data-component-variant="standard" aria-label="Scan diff table" class="rounded-xl bg-surface-container border border-outline-variant overflow-hidden flex flex-col">
+            <!-- Table Header Bar with "Show only changes" Toggle -->
+            <div class="px-xl py-lg border-b border-outline-variant flex flex-wrap items-center justify-between gap-md">
+              <div class="flex items-center gap-sm">
+                <i data-lucide="git-compare-arrows" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+                <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Scan Diff</h2>
+                <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">21 findings compared</span>
+              </div>
+
+              <div class="flex items-center gap-sm">
+                <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Show only changes</span>
+                <button id="changes-toggle" type="button" role="switch" aria-checked="false" aria-label="Show only changes" class="w-10 h-5 rounded-full bg-surface-container-high border border-outline-variant p-0.5 flex items-center justify-start transition-colors duration-state-change ease-state-change">
+                  <span class="w-4 h-4 rounded-full bg-on-surface-variant"></span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Table Wrapper -->
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-surface-container-lowest border-b border-outline-variant">
+                    <th scope="col" class="px-lg py-md font-label text-label-sm uppercase text-on-surface-variant min-w-[190px]" data-design-text-token="label-sm">Finding</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm uppercase text-on-surface-variant whitespace-nowrap" data-design-text-token="label-sm">Baseline → Current</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm uppercase text-on-surface-variant whitespace-nowrap" data-design-text-token="label-sm">Severity</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm uppercase text-on-surface-variant min-w-[170px]" data-design-text-token="label-sm">Verification note</th>
+                    <th scope="col" class="px-lg py-md font-label text-label-sm uppercase text-on-surface-variant text-right whitespace-nowrap" data-design-text-token="label-sm">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-outline-variant">
+
+                  <!-- Row 1: REGRESSED (Highlighted Red Row) -->
+                  <tr class="diff-row bg-error-container/25 hover:bg-error-container/35 transition-colors duration-state-change ease-state-change" data-changed="true">
+                    <td class="px-lg py-md">
+                      <div class="flex flex-col gap-0.5">
+                        <span class="font-headline text-label-md text-on-surface" data-design-text-token="label-md">OAuth2 Signature Bypass</span>
+                        <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">POST /api/v2/oauth/token</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md whitespace-nowrap">
+                      <div class="flex items-center gap-xs">
+                        <span class="font-label text-label-sm text-success" data-design-text-token="label-sm">Fixed</span>
+                        <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-error" aria-hidden="true"></i>
+                        <span class="font-label text-label-sm text-error" data-design-text-token="label-sm">Open</span>
+                        <span class="px-sm py-0.5 rounded-full bg-error text-on-error font-label text-label-sm uppercase" data-design-text-token="label-sm">REGRESSED</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md whitespace-nowrap">
+                      <span class="px-sm py-0.5 rounded-full bg-error-container text-on-error-container border border-error/40 font-label text-label-sm" data-design-text-token="label-sm">Critical</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Token alg=none accepted again</span>
+                    </td>
+                    <td class="px-lg py-md text-right whitespace-nowrap">
+                      <button type="button" class="inline-flex items-center gap-xs h-8 px-md rounded-lg bg-surface-container border border-error/40 text-on-surface hover:border-error font-label text-label-sm transition-colors duration-state-change ease-state-change">
+                        <span data-design-text-token="label-sm">View evidence</span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  <!-- Row 2: REGRESSED (Highlighted Red Row) -->
+                  <tr class="diff-row bg-error-container/25 hover:bg-error-container/35 transition-colors duration-state-change ease-state-change" data-changed="true">
+                    <td class="px-lg py-md">
+                      <div class="flex flex-col gap-0.5">
+                        <span class="font-headline text-label-md text-on-surface" data-design-text-token="label-md">Reflected XSS in /search</span>
+                        <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">GET /search?q=</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md whitespace-nowrap">
+                      <div class="flex items-center gap-xs">
+                        <span class="font-label text-label-sm text-success" data-design-text-token="label-sm">Fixed</span>
+                        <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-error" aria-hidden="true"></i>
+                        <span class="font-label text-label-sm text-error" data-design-text-token="label-sm">Open</span>
+                        <span class="px-sm py-0.5 rounded-full bg-error text-on-error font-label text-label-sm uppercase" data-design-text-token="label-sm">REGRESSED</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md whitespace-nowrap">
+                      <span class="px-sm py-0.5 rounded-full bg-warning-container text-on-warning-container border border-warning/40 font-label text-label-sm" data-design-text-token="label-sm">High</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Payload unescaped after PR #418</span>
+                    </td>
+                    <td class="px-lg py-md text-right whitespace-nowrap">
+                      <button type="button" class="inline-flex items-center gap-xs h-8 px-md rounded-lg bg-surface-container border border-error/40 text-on-surface hover:border-error font-label text-label-sm transition-colors duration-state-change ease-state-change">
+                        <span data-design-text-token="label-sm">View evidence</span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  <!-- Row 3: FIXED -->
+                  <tr class="diff-row hover:bg-surface-container-high/50 transition-colors duration-state-change ease-state-change" data-changed="true">
+                    <td class="px-lg py-md">
+                      <div class="flex flex-col gap-0.5">
+                        <span class="font-headline text-label-md text-on-surface" data-design-text-token="label-md">SQL Injection in /orders</span>
+                        <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">GET /api/v2/orders?id=</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md whitespace-nowrap">
+                      <div class="flex items-center gap-xs">
+                        <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Open</span>
+                        <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-success" aria-hidden="true"></i>
+                        <span class="font-label text-label-sm text-success" data-design-text-token="label-sm">Fixed</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md whitespace-nowrap">
+                      <span class="px-sm py-0.5 rounded-full bg-error-container text-on-error-container border border-error/40 font-label text-label-sm" data-design-text-token="label-sm">Critical</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Parameterized query verified</span>
+                    </td>
+                    <td class="px-lg py-md text-right whitespace-nowrap">
+                      <button type="button" class="inline-flex items-center gap-xs h-8 px-md rounded-lg bg-success-container text-on-success-container border border-success/30 hover:border-success font-label text-label-sm transition-colors duration-state-change ease-state-change">
+                        <span data-design-text-token="label-sm">Confirm Fix</span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  <!-- Row 4: FIXED -->
+                  <tr class="diff-row hover:bg-surface-container-high/50 transition-colors duration-state-change ease-state-change" data-changed="true">
+                    <td class="px-lg py-md">
+                      <div class="flex flex-col gap-0.5">
+                        <span class="font-headline text-label-md text-on-surface" data-design-text-token="label-md">Missing HSTS Header</span>
+                        <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">https://api.example.com</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md whitespace-nowrap">
+                      <div class="flex items-center gap-xs">
+                        <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Open</span>
+                        <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-success" aria-hidden="true"></i>
+                        <span class="font-label text-label-sm text-success" data-design-text-token="label-sm">Fixed</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md whitespace-nowrap">
+                      <span class="px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container border border-primary/40 font-label text-label-sm" data-design-text-token="label-sm">Medium</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">max-age=31536000 confirmed</span>
+                    </td>
+                    <td class="px-lg py-md text-right whitespace-nowrap">
+                      <button type="button" class="inline-flex items-center gap-xs h-8 px-md rounded-lg bg-success-container text-on-success-container border border-success/30 hover:border-success font-label text-label-sm transition-colors duration-state-change ease-state-change">
+                        <span data-design-text-token="label-sm">Confirm Fix</span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  <!-- Row 5: UNRESOLVED (Unchanged) -->
+                  <tr class="diff-row hover:bg-surface-container-high/50 transition-colors duration-state-change ease-state-change" data-changed="false">
+                    <td class="px-lg py-md">
+                      <div class="flex flex-col gap-0.5">
+                        <span class="font-headline text-label-md text-on-surface" data-design-text-token="label-md">Rate Limit Bypass on /otp</span>
+                        <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">POST /api/v2/auth/otp</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md whitespace-nowrap">
+                      <div class="flex items-center gap-xs">
+                        <span class="font-label text-label-sm text-warning" data-design-text-token="label-sm">Open</span>
+                        <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-warning" aria-hidden="true"></i>
+                        <span class="font-label text-label-sm text-warning" data-design-text-token="label-sm">Open</span>
+                      </div>
+                    </td>
+                    <td class="px-md py-md whitespace-nowrap">
+                      <span class="px-sm py-0.5 rounded-full bg-warning-container text-on-warning-container border border-warning/40 font-label text-label-sm" data-design-text-token="label-sm">High</span>
+                    </td>
+                    <td class="px-md py-md">
+                      <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Still accepts &gt;100 req/min</span>
+                    </td>
+                    <td class="px-lg py-md text-right whitespace-nowrap">
+                      <button type="button" class="inline-flex items-center gap-xs h-8 px-md rounded-lg bg-surface-container-high border border-outline-variant text-on-surface hover:border-outline font-label text-label-sm transition-colors duration-state-change ease-state-change">
+                        <span data-design-text-token="label-sm">View evidence</span>
+                      </button>
+                    </td>
+                  </tr>
+
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Right-Side Card: Verification Summary -->
+          <aside aria-label="Verification summary" class="rounded-xl bg-surface-container border border-outline-variant p-xl flex flex-col gap-lg">
+            <div class="flex items-center justify-between gap-md">
+              <div class="flex items-center gap-sm">
+                <i data-lucide="pie-chart" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+                <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Verification summary</h2>
+              </div>
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">21 total</span>
+            </div>
+
+            <!-- Donut Chart -->
+            <div class="p-lg rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-center gap-xl">
+              <div class="relative w-32 h-32 shrink-0">
+                <svg viewBox="0 0 100 100" class="w-full h-full -rotate-90" aria-hidden="true">
+                  <!-- Track -->
+                  <circle cx="50" cy="50" r="38" fill="none" stroke="#1e293b" stroke-width="12"></circle>
+                  <!-- Fixed: 12/21 = 57.1% (circumference = 238.76 -> 136.4) -->
+                  <circle cx="50" cy="50" r="38" fill="none" stroke="#34d399" stroke-width="12" stroke-dasharray="136.4 238.76" stroke-dashoffset="0"></circle>
+                  <!-- Unresolved: 4/21 = 19.0% (45.5) -->
+                  <circle cx="50" cy="50" r="38" fill="none" stroke="#fbbf24" stroke-width="12" stroke-dasharray="45.5 238.76" stroke-dashoffset="-136.4"></circle>
+                  <!-- Regressed: 2/21 = 9.5% (22.7) -->
+                  <circle cx="50" cy="50" r="38" fill="none" stroke="#ef4444" stroke-width="12" stroke-dasharray="22.7 238.76" stroke-dashoffset="-181.9"></circle>
+                  <!-- Accepted Risk: 3/21 = 14.3% (34.1) -->
+                  <circle cx="50" cy="50" r="38" fill="none" stroke="#475569" stroke-width="12" stroke-dasharray="34.1 238.76" stroke-dashoffset="-204.6"></circle>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span class="font-headline text-headline-md text-on-surface tabular-nums" data-design-text-token="headline-md">57%</span>
+                  <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Fixed</span>
+                </div>
+              </div>
+
+              <!-- Legend -->
+              <div class="flex flex-col gap-sm min-w-0">
+                <div class="flex items-center justify-between gap-md">
+                  <span class="inline-flex items-center gap-xs font-label text-label-sm text-on-surface" data-design-text-token="label-sm">
+                    <span class="w-2 h-2 rounded-full bg-success"></span>
+                    Fixed
+                  </span>
+                  <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">12</span>
+                </div>
+                <div class="flex items-center justify-between gap-md">
+                  <span class="inline-flex items-center gap-xs font-label text-label-sm text-on-surface" data-design-text-token="label-sm">
+                    <span class="w-2 h-2 rounded-full bg-warning"></span>
+                    Unresolved
+                  </span>
+                  <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">4</span>
+                </div>
+                <div class="flex items-center justify-between gap-md">
+                  <span class="inline-flex items-center gap-xs font-label text-label-sm text-error" data-design-text-token="label-sm">
+                    <span class="w-2 h-2 rounded-full bg-error"></span>
+                    Regressed
+                  </span>
+                  <span class="font-mono text-mono-sm text-error tabular-nums" data-design-text-token="mono-sm">2</span>
+                </div>
+                <div class="flex items-center justify-between gap-md">
+                  <span class="inline-flex items-center gap-xs font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">
+                    <span class="w-2 h-2 rounded-full bg-outline"></span>
+                    Accepted
+                  </span>
+                  <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">3</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Baseline Comparison Note -->
+            <div class="p-md rounded-lg bg-error-container/20 border border-error/40 flex items-start gap-sm">
+              <i data-lucide="alert-octagon" class="w-4 h-4 text-error shrink-0 mt-0.5" aria-hidden="true"></i>
+              <p class="font-body text-body-sm text-on-surface text-pretty" data-design-text-token="body-sm">
+                2 previously fixed findings regressed in scan #SCN-8492 and require immediate triage.
+              </p>
+            </div>
+
+            <!-- Generate Verification Report Button -->
+            <!-- COMPONENT: button-primary -->
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-sm h-10 px-lg rounded-lg bg-primary text-on-primary font-label text-label-md hover:bg-on-primary-container transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <i data-lucide="file-check-2" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-md">Generate verification report</span>
+            </button>
+          </aside>
+
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    // Collapsible Sidebar
+    const sidebar = document.getElementById('sidebar');
+    const toggleBtn = document.getElementById('sidebar-toggle');
+    if (sidebar && toggleBtn) {
+      toggleBtn.addEventListener('click', () => {
+        sidebar.classList.toggle('sidebar-collapsed');
+      });
+    }
+
+    // "Show only changes" Toggle
+    const changesToggle = document.getElementById('changes-toggle');
+    const diffRows = document.querySelectorAll('.diff-row');
+    if (changesToggle) {
+      changesToggle.addEventListener('click', () => {
+        const onlyChanges = changesToggle.getAttribute('aria-checked') !== 'true';
+        changesToggle.setAttribute('aria-checked', onlyChanges ? 'true' : 'false');
+        changesToggle.classList.toggle('bg-primary', onlyChanges);
+        changesToggle.classList.toggle('justify-end', onlyChanges);
+        changesToggle.classList.toggle('bg-surface-container-high', !onlyChanges);
+        changesToggle.classList.toggle('justify-start', !onlyChanges);
+
+        const knob = changesToggle.querySelector('span');
+        if (knob) {
+          knob.classList.toggle('bg-on-primary', onlyChanges);
+          knob.classList.toggle('bg-on-surface-variant', !onlyChanges);
+        }
+
+        diffRows.forEach((row) => {
+          const isChanged = row.getAttribute('data-changed') === 'true';
+          row.classList.toggle('hidden', onlyChanges && !isChanged);
+        });
+      });
+    }
+  </script>
+
+
+</body></html>

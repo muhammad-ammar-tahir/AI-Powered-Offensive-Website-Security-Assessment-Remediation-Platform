@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Sign In — AI Security Assessment Platform</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-tint": "#2fd9f4",
+            "on-surface-variant": "#bbc9cd",
+            "on-primary-fixed": "#001f25",
+            "on-tertiary": "#003825",
+            "on-surface": "#dfe2ef",
+            "surface-container-low": "#181b25",
+            "primary": "#8aebff",
+            "on-secondary-fixed": "#21005e",
+            "inverse-primary": "#006877",
+            "on-error-container": "#ffdad6",
+            "surface": "#0f131c",
+            "error-container": "#93000a",
+            "on-tertiary-fixed": "#002114",
+            "inverse-surface": "#dfe2ef",
+            "inverse-on-surface": "#2c303a",
+            "secondary-fixed": "#e8ddff",
+            "primary-container": "#22d3ee",
+            "surface-container-lowest": "#0a0e17",
+            "on-tertiary-fixed-variant": "#005137",
+            "on-primary-container": "#005763",
+            "on-primary-fixed-variant": "#004e5a",
+            "on-secondary-fixed-variant": "#4f319c",
+            "primary-fixed": "#a2eeff",
+            "on-secondary": "#381385",
+            "secondary-fixed-dim": "#cebdff",
+            "surface-container-high": "#262a34",
+            "surface-container-highest": "#31353f",
+            "surface-dim": "#0f131c",
+            "surface-variant": "#31353f",
+            "on-tertiary-container": "#005a3e",
+            "surface-container": "#1c1f29",
+            "on-primary": "#00363e",
+            "tertiary": "#61f6b9",
+            "secondary-container": "#4f319c",
+            "primary-fixed-dim": "#2fd9f4",
+            "on-error": "#690005",
+            "on-secondary-container": "#bea8ff",
+            "tertiary-fixed": "#68fcbf",
+            "tertiary-container": "#3dd99e",
+            "on-background": "#dfe2ef",
+            "error": "#ffb4ab",
+            "surface-bright": "#353943",
+            "outline-variant": "#3c494c",
+            "outline": "#859397",
+            "tertiary-fixed-dim": "#45dfa4",
+            "secondary": "#cebdff",
+            "background": "#0f131c"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "space-md": "1rem",
+            "space-xl": "2rem",
+            "gutter": "1.25rem",
+            "margin": "1.5rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "label-lg": ["Inter"],
+            "mono-md": ["JetBrains Mono"],
+            "body-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "body-sm": ["Inter"],
+            "headline-lg-mobile": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "headline-lg": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-md": ["Inter"],
+            "label-md": ["Inter"]
+          },
+          "fontSize": {
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "mono-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400" }],
+            "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-lg": ["30px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+    }
+    .btn-primary-glow:hover {
+      box-shadow: 0 0 20px -5px rgba(34, 211, 238, 0.35);
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface min-h-screen flex items-center justify-center p-4 relative overflow-hidden antialiased selection:bg-primary-container selection:text-on-primary-fixed">
+<!-- Subtle Radial Cyan Glow -->
+<div class="pointer-events-none fixed inset-0 flex items-center justify-center">
+<div class="w-[540px] h-[540px] rounded-full bg-primary-container/10 blur-[120px]"></div>
+</div>
+<!-- Centered Login Card -->
+<main class="relative z-10 w-full max-w-md bg-surface-container-low border border-outline-variant rounded-xl p-8 shadow-none">
+<!-- Brand Wordmark -->
+<div class="flex items-center gap-2.5 mb-6">
+<div class="flex items-center justify-center w-8 h-8 rounded-lg bg-primary-container/10 border border-primary-container/30 text-primary-container">
+<span class="material-symbols-outlined text-[20px]">shield</span>
+</div>
+<span class="font-headline-sm text-headline-sm text-on-surface tracking-tight">AI Security Assessment Platform</span>
+</div>
+<!-- Heading & Subtitle -->
+<div class="mb-6">
+<h1 class="font-headline-md text-headline-md text-on-surface mb-1.5">Sign in to your workspace</h1>
+<p class="font-body-md text-body-md text-on-surface-variant">Authorized security testing only. All activity is logged.</p>
+</div>
+<!-- Login Form -->
+<form class="space-y-4" id="loginForm" onsubmit="handleLogin(event)">
+<!-- Email Field -->
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1.5" for="email">Work Email</label>
+<input autocomplete="email" class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3.5 py-2.5 font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" id="email" name="email" placeholder="security-lead@organization.com" required="" type="email"/>
+</div>
+<!-- Password Field -->
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-1.5" for="password">Password</label>
+<div class="relative">
+<input autocomplete="current-password" class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg pl-3.5 pr-10 py-2.5 font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" id="password" name="password" placeholder="••••••••••••" required="" type="password"/>
+<button aria-label="Toggle password visibility" class="absolute inset-y-0 right-0 flex items-center px-3 text-on-surface-variant hover:text-on-surface transition-colors duration-150 focus:outline-none" id="togglePassword" type="button">
+<span class="material-symbols-outlined text-[20px]" id="eyeIcon">visibility</span>
+</button>
+</div>
+</div>
+<!-- Remember Device Checkbox -->
+<div class="flex items-center pt-1">
+<input class="h-4 w-4 rounded bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-primary-container focus:ring-offset-surface-container-low transition-colors duration-150 cursor-pointer" id="remember" name="remember" type="checkbox"/>
+<label class="ml-2.5 font-body-sm text-body-sm text-on-surface-variant cursor-pointer select-none" for="remember">
+          Remember this device
+        </label>
+</div>
+<!-- Primary Sign In Button -->
+<div class="pt-2">
+<button class="w-full bg-primary-container text-on-primary-fixed font-label-lg text-label-lg font-semibold py-2.5 px-4 rounded-lg btn-primary-glow transition-all duration-150 flex items-center justify-center gap-2 cursor-pointer" id="submitBtn" type="submit">
+<span>Sign In</span>
+</button>
+</div>
+</form>
+<!-- Restricted Access Notice -->
+<p class="mt-5 font-body-sm text-body-sm text-outline text-center leading-relaxed">
+      Access is restricted to the Head of Security role. Contact your administrator for credentials.
+    </p>
+<!-- Card Footer -->
+<div class="mt-6 pt-5 border-t border-outline-variant flex items-center justify-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-primary-container">lock</span>
+<span class="font-mono-sm text-mono-sm">Session encrypted · Audit logging enabled</span>
+</div>
+</main>
+<script>
+    const togglePasswordBtn = document.getElementById('togglePassword');
+    const passwordInput = document.getElementById('password');
+    const eyeIcon = document.getElementById('eyeIcon');
+
+    togglePasswordBtn.addEventListener('click', () => {
+      const isPassword = passwordInput.getAttribute('type') === 'password';
+      passwordInput.setAttribute('type', isPassword ? 'text' : 'password');
+      eyeIcon.textContent = isPassword ? 'visibility_off' : 'visibility';
+    });
+
+    function handleLogin(event) {
+      event.preventDefault();
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.classList.add('opacity-80');
+      btn.innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">progress_activity</span><span>Authenticating...</span>';
+      
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.classList.remove('opacity-80');
+        btn.innerHTML = '<span>Sign In</span>';
+      }, 1200);
+    }
+  </script>
+</body></html>

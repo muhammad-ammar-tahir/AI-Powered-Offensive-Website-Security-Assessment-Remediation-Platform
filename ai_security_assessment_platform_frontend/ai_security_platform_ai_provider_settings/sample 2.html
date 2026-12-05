@@ -1,0 +1,521 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Provider — AI Security Platform</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#090d16',
+        'on-surface': '#f8fafc',
+        'on-surface-variant': '#94a3b8',
+        'surface-container': '#0f172a',
+        'surface-container-high': '#162033',
+        'surface-container-lowest': '#060910',
+        'outline': '#334155',
+        'outline-variant': '#1e293b',
+        'primary': '#22d3ee',
+        'on-primary': '#090d16',
+        'primary-container': '#0e3a4c',
+        'on-primary-container': '#a5f3fc',
+        'error': '#ef4444',
+        'on-error': '#090d16',
+        'error-container': '#3b1219',
+        'on-error-container': '#fca5a5',
+        'warning': '#fbbf24',
+        'on-warning': '#090d16',
+        'warning-container': '#332409',
+        'on-warning-container': '#fde68a',
+        'success': '#34d399',
+        'on-success': '#090d16',
+        'success-container': '#0b2e23',
+        'on-success-container': '#a7f3d0',
+        'ai-violet': '#a78bfa',
+        'on-ai-violet': '#090d16',
+        'ai-violet-container': '#261c47',
+        'on-ai-violet-container': '#ddd6fe',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'lg': '12px',
+        'xl': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.7px', fontWeight: '700' }],
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'panel-collapse': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-collapse': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-collapse': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .brand-text,
+    .sidebar-collapsed .user-meta,
+    .sidebar-collapsed .nav-badge {
+      display: none;
+    }
+    .sidebar-collapsed {
+      width: 68px;
+    }
+    .sidebar-collapsed .nav-item,
+    .sidebar-collapsed .user-row {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary/20 selection:text-primary">
+
+  <div class="min-h-[1024px] flex bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Collapsible Left Sidebar (Verbatim Shell, AI Settings Active) -->
+    <aside id="sidebar" class="min-h-[1024px] w-60 shrink-0 bg-surface-container-lowest border-r border-outline-variant flex flex-col justify-between transition-[width] duration-panel-collapse ease-panel-collapse" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Brand Header -->
+        <div class="h-16 px-lg flex items-center justify-between border-b border-outline-variant">
+          <a href="#dashboard" class="flex items-center gap-md min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+              <i data-lucide="shield-check" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+            </div>
+            <div class="brand-text flex flex-col min-w-0">
+              <span class="font-headline text-title-md text-on-surface truncate" data-design-text-token="title-md">AI Security Platform</span>
+            </div>
+          </a>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Primary navigation" class="p-md flex flex-col gap-xs">
+          <a href="#dashboard" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Dashboard</span>
+            </span>
+          </a>
+
+          <a href="#projects" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="folder-git-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Projects</span>
+            </span>
+          </a>
+
+          <a href="#scans" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="radar" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Scans</span>
+            </span>
+            <span class="nav-badge font-mono text-mono-sm px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container tabular-nums" data-design-text-token="mono-sm">2</span>
+          </a>
+
+          <a href="#findings" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="shield-alert" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Findings</span>
+            </span>
+            <span class="nav-badge font-mono text-mono-sm px-sm py-0.5 rounded-full bg-error-container text-on-error-container tabular-nums" data-design-text-token="mono-sm">47</span>
+          </a>
+
+          <a href="#reports" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="file-bar-chart-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Reports</span>
+            </span>
+          </a>
+
+          <a href="#ai-settings" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg bg-primary-container text-on-primary-container border border-primary/25 transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="sparkles" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">AI Settings</span>
+            </span>
+          </a>
+
+          <a href="#audit-logs" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="scroll-text" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Audit Logs</span>
+            </span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- User Avatar & Role Badge Footer -->
+      <div class="p-md border-t border-outline-variant">
+        <div class="user-row flex items-center gap-md px-sm py-xs rounded-xl bg-surface-container border border-outline-variant">
+          <div class="w-8 h-8 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-md text-on-primary-container shrink-0" aria-hidden="true">
+            EV
+          </div>
+          <div class="user-meta flex flex-col gap-0.5 min-w-0">
+            <span class="font-label text-label-md text-on-surface truncate" data-design-text-token="label-md">Elena Vance</span>
+            <span class="inline-flex w-fit items-center px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container border border-primary/30 font-label text-label-sm" data-design-text-token="label-sm">Head of Security</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Top Bar -->
+      <header class="h-16 sticky top-0 z-20 bg-surface-container-lowest border-b border-outline-variant px-2xl flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-md min-w-0">
+          <!-- COMPONENT: button-icon -->
+          <button id="sidebar-toggle" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle sidebar" class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-on-surface hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <i data-lucide="panel-left-close" class="w-4 h-4"></i>
+          </button>
+
+          <div class="flex items-baseline gap-md min-w-0">
+            <h1 class="font-headline text-headline-md text-on-surface truncate" data-design-text-token="headline-md">AI Provider</h1>
+            <span class="hidden sm:inline font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">Analysis and reporting layer — never the scanning engine</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-md shrink-0">
+          <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-surface-container border border-outline-variant font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-primary" aria-hidden="true"></i>
+            Head of Security only
+          </span>
+
+          <button type="button" aria-label="Security alerts" class="relative inline-flex items-center justify-center w-9 h-9 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-error"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content Container -->
+      <main class="flex-1 w-full max-w-[1440px] mx-auto px-2xl py-2xl">
+        <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,672px)_1fr] gap-xl items-start justify-center">
+
+          <!-- Main Centered Configuration Card (max-w-2xl = 672px) -->
+          <section aria-label="AI provider configuration" class="w-full max-w-2xl rounded-xl bg-surface-container border border-outline-variant p-2xl flex flex-col gap-xl">
+
+            <!-- Provider Selector -->
+            <div class="flex flex-col gap-md">
+              <div class="flex items-center justify-between gap-md">
+                <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Provider Selection</h2>
+                <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">1 active provider</span>
+              </div>
+
+              <div role="radiogroup" aria-label="AI provider" class="grid grid-cols-1 sm:grid-cols-2 gap-md">
+                <!-- Gemini (Selected) -->
+                <div role="radio" tabindex="0" aria-checked="true" data-provider="gemini" class="provider-card cursor-pointer text-left p-lg rounded-xl bg-primary-container/25 border border-primary flex items-start gap-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <div class="w-9 h-9 rounded-lg bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+                  </div>
+                  <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+                    <div class="flex items-center justify-between gap-sm">
+                      <span class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Gemini</span>
+                      <span class="provider-dot w-3.5 h-3.5 rounded-full border-2 border-primary bg-primary shrink-0"></span>
+                    </div>
+                    <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Enterprise data residency</span>
+                  </div>
+                </div>
+
+                <!-- Groq -->
+                <div role="radio" tabindex="0" aria-checked="false" data-provider="groq" class="provider-card cursor-pointer text-left p-lg rounded-xl bg-surface-container-lowest border border-outline-variant hover:border-outline flex items-start gap-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <div class="w-9 h-9 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center shrink-0">
+                    <i data-lucide="cpu" class="w-4 h-4 text-on-surface-variant" aria-hidden="true"></i>
+                  </div>
+                  <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+                    <div class="flex items-center justify-between gap-sm">
+                      <span class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Groq</span>
+                      <span class="provider-dot w-3.5 h-3.5 rounded-full border border-outline bg-transparent shrink-0"></span>
+                    </div>
+                    <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Low-latency LPU inference</span>
+                  </div>
+                </div>
+
+                <!-- OpenRouter -->
+                <div role="radio" tabindex="0" aria-checked="false" data-provider="openrouter" class="provider-card cursor-pointer text-left p-lg rounded-xl bg-surface-container-lowest border border-outline-variant hover:border-outline flex items-start gap-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <div class="w-9 h-9 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center shrink-0">
+                    <i data-lucide="network" class="w-4 h-4 text-on-surface-variant" aria-hidden="true"></i>
+                  </div>
+                  <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+                    <div class="flex items-center justify-between gap-sm">
+                      <span class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">OpenRouter</span>
+                      <span class="provider-dot w-3.5 h-3.5 rounded-full border border-outline bg-transparent shrink-0"></span>
+                    </div>
+                    <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Multi-model routing gateway</span>
+                  </div>
+                </div>
+
+                <!-- Local Ollama -->
+                <div role="radio" tabindex="0" aria-checked="false" data-provider="ollama" class="provider-card cursor-pointer text-left p-lg rounded-xl bg-surface-container-lowest border border-outline-variant hover:border-outline flex items-start gap-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <div class="w-9 h-9 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center shrink-0">
+                    <i data-lucide="server" class="w-4 h-4 text-on-surface-variant" aria-hidden="true"></i>
+                  </div>
+                  <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+                    <div class="flex items-center justify-between gap-sm">
+                      <span class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Local Ollama</span>
+                      <span class="provider-dot w-3.5 h-3.5 rounded-full border border-outline bg-transparent shrink-0"></span>
+                    </div>
+                    <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Air-gapped on-premise host</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- API Key Field (Shown for cloud providers) -->
+            <div id="api-key-group" class="flex flex-col gap-sm">
+              <label for="api-key-input" class="font-label text-label-md text-on-surface" data-design-text-token="label-md">API Key</label>
+              <div class="flex flex-wrap sm:flex-nowrap items-center gap-sm">
+                <div class="relative flex-1 min-w-[220px]">
+                  <input id="api-key-input" type="password" value="AIzaSyD9xK2mQp8vR4tLw9nBc7yH1jF3eG6" class="w-full h-10 rounded-lg bg-surface-container-lowest border border-outline-variant pl-md pr-3xl font-mono text-mono-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                  <button id="toggle-key-visibility" type="button" aria-label="Show or hide API key" class="absolute right-sm top-1/2 -translate-y-1/2 w-7 h-7 rounded-md flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <button type="button" class="h-10 px-lg rounded-lg bg-transparent border border-outline-variant text-on-surface hover:bg-surface-container-high hover:border-outline font-label text-label-md transition-colors duration-state-change ease-state-change shrink-0">
+                  <span data-design-text-token="label-md">Test connection</span>
+                </button>
+              </div>
+              <div class="flex items-center gap-xs text-on-surface-variant">
+                <i data-lucide="lock" class="w-3.5 h-3.5 text-success shrink-0" aria-hidden="true"></i>
+                <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Encrypted at rest (AES-256-GCM) · Never exposed to scanner containers</span>
+              </div>
+            </div>
+
+            <!-- Base URL Field (Shown when Local Ollama is selected) -->
+            <div id="base-url-group" class="hidden flex-col gap-sm">
+              <label for="base-url-input" class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Base URL</label>
+              <div class="flex flex-wrap sm:flex-nowrap items-center gap-sm">
+                <input id="base-url-input" type="url" value="http://127.0.0.1:11434" class="flex-1 min-w-[220px] h-10 rounded-lg bg-surface-container-lowest border border-outline-variant px-md font-mono text-mono-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+                <button type="button" class="h-10 px-lg rounded-lg bg-transparent border border-outline-variant text-on-surface hover:bg-surface-container-high hover:border-outline font-label text-label-md transition-colors duration-state-change ease-state-change shrink-0">
+                  <span data-design-text-token="label-md">Test connection</span>
+                </button>
+              </div>
+              <div class="flex items-center gap-xs text-on-surface-variant">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5 text-success shrink-0" aria-hidden="true"></i>
+                <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Local VPC inference only · Zero external data egress</span>
+              </div>
+            </div>
+
+            <!-- Redaction Policy (Read-only checklist) -->
+            <div class="flex flex-col gap-sm">
+              <div class="flex items-center justify-between gap-md">
+                <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Redaction policy</h2>
+                <a href="#edit-redaction" class="font-label text-label-md text-primary hover:underline" data-design-text-token="label-md">Edit</a>
+              </div>
+
+              <div class="p-lg rounded-lg bg-surface-container-lowest border border-outline-variant flex flex-wrap gap-md">
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-on-surface" data-design-text-token="label-md">
+                  <i data-lucide="check-circle-2" class="w-4 h-4 text-success shrink-0" aria-hidden="true"></i>
+                  Redact tokens
+                </span>
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-on-surface" data-design-text-token="label-md">
+                  <i data-lucide="check-circle-2" class="w-4 h-4 text-success shrink-0" aria-hidden="true"></i>
+                  Cookies
+                </span>
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-on-surface" data-design-text-token="label-md">
+                  <i data-lucide="check-circle-2" class="w-4 h-4 text-success shrink-0" aria-hidden="true"></i>
+                  Passwords
+                </span>
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-on-surface" data-design-text-token="label-md">
+                  <i data-lucide="check-circle-2" class="w-4 h-4 text-success shrink-0" aria-hidden="true"></i>
+                  API keys
+                </span>
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-on-surface" data-design-text-token="label-md">
+                  <i data-lucide="check-circle-2" class="w-4 h-4 text-success shrink-0" aria-hidden="true"></i>
+                  Personal data
+                </span>
+              </div>
+
+              <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">
+                Applied before any evidence leaves the platform
+              </p>
+            </div>
+
+            <!-- Toggle: Enable AI analysis for new scans -->
+            <div class="pt-md border-t border-outline-variant flex items-center justify-between gap-lg">
+              <div class="flex flex-col gap-0.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Enable AI analysis for new scans</span>
+                <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Generates advisory impact summaries and remediation steps after scan completion</span>
+              </div>
+              <button id="ai-toggle" type="button" role="switch" aria-checked="true" aria-label="Enable AI analysis for new scans" class="w-11 h-6 rounded-full bg-primary p-0.5 flex items-center justify-end transition-colors duration-state-change ease-state-change shrink-0">
+                <span class="w-5 h-5 rounded-full bg-on-primary"></span>
+              </button>
+            </div>
+
+            <!-- Bottom Save Bar -->
+            <div class="pt-lg border-t border-outline-variant flex flex-wrap items-center justify-between gap-md">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Last updated: Dec 04, 2026 · 09:42 UTC</span>
+              <!-- COMPONENT: button-primary -->
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center gap-sm h-10 px-xl rounded-lg bg-primary text-on-primary font-label text-label-md hover:bg-on-primary-container transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span data-design-text-token="label-md">Save Configuration</span>
+              </button>
+            </div>
+
+          </section>
+
+          <!-- Right-Side Card: Privacy Boundary -->
+          <aside aria-label="Privacy boundary" class="rounded-xl bg-surface-container border border-outline-variant p-xl flex flex-col gap-lg">
+            <div class="flex items-center gap-sm">
+              <i data-lucide="shield" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+              <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Privacy boundary</h2>
+            </div>
+
+            <!-- Cyan Line Lock & Boundary Diagram -->
+            <div class="rounded-lg bg-surface-container-lowest border border-outline-variant p-xl flex flex-col items-center gap-md">
+              <svg viewBox="0 0 280 120" class="w-full max-w-[260px] h-auto" fill="none" aria-hidden="true">
+                <!-- Left Node: Scanner -->
+                <rect x="8" y="38" width="64" height="44" rx="8" stroke="#334155" stroke-width="1.5"></rect>
+                <text x="40" y="64" text-anchor="middle" fill="#94a3b8" font-family="Inter, sans-serif" font-size="10" font-weight="600">Scanner</text>
+
+                <!-- Connector 1 -->
+                <line x1="72" y1="60" x2="108" y2="60" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="3 3"></line>
+
+                <!-- Center Shield / Lock Boundary -->
+                <rect x="108" y="22" width="64" height="76" rx="10" stroke="#22d3ee" stroke-width="1.5"></rect>
+                <rect x="129" y="54" width="22" height="16" rx="3" stroke="#22d3ee" stroke-width="1.5"></rect>
+                <path d="M134 54V48C134 44.6863 136.686 42 140 42C143.314 42 146 44.6863 146 48V54" stroke="#22d3ee" stroke-width="1.5" stroke-linecap="round"></path>
+                <text x="140" y="86" text-anchor="middle" fill="#22d3ee" font-family="Inter, sans-serif" font-size="9" font-weight="600">REDACT</text>
+
+                <!-- Connector 2 -->
+                <line x1="172" y1="60" x2="208" y2="60" stroke="#22d3ee" stroke-width="1.5"></line>
+
+                <!-- Right Node: AI Layer -->
+                <rect x="208" y="38" width="64" height="44" rx="8" stroke="#334155" stroke-width="1.5"></rect>
+                <text x="240" y="64" text-anchor="middle" fill="#94a3b8" font-family="Inter, sans-serif" font-size="10" font-weight="600">AI Layer</text>
+              </svg>
+              <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">Zero raw secrets leave VPC</span>
+            </div>
+
+            <p class="font-body text-body-sm text-on-surface-variant text-pretty" data-design-text-token="body-sm">
+              Evidence is stripped of session cookies, authorization headers, tokens, and PII locally before any prompt is transmitted to an external model provider.
+            </p>
+
+            <div class="pt-md border-t border-outline-variant flex items-center gap-sm">
+              <i data-lucide="info" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+              <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">
+                Scanners execute deterministically. AI never runs scans.
+              </span>
+            </div>
+          </aside>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    // Collapsible Sidebar
+    const sidebar = document.getElementById('sidebar');
+    const toggleBtn = document.getElementById('sidebar-toggle');
+    if (sidebar && toggleBtn) {
+      toggleBtn.addEventListener('click', () => {
+        sidebar.classList.toggle('sidebar-collapsed');
+      });
+    }
+
+    // Provider Radio Cards (switches between API Key & Base URL for Local Ollama)
+    const providerCards = document.querySelectorAll('.provider-card');
+    const apiKeyGroup = document.getElementById('api-key-group');
+    const baseUrlGroup = document.getElementById('base-url-group');
+
+    providerCards.forEach((card) => {
+      card.addEventListener('click', () => {
+        const provider = card.getAttribute('data-provider');
+        providerCards.forEach((c) => {
+          const active = c === card;
+          c.setAttribute('aria-checked', active ? 'true' : 'false');
+          c.classList.toggle('bg-primary-container/25', active);
+          c.classList.toggle('border-primary', active);
+          c.classList.toggle('bg-surface-container-lowest', !active);
+          c.classList.toggle('border-outline-variant', !active);
+
+          const dot = c.querySelector('.provider-dot');
+          if (dot) {
+            dot.classList.toggle('border-2', active);
+            dot.classList.toggle('border-primary', active);
+            dot.classList.toggle('bg-primary', active);
+            dot.classList.toggle('border', !active);
+            dot.classList.toggle('border-outline', !active);
+            dot.classList.toggle('bg-transparent', !active);
+          }
+        });
+
+        const isOllama = provider === 'ollama';
+        if (apiKeyGroup && baseUrlGroup) {
+          apiKeyGroup.classList.toggle('hidden', isOllama);
+          apiKeyGroup.classList.toggle('flex', !isOllama);
+          baseUrlGroup.classList.toggle('hidden', !isOllama);
+          baseUrlGroup.classList.toggle('flex', isOllama);
+        }
+      });
+    });
+
+    // Show/Hide API Key
+    const keyInput = document.getElementById('api-key-input');
+    const keyToggle = document.getElementById('toggle-key-visibility');
+    if (keyInput && keyToggle) {
+      keyToggle.addEventListener('click', () => {
+        keyInput.type = keyInput.type === 'password' ? 'text' : 'password';
+      });
+    }
+
+    // AI Analysis Toggle
+    const aiToggle = document.getElementById('ai-toggle');
+    if (aiToggle) {
+      aiToggle.addEventListener('click', () => {
+        const checked = aiToggle.getAttribute('aria-checked') === 'true';
+        aiToggle.setAttribute('aria-checked', checked ? 'false' : 'true');
+        aiToggle.classList.toggle('bg-primary', !checked);
+        aiToggle.classList.toggle('justify-end', !checked);
+        aiToggle.classList.toggle('bg-surface-container-high', checked);
+        aiToggle.classList.toggle('justify-start', checked);
+      });
+    }
+  </script>
+
+
+</body></html>

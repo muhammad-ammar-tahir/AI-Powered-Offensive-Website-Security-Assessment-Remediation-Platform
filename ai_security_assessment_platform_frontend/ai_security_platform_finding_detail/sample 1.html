@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AegisAI — Finding Detail: Reflected Cross-Site Scripting in /search</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "error-container": "#93000a",
+            "on-tertiary-fixed": "#002114",
+            "secondary-fixed-dim": "#cebdff",
+            "surface-tint": "#2fd9f4",
+            "on-background": "#dfe2ef",
+            "outline": "#859397",
+            "surface-dim": "#0f131c",
+            "primary-container": "#22d3ee",
+            "error": "#ffb4ab",
+            "tertiary-fixed-dim": "#45dfa4",
+            "outline-variant": "#3c494c",
+            "on-primary-fixed-variant": "#004e5a",
+            "inverse-on-surface": "#2c303a",
+            "on-tertiary-container": "#005a3e",
+            "tertiary-fixed": "#68fcbf",
+            "surface-container-high": "#262a34",
+            "inverse-primary": "#006877",
+            "surface-bright": "#353943",
+            "tertiary-container": "#3dd99e",
+            "secondary": "#cebdff",
+            "secondary-fixed": "#e8ddff",
+            "on-error-container": "#ffdad6",
+            "on-primary-container": "#005763",
+            "surface-container-low": "#181b25",
+            "primary-fixed": "#a2eeff",
+            "on-secondary-fixed": "#21005e",
+            "on-surface-variant": "#bbc9cd",
+            "primary": "#8aebff",
+            "background": "#0f131c",
+            "on-tertiary": "#003825",
+            "primary-fixed-dim": "#2fd9f4",
+            "surface-container-lowest": "#0a0e17",
+            "surface-container-highest": "#31353f",
+            "on-surface": "#dfe2ef",
+            "surface": "#0f131c",
+            "on-primary": "#00363e",
+            "inverse-surface": "#dfe2ef",
+            "surface-container": "#1c1f29",
+            "on-secondary-container": "#bea8ff",
+            "on-secondary-fixed-variant": "#4f319c",
+            "on-error": "#690005",
+            "on-tertiary-fixed-variant": "#005137",
+            "on-secondary": "#381385",
+            "on-primary-fixed": "#001f25",
+            "tertiary": "#61f6b9",
+            "secondary-container": "#4f319c",
+            "surface-variant": "#31353f"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-lg": "1.5rem",
+            "space-md": "1rem",
+            "margin": "1.5rem",
+            "space-sm": "0.5rem",
+            "gutter": "1.25rem",
+            "space-xl": "2rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "headline-lg-mobile": ["Inter"],
+            "label-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "headline-sm": ["Inter"],
+            "label-lg": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "headline-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "mono-md": ["JetBrains Mono"],
+            "headline-md": ["Inter"]
+          },
+          "fontSize": {
+            "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-lg": ["30px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "mono-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+    }
+    .interactive-glow:hover {
+      box-shadow: 0 0 20px -5px rgba(34, 211, 238, 0.15);
+      border-color: rgba(34, 211, 238, 0.4);
+    }
+    .primary-glow:hover {
+      box-shadow: 0 0 20px -3px rgba(34, 211, 238, 0.35);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-container">
+<div class="flex min-h-screen">
+<!-- SideNavBar -->
+<aside class="hidden lg:flex flex-col justify-between h-screen w-64 px-4 py-6 bg-surface-container-low dark:bg-surface-container-low border-r border-outline-variant dark:border-outline-variant sticky left-0 top-0 shrink-0">
+<div class="space-y-6">
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]" data-icon="shield">shield</span>
+</div>
+<div>
+<div class="text-headline-sm font-headline-sm text-on-surface dark:text-on-surface tracking-tight">AegisAI</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Security Operations</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Primary Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="dashboard">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="folder_open">folder_open</span>
+<span>Projects</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="radar">radar</span>
+<span>Scans</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-primary dark:text-primary font-semibold border-l-2 border-primary dark:border-primary bg-surface-container transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="bug_report">bug_report</span>
+<span>Findings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="description">description</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="smart_toy">smart_toy</span>
+<span>AI Settings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="history">history</span>
+<span>Audit Logs</span>
+</a>
+</nav>
+</div>
+<!-- Bottom Status -->
+<div class="px-3 py-3 rounded-xl bg-surface-container border border-outline-variant">
+<div class="flex items-center justify-between mb-1.5">
+<span class="text-label-md font-label-md text-on-surface-variant">Scanner Engine</span>
+<span class="inline-flex items-center gap-1.5 text-label-md font-label-md text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+            Online
+          </span>
+</div>
+<div class="text-mono-sm font-mono-sm text-outline">OWASP ZAP v2.15.0</div>
+</div>
+</aside>
+<!-- Main Content Wrapper -->
+<div class="flex-1 flex flex-col min-w-0">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-30 flex justify-between items-center w-full px-6 py-3 bg-surface-container-low dark:bg-surface-container-low border-b border-outline-variant dark:border-outline-variant">
+<!-- Left: Search Bar -->
+<div class="flex items-center gap-4 flex-1 max-w-md">
+<div class="relative w-full">
+<span class="material-symbols-outlined text-[18px] text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" data-icon="search">search</span>
+<input class="w-full pl-9 pr-4 py-1.5 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-md font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary-container focus:border-primary-container transition-colors duration-150" placeholder="Search findings, CVE, assets..." type="text"/>
+</div>
+</div>
+<!-- Right: Actions & Profile -->
+<div class="flex items-center gap-3">
+<button aria-label="Active Scans" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="radar">radar</span>
+</button>
+<button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="notifications">notifications</span>
+<span class="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+</button>
+<div class="h-5 w-px bg-outline-variant mx-1"></div>
+<div class="flex items-center gap-2.5 pl-1">
+<img class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="A professional corporate headshot of a senior cybersecurity executive in dark charcoal attire, illuminated by cool cyan and slate rim lighting in a modern, minimalist dark-mode security operations center. High-contrast, sharp focus, authoritative expression." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA0Oj4VNL0-6dUHk4K4o2uXA42ona6QP7wdq6566a-syDxpXoHuwLfcETh8Asd04P8BIMkeAdggPleeDUhlV8M2MaWQn0ODo6G77ODd5Bc8DW_L39vwZB04ZxFZTfxBn-Ycv8ZXQkZnDB0AYXr1jg-xPnRMjyDX9CQvvxT_pTLizsydw6MRlZSnay-vVtZk9cBqR_KPyoRpmBv86Jr7AmzAdZIdfvQt2AXpnEC2M1bE"/>
+<span class="hidden sm:inline text-label-lg font-label-lg text-on-surface">Head of Security</span>
+</div>
+</div>
+</header>
+<!-- Page Canvas -->
+<main class="flex-1 p-6 space-y-6 max-w-[1600px] w-full mx-auto">
+<!-- Finding Header -->
+<section class="space-y-4">
+<a class="inline-flex items-center gap-1.5 text-label-lg font-label-lg text-on-surface-variant hover:text-primary transition-colors duration-150" href="#">
+<span>← Back to Findings</span>
+</a>
+<div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+<div class="space-y-2">
+<div class="flex flex-wrap items-center gap-3">
+<!-- Severity Pill: HIGH -->
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-error-container/40 text-error border border-error/50 tracking-wide">
+                  HIGH
+                </span>
+<!-- Finding Title -->
+<h1 class="text-headline-lg font-headline-lg text-on-surface">
+                  Reflected Cross-Site Scripting in /search
+                </h1>
+<!-- Status Pill: Confirmed -->
+<span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-label-md font-label-md bg-primary-container text-on-primary-container font-semibold">
+<span class="material-symbols-outlined text-[15px]" data-icon="check">check</span>
+<span>Confirmed</span>
+</span>
+</div>
+<div class="flex flex-wrap items-center gap-4 text-body-sm font-body-sm text-on-surface-variant">
+<span class="font-mono-sm text-mono-sm text-outline">ID: FND-2025-0842</span>
+<span>•</span>
+<span>CWE-79: Improper Neutralization of Input During Web Page Generation</span>
+</div>
+</div>
+<!-- Action Buttons -->
+<div class="flex flex-wrap items-center gap-3 shrink-0">
+<button class="px-4 py-2 rounded-lg bg-surface-container-low border border-outline-variant text-label-lg font-label-lg text-on-surface hover:bg-surface-container transition-colors duration-150" type="button">
+                Assign to Developer
+              </button>
+<button class="px-4 py-2 rounded-lg bg-surface-container-low border border-outline-variant text-label-lg font-label-lg text-on-surface hover:bg-surface-container transition-colors duration-150" type="button">
+                Mark Accepted Risk
+              </button>
+<button class="px-4 py-2 rounded-lg bg-primary-container text-on-primary-container font-semibold text-label-lg font-label-lg primary-glow transition-all duration-150 flex items-center gap-2" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="refresh">refresh</span>
+<span>Retest</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Main Two-Column Layout (60% Left / 40% Right) -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter items-start">
+<!-- Left Column (60% -> 7 of 12 cols on lg) : Evidence Tabbed Card -->
+<div class="lg:col-span-7 bg-surface-container-low border border-outline-variant rounded-xl overflow-hidden">
+<!-- Card Header & Tabs -->
+<div class="px-6 pt-5 pb-0 border-b border-outline-variant flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<div class="flex items-center gap-2 pb-3 sm:pb-4">
+<span class="material-symbols-outlined text-[20px] text-primary" data-icon="verified_user">verified_user</span>
+<h2 class="text-headline-md font-headline-md text-on-surface">Evidence</h2>
+</div>
+<div aria-label="Evidence Tabs" class="flex items-center gap-1 overflow-x-auto" role="tablist">
+<button aria-selected="true" class="evidence-tab px-3.5 py-2.5 text-label-lg font-label-lg text-primary border-b-2 border-primary whitespace-nowrap transition-colors duration-150" data-tab="request-response" role="tab" type="button">
+                  Request/Response
+                </button>
+<button aria-selected="false" class="evidence-tab px-3.5 py-2.5 text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface border-b-2 border-transparent whitespace-nowrap transition-colors duration-150" data-tab="screenshot" role="tab" type="button">
+                  Screenshot
+                </button>
+<button aria-selected="false" class="evidence-tab px-3.5 py-2.5 text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface border-b-2 border-transparent whitespace-nowrap transition-colors duration-150" data-tab="scanner-output" role="tab" type="button">
+                  Scanner Output
+                </button>
+<button aria-selected="false" class="evidence-tab px-3.5 py-2.5 text-label-lg font-label-lg text-on-surface-variant hover:text-on-surface border-b-2 border-transparent whitespace-nowrap transition-colors duration-150" data-tab="repro-steps" role="tab" type="button">
+                  Repro Steps
+                </button>
+</div>
+</div>
+<!-- Tab Panels -->
+<div class="p-6 space-y-5">
+<!-- Panel 1: Request/Response -->
+<div class="evidence-panel space-y-4" id="panel-request-response">
+<div class="rounded-xl bg-surface-container-lowest border border-outline-variant overflow-hidden">
+<!-- Code Block Header -->
+<div class="px-4 py-2.5 bg-surface-container border-b border-outline-variant flex flex-wrap items-center justify-between gap-2">
+<span class="text-mono-sm font-mono-sm text-on-surface-variant">HTTP/1.1 Transaction</span>
+<span class="inline-flex items-center gap-1.5 text-body-sm font-body-sm text-outline">
+<span class="material-symbols-outlined text-[14px]" data-icon="lock">lock</span>
+<span>Redacted: cookie, Authorization header</span>
+</span>
+</div>
+<!-- Monospace HTTP Request / Response -->
+<pre class="p-4 overflow-x-auto text-mono-md font-mono-md leading-relaxed text-on-surface"><code><span class="text-primary">GET</span> /api/v1/search?q=<span class="bg-error-container/60 text-error px-1 py-0.5 rounded border border-error/40">&lt;script&gt;alert(1)&lt;/script&gt;</span> HTTP/1.1
+<span class="text-on-surface-variant">Host:</span> ingress.prod.aegis.internal
+<span class="text-on-surface-variant">User-Agent:</span> Mozilla/5.0 (AegisAI-Scanner/2.15)
+<span class="text-on-surface-variant">Accept:</span> text/html,application/xhtml+xml
+<span class="text-outline italic">Authorization: [REDACTED]</span>
+<span class="text-outline italic">Cookie: [REDACTED]</span>
+
+<span class="text-tertiary">HTTP/1.1 200 OK</span>
+<span class="text-on-surface-variant">Content-Type:</span> text/html; charset=utf-8
+<span class="text-on-surface-variant">X-Content-Type-Options:</span> nosniff
+
+&lt;div class="search-results"&gt;
+  &lt;p&gt;Showing results for: <span class="bg-error-container/60 text-error px-1 py-0.5 rounded border border-error/40">&lt;script&gt;alert(1)&lt;/script&gt;</span>&lt;/p&gt;
+&lt;/div&gt;</code></pre>
+</div>
+<!-- Metadata Row -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+<div class="p-3.5 rounded-lg bg-surface-container border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface-variant mb-1">Affected asset</div>
+<div class="text-mono-sm font-mono-sm text-on-surface break-all">https://ingress.prod.aegis.internal/api/v1/search</div>
+</div>
+<div class="p-3.5 rounded-lg bg-surface-container border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface-variant mb-1">Scanner</div>
+<div class="text-body-md font-body-md text-on-surface font-medium">OWASP ZAP</div>
+</div>
+<div class="p-3.5 rounded-lg bg-surface-container border border-outline-variant">
+<div class="text-label-md font-label-md text-on-surface-variant mb-1">Confidence</div>
+<div class="text-body-md font-body-md text-tertiary font-medium">Confirmed by response diff</div>
+</div>
+</div>
+</div>
+<!-- Panel 2: Screenshot (Hidden by default) -->
+<div class="evidence-panel hidden space-y-4" id="panel-screenshot">
+<div class="rounded-xl bg-surface-container-lowest border border-outline-variant p-4">
+<img class="w-full h-72 object-cover rounded-lg border border-outline-variant" data-alt="A dark-themed web browser viewport showing a headless Chromium security test execution where a JavaScript alert dialog box is triggered on an internal API search page, rendered in a sleek obsidian slate and cyan cybersecurity interface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD-CWy-szDCDvKteaKi2AJykfkqDsMWJgNzrWL9HFHiaVu0koLp-YTAo_BjSsbd1bxYF84Vva7oZ18bP9iCkMmiCmjrGctX3Wn455TUrecSPfTZrku4Ij7Z79Tbgtvf-UgP7rOieDqzRXIJQ0UcItWUMEnAEU7Svjtx6nxad92SdhozgbM-tJFBzFRRxmRTywA5Is2CFRieFOL3XWZOr5jU4Zy8HMnNiYR8bzNOt2Wc"/>
+<p class="mt-3 text-body-sm font-body-sm text-on-surface-variant">Headless browser execution capture confirming DOM script execution during automated verification.</p>
+</div>
+</div>
+<!-- Panel 3: Scanner Output (Hidden by default) -->
+<div class="evidence-panel hidden space-y-4" id="panel-scanner-output">
+<div class="rounded-xl bg-surface-container-lowest border border-outline-variant p-4 overflow-x-auto">
+<pre class="text-mono-md font-mono-md text-on-surface-variant"><code>[ZAP-ActiveScan] Plugin: Cross Site Scripting (Reflected) (40012)
+[ZAP-ActiveScan] Target: https://ingress.prod.aegis.internal/api/v1/search
+[ZAP-ActiveScan] Param: q | Attack: &lt;script&gt;alert(1)&lt;/script&gt;
+[ZAP-ActiveScan] Evidence: Unencoded &lt;script&gt; tag reflected in text/html body
+[ZAP-ActiveScan] Confidence: High (Response Diff Verified)</code></pre>
+</div>
+</div>
+<!-- Panel 4: Repro Steps (Hidden by default) -->
+<div class="evidence-panel hidden space-y-3" id="panel-repro-steps">
+<ol class="list-decimal list-inside space-y-2.5 text-body-md font-body-md text-on-surface">
+<li>Send an unauthenticated <code class="font-mono-sm text-mono-sm text-primary bg-surface-container px-1.5 py-0.5 rounded">GET</code> request to <code class="font-mono-sm text-mono-sm text-on-surface bg-surface-container px-1.5 py-0.5 rounded">/api/v1/search</code>.</li>
+<li>Supply the payload <code class="font-mono-sm text-mono-sm text-error bg-error-container/30 px-1.5 py-0.5 rounded">&lt;script&gt;alert(1)&lt;/script&gt;</code> in the <code class="font-mono-sm text-mono-sm text-primary bg-surface-container px-1.5 py-0.5 rounded">q</code> query parameter.</li>
+<li>Observe that the server reflects the raw payload inside the HTML response without entity encoding.</li>
+</ol>
+</div>
+</div>
+</div>
+<!-- Right Column (40% -> 5 of 12 cols on lg) : AI Analysis Card -->
+<div class="lg:col-span-5 bg-surface-container-low border border-outline-variant border-t-2 border-t-secondary rounded-xl p-6 space-y-5">
+<!-- Header -->
+<div class="flex items-center justify-between gap-3">
+<h2 class="text-headline-md font-headline-md text-on-surface">AI Analysis</h2>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-md font-label-md bg-secondary-container/40 text-secondary border border-secondary/30">
+<span class="material-symbols-outlined text-[14px]" data-icon="auto_awesome">auto_awesome</span>
+<span>AI-assisted · not authoritative</span>
+</span>
+</div>
+<!-- Impact -->
+<div class="space-y-1.5">
+<h3 class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Impact</h3>
+<p class="text-body-md font-body-md text-on-surface leading-relaxed">
+                An attacker can craft a malicious link that executes arbitrary JavaScript in a victim's browser session. This enables session hijacking via token theft, unauthorized DOM manipulation, or silent actions performed under the authenticated user's privileges.
+              </p>
+</div>
+<!-- Priority Rationale -->
+<div class="space-y-1.5">
+<h3 class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Priority Rationale</h3>
+<p class="text-body-md font-body-md text-on-surface leading-relaxed">
+                Rated <span class="text-error font-medium">High</span> because the endpoint is externally reachable, requires no authentication to trigger, and exhibits confirmed unencoded reflection in an HTML response.
+              </p>
+</div>
+<!-- Remediation Steps -->
+<div class="space-y-2">
+<h3 class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">Remediation Steps</h3>
+<ol class="space-y-2 text-body-md font-body-md text-on-surface">
+<li class="flex items-start gap-2.5">
+<span class="w-5 h-5 rounded-full bg-surface-container-high text-secondary text-label-md font-label-md flex items-center justify-center shrink-0 mt-0.5">1</span>
+<span><strong class="font-semibold text-on-surface">Context-aware output encoding:</strong> Encode user-supplied input for HTML body context before rendering.</span>
+</li>
+<li class="flex items-start gap-2.5">
+<span class="w-5 h-5 rounded-full bg-surface-container-high text-secondary text-label-md font-label-md flex items-center justify-center shrink-0 mt-0.5">2</span>
+<span><strong class="font-semibold text-on-surface">Strict Content-Security-Policy:</strong> Enforce <code class="font-mono-sm text-mono-sm text-secondary bg-surface-container px-1.5 py-0.5 rounded">script-src 'self'</code> and disallow inline scripts.</span>
+</li>
+<li class="flex items-start gap-2.5">
+<span class="w-5 h-5 rounded-full bg-surface-container-high text-secondary text-label-md font-label-md flex items-center justify-center shrink-0 mt-0.5">3</span>
+<span><strong class="font-semibold text-on-surface">Input validation on q parameter:</strong> Reject or sanitize unexpected HTML metacharacters at the API gateway.</span>
+</li>
+</ol>
+</div>
+<!-- Verification Instructions Sub-block -->
+<div class="p-4 rounded-lg bg-surface-container border border-outline-variant space-y-1.5">
+<div class="flex items-center gap-2 text-label-lg font-label-lg text-on-surface">
+<span class="material-symbols-outlined text-[18px] text-secondary" data-icon="fact_check">fact_check</span>
+<span>Verification instructions</span>
+</div>
+<p class="text-body-sm font-body-sm text-on-surface-variant leading-relaxed">
+                Re-run the OWASP ZAP active scan against <code class="font-mono-sm text-mono-sm text-on-surface">/api/v1/search?q=&lt;script&gt;alert(1)&lt;/script&gt;</code> and confirm the response renders escaped entities (<code class="font-mono-sm text-mono-sm text-tertiary">&amp;lt;script&amp;gt;</code>) with a <code class="font-mono-sm text-mono-sm text-on-surface">Content-Security-Policy</code> header present.
+              </p>
+</div>
+<!-- Disclaimer Footer -->
+<div class="pt-3 border-t border-outline-variant flex items-center gap-2 text-body-sm font-body-sm text-outline">
+<span class="material-symbols-outlined text-[16px]" data-icon="info">info</span>
+<span>AI output is advisory. Confirmation is based on scanner evidence only.</span>
+</div>
+</div>
+</section>
+<!-- Finding History Timeline -->
+<section class="bg-surface-container-low border border-outline-variant rounded-xl p-6 space-y-5">
+<div class="flex items-center justify-between">
+<h2 class="text-headline-md font-headline-md text-on-surface">Finding History</h2>
+<span class="text-label-md font-label-md text-on-surface-variant">4 Events</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+<!-- Event 1 -->
+<div class="relative p-4 rounded-lg bg-surface-container border border-outline-variant">
+<div class="flex items-center justify-between mb-2">
+<span class="w-2.5 h-2.5 rounded-full bg-outline"></span>
+<span class="text-mono-sm font-mono-sm text-on-surface-variant">14d ago</span>
+</div>
+<div class="text-label-lg font-label-lg text-on-surface">First detected</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">OWASP ZAP scheduled scan</div>
+</div>
+<!-- Event 2 -->
+<div class="relative p-4 rounded-lg bg-surface-container border border-outline-variant">
+<div class="flex items-center justify-between mb-2">
+<span class="w-2.5 h-2.5 rounded-full bg-outline"></span>
+<span class="text-mono-sm font-mono-sm text-on-surface-variant">12d ago</span>
+</div>
+<div class="text-label-lg font-label-lg text-on-surface">Assigned</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">Routed to Platform API Team</div>
+</div>
+<!-- Event 3 -->
+<div class="relative p-4 rounded-lg bg-surface-container border border-outline-variant">
+<div class="flex items-center justify-between mb-2">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+<span class="text-mono-sm font-mono-sm text-on-surface-variant">4d ago</span>
+</div>
+<div class="text-label-lg font-label-lg text-on-surface">Fixed attempt</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">PR #1492 merged to staging</div>
+</div>
+<!-- Event 4 (Highlighted) -->
+<div class="relative p-4 rounded-lg bg-error-container/20 border border-error/50">
+<div class="flex items-center justify-between mb-2">
+<span class="w-2.5 h-2.5 rounded-full bg-error animate-pulse"></span>
+<span class="text-mono-sm font-mono-sm text-error">12m ago</span>
+</div>
+<div class="text-label-lg font-label-lg text-error">Regressed</div>
+<div class="text-body-sm font-body-sm text-on-surface mt-0.5">Confirmed in production retest</div>
+</div>
+</div>
+</section>
+</main>
+</div>
+</div>
+<script>
+    const tabs = document.querySelectorAll('.evidence-tab');
+    const panels = document.querySelectorAll('.evidence-panel');
+
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const target = tab.getAttribute('data-tab');
+
+        tabs.forEach(t => {
+          t.setAttribute('aria-selected', 'false');
+          t.classList.remove('text-primary', 'border-primary');
+          t.classList.add('text-on-surface-variant', 'border-transparent');
+        });
+
+        tab.setAttribute('aria-selected', 'true');
+        tab.classList.add('text-primary', 'border-primary');
+        tab.classList.remove('text-on-surface-variant', 'border-transparent');
+
+        panels.forEach(p => {
+          if (p.id === `panel-${target}`) {
+            p.classList.remove('hidden');
+          } else {
+            p.classList.add('hidden');
+          }
+        });
+      });
+    });
+  </script>
+</body></html>

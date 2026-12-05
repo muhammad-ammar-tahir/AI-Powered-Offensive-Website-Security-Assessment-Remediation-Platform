@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AegisAI — AI Provider Settings</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-container": "#005763",
+            "surface-dim": "#0f131c",
+            "on-secondary-fixed": "#21005e",
+            "surface-bright": "#353943",
+            "surface-container-highest": "#31353f",
+            "inverse-on-surface": "#2c303a",
+            "on-primary-fixed-variant": "#004e5a",
+            "tertiary-fixed": "#68fcbf",
+            "surface-variant": "#31353f",
+            "secondary-fixed": "#e8ddff",
+            "on-error-container": "#ffdad6",
+            "tertiary-container": "#3dd99e",
+            "on-surface-variant": "#bbc9cd",
+            "on-background": "#dfe2ef",
+            "surface-container-low": "#181b25",
+            "surface": "#0f131c",
+            "error-container": "#93000a",
+            "on-surface": "#dfe2ef",
+            "primary-container": "#22d3ee",
+            "inverse-surface": "#dfe2ef",
+            "on-primary-fixed": "#001f25",
+            "on-error": "#690005",
+            "on-tertiary-fixed-variant": "#005137",
+            "inverse-primary": "#006877",
+            "surface-tint": "#2fd9f4",
+            "surface-container": "#1c1f29",
+            "tertiary-fixed-dim": "#45dfa4",
+            "primary-fixed": "#a2eeff",
+            "on-secondary-fixed-variant": "#4f319c",
+            "outline": "#859397",
+            "tertiary": "#61f6b9",
+            "on-tertiary-container": "#005a3e",
+            "secondary": "#cebdff",
+            "on-secondary": "#381385",
+            "on-secondary-container": "#bea8ff",
+            "outline-variant": "#3c494c",
+            "error": "#ffb4ab",
+            "on-tertiary": "#003825",
+            "on-tertiary-fixed": "#002114",
+            "surface-container-lowest": "#0a0e17",
+            "primary-fixed-dim": "#2fd9f4",
+            "secondary-container": "#4f319c",
+            "background": "#0f131c",
+            "primary": "#8aebff",
+            "on-primary": "#00363e",
+            "surface-container-high": "#262a34",
+            "secondary-fixed-dim": "#cebdff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "space-xl": "2rem",
+            "margin": "1.5rem",
+            "space-lg": "1.5rem",
+            "space-md": "1rem",
+            "space-xs": "0.25rem",
+            "gutter": "1.25rem"
+          },
+          "fontFamily": {
+            "label-md": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "body-sm": ["Inter"],
+            "headline-lg-mobile": ["Inter"],
+            "headline-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-sm": ["Inter"],
+            "label-lg": ["Inter"],
+            "mono-md": ["JetBrains Mono"],
+            "headline-lg": ["Inter"],
+            "body-md": ["Inter"]
+          },
+          "fontSize": {
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400" }],
+            "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "mono-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "headline-lg": ["30px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-container">
+<div class="flex min-h-screen w-full">
+<!-- Persistent Left Sidebar -->
+<aside class="hidden md:flex flex-col justify-between h-screen sticky top-0 w-64 px-4 py-6 bg-surface-container-low dark:bg-surface-container-low border-r border-outline-variant dark:border-outline-variant shrink-0">
+<div class="flex flex-col gap-6">
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">shield</span>
+</div>
+<div class="flex flex-col">
+<span class="text-headline-sm font-headline-sm text-on-surface dark:text-on-surface tracking-tight">AegisAI</span>
+<span class="font-label-md text-label-md text-on-surface-variant">Security Operations</span>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Main Navigation" class="flex flex-col gap-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">folder_open</span>
+<span>Projects</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">radar</span>
+<span>Scans</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">bug_report</span>
+<span>Findings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">description</span>
+<span>Reports</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-primary dark:text-primary font-semibold border-l-2 border-primary dark:border-primary bg-surface-container transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">smart_toy</span>
+<span>AI Settings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">history</span>
+<span>Audit Logs</span>
+</a>
+</nav>
+</div>
+<!-- Bottom Security Status -->
+<div class="px-3 py-3 rounded-lg bg-surface-container border border-outline-variant flex items-center gap-2.5">
+<span class="w-2 h-2 rounded-full bg-tertiary shrink-0"></span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Vault Encrypted</span>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">AES-256-GCM</span>
+</div>
+</div>
+</aside>
+<!-- Main Content Column -->
+<div class="flex-1 flex flex-col min-w-0">
+<!-- Top Navigation Bar -->
+<header class="sticky top-0 z-20 flex justify-between items-center w-full px-6 py-3 bg-surface-container-low dark:bg-surface-container-low border-b border-outline-variant dark:border-outline-variant">
+<!-- Search Bar on Left -->
+<div class="flex items-center gap-4 flex-1 max-w-md">
+<div class="relative w-full">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
+<input class="w-full pl-9 pr-4 py-1.5 bg-surface-container-lowest border border-outline-variant rounded-lg text-body-md font-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" placeholder="Search findings, models, or audit logs..." type="text"/>
+</div>
+</div>
+<!-- Trailing Actions -->
+<div class="flex items-center gap-3">
+<button aria-label="Active Scans" class="p-2 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">radar</span>
+</button>
+<button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+</button>
+<div class="h-5 w-px bg-outline-variant mx-1"></div>
+<div class="flex items-center gap-2.5 pl-1">
+<div class="w-8 h-8 rounded-full bg-surface-container-high border border-outline-variant flex items-center justify-center text-primary font-label-md text-label-md">
+              HS
+            </div>
+<span class="hidden sm:inline font-label-md text-label-md text-on-surface">Head of Security</span>
+</div>
+</div>
+</header>
+<!-- Main Workspace -->
+<main class="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto">
+<!-- Page Header -->
+<div class="mb-6">
+<div class="flex items-center gap-2.5 mb-1">
+<h1 class="font-headline-lg text-headline-lg text-on-surface">AI Provider</h1>
+<span class="px-2.5 py-0.5 rounded-full bg-surface-container-high border border-outline-variant font-label-md text-label-md text-on-surface-variant">Head of Security Only</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">Analysis and reporting layer — never the scanning engine</p>
+</div>
+<!-- Two-Column Content Layout -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-gutter items-start">
+<!-- Main Centered/Left Card -->
+<section class="xl:col-span-8 max-w-2xl w-full bg-surface-container border border-outline-variant rounded-xl p-6 flex flex-col gap-6">
+<!-- 1. Provider Selector -->
+<div>
+<div class="flex items-center justify-between mb-3">
+<label class="font-label-lg text-label-lg text-on-surface">Inference Provider</label>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">4 endpoints available</span>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="provider-grid">
+<!-- Gemini (Selected by default) -->
+<button class="provider-card text-left p-4 rounded-xl bg-surface-container-high border border-primary-container transition-all duration-150 flex items-start gap-3" data-provider="gemini" type="button">
+<div class="w-9 h-9 rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-primary shrink-0">
+<span class="material-symbols-outlined text-[20px]">auto_awesome</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="font-headline-sm text-headline-sm text-on-surface">Gemini</span>
+<span class="provider-radio w-4 h-4 rounded-full border-4 border-primary-container bg-surface-container-lowest shrink-0"></span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Google Cloud · Enterprise data privacy</p>
+</div>
+</button>
+<!-- Groq -->
+<button class="provider-card text-left p-4 rounded-xl bg-surface-container-low border border-outline-variant hover:border-primary/40 transition-all duration-150 flex items-start gap-3" data-provider="groq" type="button">
+<div class="w-9 h-9 rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-on-surface-variant shrink-0">
+<span class="material-symbols-outlined text-[20px]">bolt</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="font-headline-sm text-headline-sm text-on-surface">Groq</span>
+<span class="provider-radio w-4 h-4 rounded-full border border-outline-variant bg-surface-container-lowest shrink-0"></span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Ultra-low latency inference</p>
+</div>
+</button>
+<!-- OpenRouter -->
+<button class="provider-card text-left p-4 rounded-xl bg-surface-container-low border border-outline-variant hover:border-primary/40 transition-all duration-150 flex items-start gap-3" data-provider="openrouter" type="button">
+<div class="w-9 h-9 rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-on-surface-variant shrink-0">
+<span class="material-symbols-outlined text-[20px]">hub</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="font-headline-sm text-headline-sm text-on-surface">OpenRouter</span>
+<span class="provider-radio w-4 h-4 rounded-full border border-outline-variant bg-surface-container-lowest shrink-0"></span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Multi-model routing gateway</p>
+</div>
+</button>
+<!-- Local Ollama -->
+<button class="provider-card text-left p-4 rounded-xl bg-surface-container-low border border-outline-variant hover:border-primary/40 transition-all duration-150 flex items-start gap-3" data-provider="ollama" type="button">
+<div class="w-9 h-9 rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-on-surface-variant shrink-0">
+<span class="material-symbols-outlined text-[20px]">dns</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between gap-2">
+<span class="font-headline-sm text-headline-sm text-on-surface">Local Ollama</span>
+<span class="provider-radio w-4 h-4 rounded-full border border-outline-variant bg-surface-container-lowest shrink-0"></span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Self-hosted · Air-gapped local inference</p>
+</div>
+</button>
+</div>
+</div>
+<div class="h-px bg-outline-variant"></div>
+<!-- 2. API Key Field -->
+<div>
+<label class="block font-label-lg text-label-lg text-on-surface mb-2" for="api-key-input">API Key</label>
+<div class="flex flex-col sm:flex-row gap-2.5">
+<div class="relative flex-1">
+<input class="w-full pl-3.5 pr-10 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-mono-md text-mono-md text-on-surface focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" id="api-key-input" type="password" value="aegis_live_9f8e7d6c5b4a3210fedcba9876543210"/>
+<button aria-label="Show or hide API key" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-on-surface-variant hover:text-on-surface transition-colors" id="toggle-key-btn" type="button">
+<span class="material-symbols-outlined text-[18px]" id="toggle-key-icon">visibility</span>
+</button>
+</div>
+<button class="px-4 py-2 rounded-lg bg-surface-container-low border border-outline-variant hover:bg-surface-container-high font-label-lg text-label-lg text-on-surface transition-colors duration-150 flex items-center justify-center gap-2 shrink-0" id="test-conn-btn" type="button">
+<span class="material-symbols-outlined text-[18px] text-primary">network_check</span>
+<span id="test-conn-label">Test connection</span>
+</button>
+</div>
+<div class="flex items-center gap-1.5 mt-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[15px] text-tertiary">lock</span>
+<span class="font-body-sm text-body-sm">Encrypted at rest (AES-256-GCM) · Never logged</span>
+</div>
+</div>
+<div class="h-px bg-outline-variant"></div>
+<!-- 3. Redaction Policy Section -->
+<div>
+<div class="flex items-center justify-between mb-3">
+<div>
+<h2 class="font-label-lg text-label-lg text-on-surface">Redaction policy</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Applied before any evidence leaves the platform</p>
+</div>
+<a class="font-label-md text-label-md text-primary hover:underline" href="#">Edit</a>
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-3.5 rounded-lg bg-surface-container-lowest border border-outline-variant">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-tertiary">check_circle</span>
+<span class="font-body-sm text-body-sm text-on-surface">Redact tokens</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-tertiary">check_circle</span>
+<span class="font-body-sm text-body-sm text-on-surface">Cookies</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-tertiary">check_circle</span>
+<span class="font-body-sm text-body-sm text-on-surface">Passwords</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-tertiary">check_circle</span>
+<span class="font-body-sm text-body-sm text-on-surface">API keys</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-tertiary">check_circle</span>
+<span class="font-body-sm text-body-sm text-on-surface">Personal data</span>
+</div>
+</div>
+</div>
+<div class="h-px bg-outline-variant"></div>
+<!-- 4. Toggle Switch -->
+<div class="flex items-center justify-between gap-4">
+<div>
+<span class="block font-label-lg text-label-lg text-on-surface">Enable AI analysis for new scans</span>
+<span class="block font-body-sm text-body-sm text-on-surface-variant">Automatically summarize verified findings and generate executive remediation briefs</span>
+</div>
+<button aria-checked="true" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border border-primary-container bg-primary-container transition-colors duration-150 focus:outline-none" id="ai-toggle" role="switch" type="button">
+<span class="pointer-events-none inline-block h-5 w-5 translate-x-5 rounded-full bg-surface-container-lowest transition duration-150"></span>
+</button>
+</div>
+<!-- 5. Card Footer -->
+<div class="pt-4 border-t border-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<button class="px-5 py-2.5 rounded-lg bg-primary-container text-on-primary-container font-label-lg text-label-lg font-semibold hover:opacity-90 transition-opacity duration-150" type="button">
+                Save Configuration
+              </button>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">Last updated: Mar 25, 2025 · 14:22 UTC</span>
+</div>
+</section>
+<!-- Right-Side Small Card: Privacy Boundary -->
+<aside class="xl:col-span-4 bg-surface-container border border-outline-variant rounded-xl p-6 flex flex-col gap-5">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[20px] text-primary">verified_user</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Privacy boundary</h2>
+</div>
+<!-- Technical Cyan-Line Diagram-Style Lock/Shield Boundary Illustration -->
+<div class="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant flex flex-col items-center gap-3">
+<div class="w-full flex items-center justify-between gap-2">
+<!-- Local Engine Node -->
+<div class="flex flex-col items-center gap-1.5 flex-1">
+<div class="w-10 h-10 rounded-lg border border-outline-variant bg-surface-container flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[20px]">terminal</span>
+</div>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">Scanner</span>
+</div>
+<!-- Redaction Boundary Gate -->
+<div class="flex flex-col items-center gap-1">
+<div class="flex items-center">
+<span class="w-5 h-px bg-outline-variant"></span>
+<div class="w-11 h-11 rounded-full border border-primary-container bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">enhanced_encryption</span>
+</div>
+<span class="w-5 h-px bg-primary-container/50"></span>
+</div>
+<span class="font-mono-sm text-mono-sm text-primary">Redaction</span>
+</div>
+<!-- External AI Node -->
+<div class="flex flex-col items-center gap-1.5 flex-1">
+<div class="w-10 h-10 rounded-lg border border-outline-variant bg-surface-container flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[20px]">cloud_done</span>
+</div>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">AI Layer</span>
+</div>
+</div>
+<div class="w-full pt-2 border-t border-outline-variant/60 flex items-center justify-between font-mono-sm text-mono-sm text-on-surface-variant">
+<span>LOCAL STRIPPING</span>
+<span class="text-tertiary">ZERO-TRUST</span>
+</div>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+              All sensitive tokens, credentials, and PII are stripped locally before any evidence leaves the platform. The AI provider only receives sanitized structural context for reporting and remediation guidance.
+            </p>
+</aside>
+</div>
+</main>
+</div>
+</div>
+<script>
+    // Provider radio card selection
+    const providerCards = document.querySelectorAll('.provider-card');
+    providerCards.forEach(card => {
+      card.addEventListener('click', () => {
+        providerCards.forEach(c => {
+          c.classList.remove('bg-surface-container-high', 'border-primary-container');
+          c.classList.add('bg-surface-container-low', 'border-outline-variant');
+          const radio = c.querySelector('.provider-radio');
+          radio.classList.remove('border-4', 'border-primary-container');
+          radio.classList.add('border', 'border-outline-variant');
+        });
+        card.classList.remove('bg-surface-container-low', 'border-outline-variant');
+        card.classList.add('bg-surface-container-high', 'border-primary-container');
+        const activeRadio = card.querySelector('.provider-radio');
+        activeRadio.classList.remove('border', 'border-outline-variant');
+        activeRadio.classList.add('border-4', 'border-primary-container');
+      });
+    });
+
+    // API Key visibility toggle
+    const keyInput = document.getElementById('api-key-input');
+    const toggleKeyBtn = document.getElementById('toggle-key-btn');
+    const toggleKeyIcon = document.getElementById('toggle-key-icon');
+    toggleKeyBtn.addEventListener('click', () => {
+      const isPassword = keyInput.type === 'password';
+      keyInput.type = isPassword ? 'text' : 'password';
+      toggleKeyIcon.textContent = isPassword ? 'visibility_off' : 'visibility';
+    });
+
+    // Test connection feedback
+    const testConnBtn = document.getElementById('test-conn-btn');
+    const testConnLabel = document.getElementById('test-conn-label');
+    testConnBtn.addEventListener('click', () => {
+      testConnLabel.textContent = 'Verified · 42ms';
+      setTimeout(() => {
+        testConnLabel.textContent = 'Test connection';
+      }, 2500);
+    });
+
+    // Toggle switch
+    const aiToggle = document.getElementById('ai-toggle');
+    aiToggle.addEventListener('click', () => {
+      const isChecked = aiToggle.getAttribute('aria-checked') === 'true';
+      aiToggle.setAttribute('aria-checked', String(!isChecked));
+      const knob = aiToggle.querySelector('span');
+      if (!isChecked) {
+        aiToggle.classList.remove('bg-surface-container-lowest', 'border-outline-variant');
+        aiToggle.classList.add('bg-primary-container', 'border-primary-container');
+        knob.classList.remove('translate-x-0.5', 'bg-on-surface-variant');
+        knob.classList.add('translate-x-5', 'bg-surface-container-lowest');
+      } else {
+        aiToggle.classList.remove('bg-primary-container', 'border-primary-container');
+        aiToggle.classList.add('bg-surface-container-lowest', 'border-outline-variant');
+        knob.classList.remove('translate-x-5', 'bg-surface-container-lowest');
+        knob.classList.add('translate-x-0.5', 'bg-on-surface-variant');
+      }
+    });
+  </script>
+</body></html>

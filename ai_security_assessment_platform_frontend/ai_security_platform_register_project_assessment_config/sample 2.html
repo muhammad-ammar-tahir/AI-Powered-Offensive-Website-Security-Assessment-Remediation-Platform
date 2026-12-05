@@ -1,0 +1,494 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assessment Config — Register Assessment Project</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#090d16',
+        'on-surface': '#f8fafc',
+        'on-surface-variant': '#94a3b8',
+        'surface-container': '#0f172a',
+        'surface-container-high': '#162033',
+        'surface-container-lowest': '#060910',
+        'outline': '#334155',
+        'outline-variant': '#1e293b',
+        'primary': '#22d3ee',
+        'on-primary': '#090d16',
+        'primary-container': '#0e3a4c',
+        'on-primary-container': '#a5f3fc',
+        'error': '#ef4444',
+        'on-error': '#090d16',
+        'error-container': '#3b1219',
+        'on-error-container': '#fca5a5',
+        'warning': '#fbbf24',
+        'on-warning': '#090d16',
+        'warning-container': '#332409',
+        'on-warning-container': '#fde68a',
+        'success': '#34d399',
+        'on-success': '#090d16',
+        'success-container': '#0b2e23',
+        'on-success-container': '#a7f3d0',
+        'ai-violet': '#a78bfa',
+        'on-ai-violet': '#090d16',
+        'ai-violet-container': '#261c47',
+        'on-ai-violet-container': '#ddd6fe',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'lg': '12px',
+        'xl': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.7px', fontWeight: '700' }],
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'panel-collapse': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-collapse': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-collapse': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .brand-text,
+    .sidebar-collapsed .user-meta,
+    .sidebar-collapsed .nav-badge {
+      display: none;
+    }
+    .sidebar-collapsed {
+      width: 68px;
+    }
+    .sidebar-collapsed .nav-item,
+    .sidebar-collapsed .user-row {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary/20 selection:text-primary">
+
+  <div class="min-h-[1024px] flex bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Collapsible Left Sidebar (Verbatim Shell) -->
+    <aside id="sidebar" class="min-h-[1024px] w-60 shrink-0 bg-surface-container-lowest border-r border-outline-variant flex flex-col justify-between transition-[width] duration-panel-collapse ease-panel-collapse" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Brand Header -->
+        <div class="h-16 px-lg flex items-center justify-between border-b border-outline-variant">
+          <a href="#dashboard" class="flex items-center gap-md min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+              <i data-lucide="shield-check" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+            </div>
+            <div class="brand-text flex flex-col min-w-0">
+              <span class="font-headline text-title-md text-on-surface truncate" data-design-text-token="title-md">AI Security Platform</span>
+            </div>
+          </a>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Primary navigation" class="p-md flex flex-col gap-xs">
+          <a href="#dashboard" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Dashboard</span>
+            </span>
+          </a>
+
+          <a href="#projects" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg bg-primary-container text-on-primary-container border border-primary/25 transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="folder-git-2" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Projects</span>
+            </span>
+          </a>
+
+          <a href="#scans" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="radar" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Scans</span>
+            </span>
+            <span class="nav-badge font-mono text-mono-sm px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container tabular-nums" data-design-text-token="mono-sm">2</span>
+          </a>
+
+          <a href="#findings" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="shield-alert" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Findings</span>
+            </span>
+            <span class="nav-badge font-mono text-mono-sm px-sm py-0.5 rounded-full bg-error-container text-on-error-container tabular-nums" data-design-text-token="mono-sm">14</span>
+          </a>
+
+          <a href="#reports" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="file-bar-chart-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Reports</span>
+            </span>
+          </a>
+
+          <a href="#ai-settings" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="sparkles" class="w-4 h-4 text-ai-violet shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">AI Settings</span>
+            </span>
+          </a>
+
+          <a href="#audit-logs" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="scroll-text" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Audit Logs</span>
+            </span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- User Avatar & Role Badge Footer -->
+      <div class="p-md border-t border-outline-variant">
+        <div class="user-row flex items-center gap-md px-sm py-xs rounded-xl bg-surface-container border border-outline-variant">
+          <div class="w-8 h-8 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-md text-on-primary-container shrink-0" aria-hidden="true">
+            EV
+          </div>
+          <div class="user-meta flex flex-col gap-0.5 min-w-0">
+            <span class="font-label text-label-md text-on-surface truncate" data-design-text-token="label-md">Elena Vance</span>
+            <span class="inline-flex w-fit items-center px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container border border-primary/30 font-label text-label-sm" data-design-text-token="label-sm">Head of Security</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Top Bar (Verbatim Shell) -->
+      <header class="h-16 sticky top-0 z-20 bg-surface-container-lowest border-b border-outline-variant px-2xl flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-md min-w-0">
+          <!-- COMPONENT: button-icon -->
+          <button id="sidebar-toggle" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle sidebar" class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-on-surface hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <i data-lucide="panel-left-close" class="w-4 h-4"></i>
+          </button>
+
+          <h1 class="font-headline text-headline-md text-on-surface truncate" data-design-text-token="headline-md">Register Assessment Project</h1>
+        </div>
+
+        <div class="flex items-center gap-md shrink-0">
+          <!-- Notifications -->
+          <button type="button" aria-label="Security alerts" class="relative inline-flex items-center justify-center w-9 h-9 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-error"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content Container -->
+      <main class="flex-1 w-full max-w-[1440px] mx-auto px-2xl py-2xl flex flex-col gap-2xl">
+
+        <!-- Horizontal Step Indicator (Step 3 Active) -->
+        <nav aria-label="Registration steps" class="w-full max-w-4xl mx-auto">
+          <ol class="grid grid-cols-2 md:grid-cols-4 gap-md">
+            <!-- Step 1: Completed -->
+            <li class="flex items-center gap-sm rounded-xl bg-surface-container border border-success/30 px-md py-sm">
+              <span class="w-6 h-6 rounded-full bg-success-container border border-success/40 text-success flex items-center justify-center shrink-0">
+                <i data-lucide="check" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              </span>
+              <span class="font-label text-label-md text-on-surface whitespace-nowrap" data-design-text-token="label-md">Project Details</span>
+            </li>
+
+            <!-- Step 2: Completed -->
+            <li class="flex items-center gap-sm rounded-xl bg-surface-container border border-success/30 px-md py-sm">
+              <span class="w-6 h-6 rounded-full bg-success-container border border-success/40 text-success flex items-center justify-center shrink-0">
+                <i data-lucide="check" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              </span>
+              <span class="font-label text-label-md text-on-surface whitespace-nowrap" data-design-text-token="label-md">Authorized Scope</span>
+            </li>
+
+            <!-- Step 3: Active -->
+            <li class="flex items-center gap-sm rounded-xl bg-surface-container border border-primary/40 px-md py-sm">
+              <span class="w-6 h-6 rounded-full bg-primary text-on-primary font-mono text-mono-sm flex items-center justify-center shrink-0 tabular-nums" data-design-text-token="mono-sm">3</span>
+              <span class="font-label text-label-md text-on-surface whitespace-nowrap" data-design-text-token="label-md">Assessment Config</span>
+            </li>
+
+            <!-- Step 4: Muted -->
+            <li class="flex items-center gap-sm rounded-xl bg-surface-container-lowest border border-outline-variant px-md py-sm">
+              <span class="w-6 h-6 rounded-full bg-surface-container-high border border-outline-variant text-on-surface-variant font-mono text-mono-sm flex items-center justify-center shrink-0 tabular-nums" data-design-text-token="mono-sm">4</span>
+              <span class="font-label text-label-md text-on-surface-variant whitespace-nowrap" data-design-text-token="label-md">Review &amp; Approve</span>
+            </li>
+          </ol>
+        </nav>
+
+        <!-- Two-Column Configuration Console -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-xl items-start">
+
+          <!-- Left Column (8 cols): Depth, Profile, Scanner Modules -->
+          <section class="xl:col-span-8 rounded-xl bg-surface-container border border-outline-variant p-2xl flex flex-col gap-2xl">
+            <header class="flex items-center justify-between gap-md border-b border-outline-variant pb-lg">
+              <div class="flex flex-col gap-xs">
+                <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Assessment Configuration</h2>
+                <p class="text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Select assessment depth, execution profile, and authorized scanner modules.</p>
+              </div>
+              <span class="font-mono text-mono-sm text-primary shrink-0 tabular-nums" data-design-text-token="mono-sm">Step 3 of 4</span>
+            </header>
+
+            <!-- 1. Assessment Depth Cards -->
+            <div class="flex flex-col gap-md">
+              <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Assessment Depth</h3>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+                <!-- Selected Card: Black-box -->
+                <button type="button" class="text-left rounded-xl bg-surface-container-high border border-primary p-xl flex flex-col justify-between gap-md transition-colors duration-state-change ease-state-change">
+                  <div class="flex items-start justify-between gap-md">
+                    <div class="flex items-center gap-sm">
+                      <div class="w-8 h-8 rounded-lg bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="eye" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+                      </div>
+                      <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Black-box</span>
+                    </div>
+                    <span class="w-5 h-5 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0">
+                      <i data-lucide="check" class="w-3 h-3" aria-hidden="true"></i>
+                    </span>
+                  </div>
+                  <p class="text-body-sm text-on-surface-variant" data-design-text-token="body-sm">URL and externally observable services only</p>
+                  <span class="inline-flex w-fit px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container border border-primary/30 font-label text-label-sm" data-design-text-token="label-sm">Passive default</span>
+                </button>
+
+                <!-- Unselected Card: Deep Assessment -->
+                <button type="button" class="text-left rounded-xl bg-surface-container-lowest border border-outline-variant hover:border-outline p-xl flex flex-col justify-between gap-md transition-colors duration-state-change ease-state-change">
+                  <div class="flex items-start justify-between gap-md">
+                    <div class="flex items-center gap-sm">
+                      <div class="w-8 h-8 rounded-lg bg-ai-violet-container border border-ai-violet/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="layers" class="w-4 h-4 text-ai-violet" aria-hidden="true"></i>
+                      </div>
+                      <span class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Deep Assessment</span>
+                    </div>
+                  </div>
+                  <p class="text-body-sm text-on-surface-variant" data-design-text-token="body-sm">URL + source repo, API spec, test accounts</p>
+                  <span class="inline-flex w-fit px-sm py-0.5 rounded-full bg-warning-container text-on-warning-container border border-warning/30 font-label text-label-sm" data-design-text-token="label-sm">Requires approval</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 2. Scan Profile Radio List -->
+            <div class="flex flex-col gap-md">
+              <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Scan Profile</h3>
+              <div class="flex flex-col gap-sm">
+                <label class="flex items-center justify-between gap-md rounded-lg bg-surface-container-high border border-primary/40 px-lg py-md cursor-pointer">
+                  <div class="flex items-center gap-md">
+                    <input type="radio" name="scan-profile" checked class="w-4 h-4 bg-surface-container-lowest border-primary text-primary focus:ring-primary">
+                    <div class="flex flex-col">
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Passive</span>
+                      <span class="text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Safe checks, rate-limited, non-destructive</span>
+                    </div>
+                  </div>
+                  <span class="px-sm py-0.5 rounded-full bg-success-container text-on-success-container border border-success/30 font-label text-label-sm" data-design-text-token="label-sm">Default</span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md rounded-lg bg-surface-container-lowest border border-outline-variant hover:border-outline px-lg py-md cursor-pointer">
+                  <div class="flex items-center gap-md">
+                    <input type="radio" name="scan-profile" class="w-4 h-4 bg-surface-container-lowest border-outline text-primary focus:ring-primary">
+                    <div class="flex flex-col">
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Active</span>
+                      <span class="text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Controlled exploit verification &amp; payload probing</span>
+                    </div>
+                  </div>
+                  <span class="px-sm py-0.5 rounded-full bg-warning-container text-on-warning-container border border-warning/30 font-label text-label-sm" data-design-text-token="label-sm">Requires explicit approval</span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md rounded-lg bg-surface-container-lowest border border-outline-variant hover:border-outline px-lg py-md cursor-pointer">
+                  <div class="flex items-center gap-md">
+                    <input type="radio" name="scan-profile" class="w-4 h-4 bg-surface-container-lowest border-outline text-primary focus:ring-primary">
+                    <div class="flex flex-col">
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Custom</span>
+                      <span class="text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Manual module selection and custom rate thresholds</span>
+                    </div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- 3. Scanner Modules Toggle List -->
+            <div class="flex flex-col gap-md">
+              <h3 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Scanner Modules</h3>
+              <div class="rounded-xl border border-outline-variant divide-y divide-outline-variant bg-surface-container-lowest">
+                <label class="flex items-center justify-between gap-md px-lg py-md cursor-pointer hover:bg-surface-container/50">
+                  <div class="flex items-center gap-md">
+                    <i data-lucide="radar" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+                    <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Recon</span>
+                    <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">Nmap, httpx, WhatWeb</span>
+                  </div>
+                  <input type="checkbox" checked class="w-4 h-4 rounded-sm bg-surface-container border-outline text-primary focus:ring-primary">
+                </label>
+
+                <label class="flex items-center justify-between gap-md px-lg py-md cursor-pointer hover:bg-surface-container/50">
+                  <div class="flex items-center gap-md">
+                    <i data-lucide="globe" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+                    <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Web</span>
+                    <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">ZAP, Nuclei</span>
+                  </div>
+                  <input type="checkbox" checked class="w-4 h-4 rounded-sm bg-surface-container border-outline text-primary focus:ring-primary">
+                </label>
+
+                <label class="flex items-center justify-between gap-md px-lg py-md cursor-pointer hover:bg-surface-container/50">
+                  <div class="flex items-center gap-md">
+                    <i data-lucide="code-2" class="w-4 h-4 text-ai-violet shrink-0" aria-hidden="true"></i>
+                    <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Source</span>
+                    <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">Semgrep, Gitleaks, Bandit</span>
+                  </div>
+                  <input type="checkbox" class="w-4 h-4 rounded-sm bg-surface-container border-outline text-primary focus:ring-primary">
+                </label>
+
+                <label class="flex items-center justify-between gap-md px-lg py-md cursor-pointer hover:bg-surface-container/50">
+                  <div class="flex items-center gap-md">
+                    <i data-lucide="package" class="w-4 h-4 text-on-surface-variant shrink-0" aria-hidden="true"></i>
+                    <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Dependencies</span>
+                    <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">Trivy, Dependency-Check</span>
+                  </div>
+                  <input type="checkbox" class="w-4 h-4 rounded-sm bg-surface-container border-outline text-primary focus:ring-primary">
+                </label>
+
+                <label class="flex items-center justify-between gap-md px-lg py-md cursor-pointer hover:bg-surface-container/50">
+                  <div class="flex items-center gap-md">
+                    <i data-lucide="lock" class="w-4 h-4 text-success shrink-0" aria-hidden="true"></i>
+                    <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">TLS/Config</span>
+                    <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">testssl.sh, Lynis</span>
+                  </div>
+                  <input type="checkbox" checked class="w-4 h-4 rounded-sm bg-surface-container border-outline text-primary focus:ring-primary">
+                </label>
+
+                <label class="flex items-center justify-between gap-md px-lg py-md cursor-pointer hover:bg-surface-container/50">
+                  <div class="flex items-center gap-md">
+                    <i data-lucide="webhook" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+                    <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">API</span>
+                    <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">ZAP, OpenAPI tests</span>
+                  </div>
+                  <input type="checkbox" checked class="w-4 h-4 rounded-sm bg-surface-container border-outline text-primary focus:ring-primary">
+                </label>
+              </div>
+            </div>
+
+            <!-- Bottom Action Row -->
+            <footer class="pt-lg border-t border-outline-variant flex items-center justify-between gap-md">
+              <button type="button" class="inline-flex items-center gap-xs px-lg py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-label text-label-md transition-colors duration-state-change ease-state-change">
+                <i data-lucide="arrow-left" class="w-4 h-4" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Back</span>
+              </button>
+
+              <!-- COMPONENT: button-with-icon -->
+              <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-sm px-lg py-sm rounded-lg bg-primary text-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container">
+                <span data-design-text-token="label-md">Review</span>
+                <i data-lucide="arrow-right" class="w-4 h-4" aria-hidden="true"></i>
+              </button>
+            </footer>
+          </section>
+
+          <!-- Right Column (4 cols): Limits Card -->
+          <aside class="xl:col-span-4 rounded-xl bg-surface-container border border-outline-variant p-2xl flex flex-col gap-xl">
+            <header class="flex items-center justify-between gap-md border-b border-outline-variant pb-md">
+              <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Limits</h2>
+              <span class="px-sm py-0.5 rounded-full bg-surface-container-high border border-outline-variant font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">Guardrails</span>
+            </header>
+
+            <div class="flex flex-col gap-lg">
+              <!-- Max Concurrency -->
+              <div class="flex flex-col gap-xs">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Max concurrency</span>
+                <div class="flex items-center justify-between rounded-lg bg-surface-container-lowest border border-outline-variant p-xs">
+                  <button type="button" aria-label="Decrease max concurrency" class="w-8 h-8 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center font-mono text-mono-sm">-</button>
+                  <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">1 worker</span>
+                  <button type="button" aria-label="Increase max concurrency" class="w-8 h-8 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center font-mono text-mono-sm">+</button>
+                </div>
+              </div>
+
+              <!-- Max Duration -->
+              <div class="flex flex-col gap-xs">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Max duration</span>
+                <div class="flex items-center justify-between rounded-lg bg-surface-container-lowest border border-outline-variant p-xs">
+                  <button type="button" aria-label="Decrease max duration" class="w-8 h-8 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center font-mono text-mono-sm">-</button>
+                  <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">15 min</span>
+                  <button type="button" aria-label="Increase max duration" class="w-8 h-8 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center font-mono text-mono-sm">+</button>
+                </div>
+              </div>
+
+              <!-- Rate Limit -->
+              <div class="flex flex-col gap-xs">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Rate limit</span>
+                <div class="flex items-center justify-between rounded-lg bg-surface-container-lowest border border-outline-variant p-xs">
+                  <button type="button" aria-label="Decrease rate limit" class="w-8 h-8 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center font-mono text-mono-sm">-</button>
+                  <span class="font-mono text-mono-sm text-on-surface tabular-nums" data-design-text-token="mono-sm">60 req/min</span>
+                  <button type="button" aria-label="Increase rate limit" class="w-8 h-8 rounded-md bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center font-mono text-mono-sm">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-lg bg-surface-container-lowest border border-outline-variant p-md flex items-start gap-sm">
+              <i data-lucide="gauge" class="w-4 h-4 text-primary shrink-0 mt-0.5" aria-hidden="true"></i>
+              <p class="text-body-sm text-on-surface-variant" data-design-text-token="body-sm">
+                Hard rate caps prevent service degradation on staging and production targets.
+              </p>
+            </div>
+          </aside>
+
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+      const sidebar = document.getElementById('sidebar');
+      const toggle = document.getElementById('sidebar-toggle');
+      if (sidebar && toggle) {
+        toggle.addEventListener('click', () => {
+          sidebar.classList.toggle('sidebar-collapsed');
+        });
+      }
+    });
+  </script>
+
+
+</body></html>

@@ -1,0 +1,194 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — AI Security Assessment Platform</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#090d16',
+        'on-surface': '#f8fafc',
+        'on-surface-variant': '#94a3b8',
+        'surface-container': '#0f172a',
+        'surface-container-high': '#162033',
+        'surface-container-lowest': '#060910',
+        'outline': '#334155',
+        'outline-variant': '#1e293b',
+        'primary': '#22d3ee',
+        'on-primary': '#090d16',
+        'primary-container': '#0e3a4c',
+        'on-primary-container': '#a5f3fc',
+        'error': '#ef4444',
+        'on-error': '#090d16',
+        'error-container': '#3b1219',
+        'on-error-container': '#fca5a5',
+        'warning': '#fbbf24',
+        'on-warning': '#090d16',
+        'warning-container': '#332409',
+        'on-warning-container': '#fde68a',
+        'success': '#34d399',
+        'on-success': '#090d16',
+        'success-container': '#0b2e23',
+        'on-success-container': '#a7f3d0',
+        'ai-violet': '#a78bfa',
+        'on-ai-violet': '#090d16',
+        'ai-violet-container': '#261c47',
+        'on-ai-violet-container': '#ddd6fe',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'lg': '12px',
+        'xl': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.7px', fontWeight: '700' }],
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'panel-collapse': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-collapse': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-collapse': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary/20 selection:text-primary">
+
+  <main class="min-h-[1024px] w-full flex flex-col items-center justify-center px-lg py-3xl bg-surface" style="background-image: radial-gradient(circle at 50% 44%, rgba(34, 211, 238, 0.08) 0%, rgba(9, 13, 22, 0) 58%);" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="w-full max-w-md flex flex-col items-center gap-2xl">
+
+      <!-- Platform Wordmark -->
+      <div class="flex items-center gap-md">
+        <div class="w-9 h-9 rounded-lg bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+          <i data-lucide="shield-check" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+        </div>
+        <span class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">AI Security Assessment Platform</span>
+      </div>
+
+      <!-- Auth Card -->
+      <section data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full rounded-xl bg-surface-container border border-outline-variant p-2xl flex flex-col gap-2xl shadow-[0_0_40px_-16px_rgba(34,211,238,0.12)]">
+        <header class="flex flex-col gap-xs">
+          <h1 class="font-headline text-headline-md text-on-surface text-balance" data-design-text-token="headline-md">Sign in to your workspace</h1>
+          <p class="text-body-sm text-on-surface-variant text-pretty" data-design-text-token="body-sm">
+            Authorized security testing only. All activity is logged.
+          </p>
+        </header>
+
+        <form class="flex flex-col gap-lg" onsubmit="return false;">
+          <!-- Email Field -->
+          <div class="flex flex-col gap-xs">
+            <label for="email" class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Email address</label>
+            <input id="email" name="email" type="email" autocomplete="email" placeholder="elena.vance@enterprise.sec" class="w-full rounded-lg bg-surface-container-lowest border border-outline-variant px-md py-sm text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors duration-state-change ease-state-change">
+          </div>
+
+          <!-- Password Field -->
+          <div class="flex flex-col gap-xs">
+            <label for="password" class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Password</label>
+            <div class="relative flex items-center">
+              <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your credentials" class="w-full rounded-lg bg-surface-container-lowest border border-outline-variant pl-md pr-3xl py-sm text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-colors duration-state-change ease-state-change">
+              <button id="toggle-password" type="button" aria-label="Show password" class="absolute right-sm inline-flex items-center justify-center w-8 h-8 rounded-lg text-on-surface-variant hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <i id="eye-icon" data-lucide="eye" class="w-4 h-4" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Remember This Device -->
+          <div class="flex items-center justify-between gap-md">
+            <label class="inline-flex items-center gap-sm cursor-pointer select-none">
+              <input type="checkbox" class="w-4 h-4 rounded-sm bg-surface-container-lowest border-outline text-primary focus:ring-primary focus:ring-offset-surface-container">
+              <span class="text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Remember this device</span>
+            </label>
+          </div>
+
+          <!-- Primary Sign In Button -->
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full inline-flex items-center justify-center gap-sm px-lg py-md rounded-lg bg-primary text-on-primary font-label text-label-md transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container">
+            <span data-design-text-token="label-md">Sign In</span>
+          </button>
+        </form>
+
+        <!-- Role Restriction Note -->
+        <p class="text-body-sm text-on-surface-variant text-pretty" data-design-text-token="body-sm">
+          Access is restricted to the Head of Security role. Contact your administrator for credentials.
+        </p>
+
+        <!-- Card Footer -->
+        <footer class="pt-lg border-t border-outline-variant flex items-center justify-center">
+          <div class="inline-flex items-center gap-sm text-on-surface-variant">
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-success shrink-0" aria-hidden="true"></i>
+            <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">Session encrypted · Audit logging enabled</span>
+          </div>
+        </footer>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+      const pwInput = document.getElementById('password');
+      const toggleBtn = document.getElementById('toggle-password');
+      if (pwInput && toggleBtn) {
+        toggleBtn.addEventListener('click', () => {
+          const isPassword = pwInput.type === 'password';
+          pwInput.type = isPassword ? 'text' : 'password';
+          toggleBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+          toggleBtn.innerHTML = isPassword
+            ? '<i data-lucide="eye-off" class="w-4 h-4" aria-hidden="true"></i>'
+            : '<i data-lucide="eye" class="w-4 h-4" aria-hidden="true"></i>';
+          if (window.lucide) {
+            window.lucide.createIcons();
+          }
+        });
+      }
+    });
+  </script>
+
+
+</body></html>

@@ -1,0 +1,587 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finding Detail — Reflected Cross-Site Scripting in /search</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#090d16',
+        'on-surface': '#f8fafc',
+        'on-surface-variant': '#94a3b8',
+        'surface-container': '#0f172a',
+        'surface-container-high': '#162033',
+        'surface-container-lowest': '#060910',
+        'outline': '#334155',
+        'outline-variant': '#1e293b',
+        'primary': '#22d3ee',
+        'on-primary': '#090d16',
+        'primary-container': '#0e3a4c',
+        'on-primary-container': '#a5f3fc',
+        'error': '#ef4444',
+        'on-error': '#090d16',
+        'error-container': '#3b1219',
+        'on-error-container': '#fca5a5',
+        'warning': '#fbbf24',
+        'on-warning': '#090d16',
+        'warning-container': '#332409',
+        'on-warning-container': '#fde68a',
+        'success': '#34d399',
+        'on-success': '#090d16',
+        'success-container': '#0b2e23',
+        'on-success-container': '#a7f3d0',
+        'ai-violet': '#a78bfa',
+        'on-ai-violet': '#090d16',
+        'ai-violet-container': '#261c47',
+        'on-ai-violet-container': '#ddd6fe',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'lg': '12px',
+        'xl': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.7px', fontWeight: '700' }],
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'panel-collapse': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-collapse': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-collapse': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .brand-text,
+    .sidebar-collapsed .user-meta,
+    .sidebar-collapsed .nav-badge {
+      display: none;
+    }
+    .sidebar-collapsed {
+      width: 68px;
+    }
+    .sidebar-collapsed .nav-item,
+    .sidebar-collapsed .user-row {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary/20 selection:text-primary">
+
+  <div class="min-h-[1024px] flex bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Collapsible Left Sidebar (Verbatim Shell, Findings Active) -->
+    <aside id="sidebar" class="min-h-[1024px] w-60 shrink-0 bg-surface-container-lowest border-r border-outline-variant flex flex-col justify-between transition-[width] duration-panel-collapse ease-panel-collapse" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Brand Header -->
+        <div class="h-16 px-lg flex items-center justify-between border-b border-outline-variant">
+          <a href="#dashboard" class="flex items-center gap-md min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+              <i data-lucide="shield-check" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+            </div>
+            <div class="brand-text flex flex-col min-w-0">
+              <span class="font-headline text-title-md text-on-surface truncate" data-design-text-token="title-md">AI Security Platform</span>
+            </div>
+          </a>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Primary navigation" class="p-md flex flex-col gap-xs">
+          <a href="#dashboard" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Dashboard</span>
+            </span>
+          </a>
+
+          <a href="#projects" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="folder-git-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Projects</span>
+            </span>
+          </a>
+
+          <a href="#scans" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="radar" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Scans</span>
+            </span>
+            <span class="nav-badge font-mono text-mono-sm px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container tabular-nums" data-design-text-token="mono-sm">2</span>
+          </a>
+
+          <a href="#findings" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg bg-primary-container text-on-primary-container border border-primary/25 transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="shield-alert" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Findings</span>
+            </span>
+            <span class="nav-badge font-mono text-mono-sm px-sm py-0.5 rounded-full bg-error-container text-on-error-container tabular-nums" data-design-text-token="mono-sm">47</span>
+          </a>
+
+          <a href="#reports" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="file-bar-chart-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Reports</span>
+            </span>
+          </a>
+
+          <a href="#ai-settings" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="sparkles" class="w-4 h-4 text-ai-violet shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">AI Settings</span>
+            </span>
+          </a>
+
+          <a href="#audit-logs" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="scroll-text" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Audit Logs</span>
+            </span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- User Avatar & Role Badge Footer -->
+      <div class="p-md border-t border-outline-variant">
+        <div class="user-row flex items-center gap-md px-sm py-xs rounded-xl bg-surface-container border border-outline-variant">
+          <div class="w-8 h-8 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-md text-on-primary-container shrink-0" aria-hidden="true">
+            EV
+          </div>
+          <div class="user-meta flex flex-col gap-0.5 min-w-0">
+            <span class="font-label text-label-md text-on-surface truncate" data-design-text-token="label-md">Elena Vance</span>
+            <span class="inline-flex w-fit items-center px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container border border-primary/30 font-label text-label-sm" data-design-text-token="label-sm">Head of Security</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Top Bar (Verbatim Shell) -->
+      <header class="h-16 sticky top-0 z-20 bg-surface-container-lowest border-b border-outline-variant px-2xl flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-md min-w-0">
+          <!-- COMPONENT: button-icon -->
+          <button id="sidebar-toggle" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle sidebar" class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-on-surface hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <i data-lucide="panel-left-close" class="w-4 h-4"></i>
+          </button>
+
+          <div class="flex items-center gap-md min-w-0">
+            <span class="font-headline text-headline-md text-on-surface truncate" data-design-text-token="headline-md">Finding Detail</span>
+            <span class="px-sm py-0.5 rounded-full bg-surface-container border border-outline-variant font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">FND-2049</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-md shrink-0">
+          <button type="button" aria-label="Security alerts" class="relative inline-flex items-center justify-center w-9 h-9 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-error"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content Container -->
+      <main class="flex-1 w-full max-w-[1440px] mx-auto px-2xl py-2xl flex flex-col gap-xl">
+
+        <!-- Contextual Finding Header -->
+        <section aria-label="Finding summary header" class="flex flex-col gap-md">
+          <div class="flex items-center justify-between gap-md">
+            <a href="#findings" class="inline-flex items-center gap-xs font-label text-label-md text-on-surface-variant hover:text-primary transition-colors duration-state-change ease-state-change w-fit">
+              <i data-lucide="arrow-left" class="w-4 h-4" aria-hidden="true"></i>
+              <span data-design-text-token="label-md">Back to Findings</span>
+            </a>
+            <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Core Auth Gateway · Scan #SCN-8492</span>
+          </div>
+
+          <div class="rounded-xl bg-surface-container border border-outline-variant p-xl flex flex-wrap items-center justify-between gap-lg">
+            <div class="flex flex-col gap-sm min-w-0">
+              <div class="flex flex-wrap items-center gap-sm">
+                <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-warning-container text-on-warning-container border border-warning/40 font-label text-label-sm uppercase" data-design-text-token="label-sm">
+                  <span class="w-1.5 h-1.5 rounded-full bg-warning"></span>
+                  HIGH
+                </span>
+                <span class="inline-flex items-center gap-xs px-md py-xs rounded-full bg-success text-on-success font-label text-label-sm" data-design-text-token="label-sm">
+                  <i data-lucide="check-circle-2" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  Confirmed
+                </span>
+                <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">CWE-79 · CVSS 7.1</span>
+              </div>
+              <h1 class="font-headline text-headline-md text-on-surface text-balance" data-design-text-token="headline-md">
+                Reflected Cross-Site Scripting in /search
+              </h1>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-sm shrink-0">
+              <button type="button" class="inline-flex items-center gap-sm h-9 px-lg rounded-lg bg-surface-container-high border border-outline-variant text-on-surface hover:border-outline font-label text-label-md transition-colors duration-state-change ease-state-change">
+                <i data-lucide="user-plus" class="w-4 h-4 text-on-surface-variant" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Assign to Developer</span>
+              </button>
+              <button type="button" class="inline-flex items-center gap-sm h-9 px-lg rounded-lg bg-surface-container-high border border-outline-variant text-on-surface hover:border-warning/50 font-label text-label-md transition-colors duration-state-change ease-state-change">
+                <i data-lucide="shield-off" class="w-4 h-4 text-warning" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Mark Accepted Risk</span>
+              </button>
+              <!-- COMPONENT: button-primary -->
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center gap-sm h-9 px-lg rounded-lg bg-primary text-on-primary font-label text-label-md hover:bg-on-primary-container transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <i data-lucide="rotate-cw" class="w-4 h-4" aria-hidden="true"></i>
+                <span data-design-text-token="label-md">Retest</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Two-Column Split: 60% Evidence (Truth) | 40% AI Analysis (Advisory) -->
+        <div class="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-xl items-start">
+
+          <!-- Left Column (60%): Evidence Tabbed Card -->
+          <section aria-label="Scanner evidence" class="rounded-xl bg-surface-container border border-outline-variant overflow-hidden flex flex-col">
+            <!-- Card Header & Tabs -->
+            <div class="px-xl pt-xl pb-md border-b border-outline-variant flex flex-col gap-md">
+              <div class="flex flex-wrap items-center justify-between gap-md">
+                <div class="flex items-center gap-sm">
+                  <i data-lucide="file-code-2" class="w-5 h-5 text-primary" aria-hidden="true"></i>
+                  <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Evidence</h2>
+                </div>
+                <span class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-success-container text-on-success-container border border-success/30 font-label text-label-sm" data-design-text-token="label-sm">
+                  <i data-lucide="shield-check" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                  Authoritative scanner proof
+                </span>
+              </div>
+
+              <!-- Evidence Tabs -->
+              <div role="tablist" aria-label="Evidence views" class="flex flex-wrap items-center gap-xs">
+                <button type="button" role="tab" aria-selected="true" data-tab-target="tab-request" class="evidence-tab px-md py-xs rounded-lg bg-primary-container text-on-primary-container border border-primary/30 font-label text-label-md transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-md">Request/Response</span>
+                </button>
+                <button type="button" role="tab" aria-selected="false" data-tab-target="tab-screenshot" class="evidence-tab px-md py-xs rounded-lg bg-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-transparent font-label text-label-md transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-md">Screenshot</span>
+                </button>
+                <button type="button" role="tab" aria-selected="false" data-tab-target="tab-scanner" class="evidence-tab px-md py-xs rounded-lg bg-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-transparent font-label text-label-md transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-md">Scanner Output</span>
+                </button>
+                <button type="button" role="tab" aria-selected="false" data-tab-target="tab-repro" class="evidence-tab px-md py-xs rounded-lg bg-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-transparent font-label text-label-md transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-md">Repro Steps</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tab Panels -->
+            <div class="p-xl flex flex-col gap-lg">
+              <!-- Panel 1: Request/Response -->
+              <div id="tab-request" role="tabpanel" class="evidence-panel flex flex-col gap-md">
+                <!-- Redaction Notice -->
+                <div class="flex items-center justify-between gap-md px-md py-sm rounded-lg bg-surface-container-lowest border border-outline-variant">
+                  <div class="flex items-center gap-sm">
+                    <i data-lucide="lock" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+                    <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Redacted: cookie, Authorization header</span>
+                  </div>
+                  <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">SHA-256: 9f4c...e18a</span>
+                </div>
+
+                <!-- HTTP Request Block -->
+                <div class="flex flex-col gap-xs">
+                  <div class="flex items-center justify-between">
+                    <span class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Injected HTTP Request</span>
+                    <span class="font-mono text-mono-sm text-error" data-design-text-token="mono-sm">Payload highlighted</span>
+                  </div>
+                  <pre class="p-lg rounded-lg bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface overflow-x-auto leading-relaxed"><code>GET /search?q=<span class="px-xs py-0.5 rounded-sm bg-error-container text-on-error-container border border-error/40">%22%3E%3Csvg%2Fonload%3Dalert(document.domain)%3E</span> HTTP/1.1
+Host: auth.corp.internal
+User-Agent: Mozilla/5.0 (OWASP-ZAP/2.14.0)
+Accept: text/html,application/xhtml+xml
+Cookie: [REDACTED]
+Authorization: [REDACTED]</code></pre>
+                </div>
+
+                <!-- HTTP Response Block -->
+                <div class="flex flex-col gap-xs">
+                  <div class="flex items-center justify-between">
+                    <span class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">HTTP Response Diff (200 OK)</span>
+                    <span class="font-mono text-mono-sm text-success" data-design-text-token="mono-sm">Unescaped reflection matched</span>
+                  </div>
+                  <pre class="p-lg rounded-lg bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface-variant overflow-x-auto leading-relaxed"><code>HTTP/1.1 200 OK
+Content-Type: text/html; charset=utf-8
+X-Frame-Options: SAMEORIGIN
+
+&lt;div class=&#34;search-summary&#34;&gt;
+  Results for: &lt;input name=&#34;q&#34; value=&#34;<span class="px-xs py-0.5 rounded-sm bg-error-container text-on-error-container border border-error/40">&#34;&gt;&lt;svg/onload=alert(document.domain)&gt;</span>&#34;&gt;
+&lt;/div&gt;</code></pre>
+                </div>
+              </div>
+
+              <!-- Panel 2: Screenshot -->
+              <div id="tab-screenshot" role="tabpanel" class="evidence-panel hidden flex-col gap-md">
+                <div class="rounded-lg bg-surface-container-lowest border border-outline-variant p-lg flex flex-col gap-md">
+                  <div class="flex items-center justify-between border-b border-outline-variant pb-sm">
+                    <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">headless-chromium · 1280x720</span>
+                    <span class="px-sm py-0.5 rounded-full bg-error-container text-on-error-container font-label text-label-sm" data-design-text-token="label-sm">DOM Execution Captured</span>
+                  </div>
+                  <div class="rounded-lg bg-surface-container border border-outline-variant p-xl flex flex-col gap-md">
+                    <div class="flex items-center gap-sm text-on-surface-variant font-mono text-mono-sm">
+                      <span class="px-sm py-0.5 rounded-sm bg-surface-container-high border border-outline-variant">https://auth.corp.internal/search?q=&#34;&gt;&lt;svg/onload=alert(...)&gt;</span>
+                    </div>
+                    <div class="p-lg rounded-lg bg-error-container/40 border border-error/40 flex items-center justify-between gap-md">
+                      <div class="flex items-center gap-sm">
+                        <i data-lucide="alert-octagon" class="w-4 h-4 text-error shrink-0" aria-hidden="true"></i>
+                        <span class="font-mono text-mono-sm text-on-error-container" data-design-text-token="mono-sm">window.alert() invoked on document.domain: auth.corp.internal</span>
+                      </div>
+                      <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">04:12.881</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Panel 3: Scanner Output -->
+              <div id="tab-scanner" role="tabpanel" class="evidence-panel hidden flex-col gap-md">
+                <pre class="p-lg rounded-lg bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface-variant overflow-x-auto leading-relaxed"><code>{
+  &#34;pluginId&#34;: &#34;40012&#34;,
+  &#34;alert&#34;: &#34;Cross Site Scripting (Reflected)&#34;,
+  &#34;risk&#34;: &#34;High&#34;,
+  &#34;confidence&#34;: &#34;Confirmed&#34;,
+  &#34;cweid&#34;: 79,
+  &#34;wascid&#34;: 8,
+  &#34;param&#34;: &#34;q&#34;,
+  &#34;attack&#34;: &#34;\&#34;&gt;&lt;svg/onload=alert(document.domain)&gt;&#34;,
+  &#34;evidence&#34;: &#34;\&#34;&gt;&lt;svg/onload=alert(document.domain)&gt;&#34;
+}</code></pre>
+              </div>
+
+              <!-- Panel 4: Repro Steps -->
+              <div id="tab-repro" role="tabpanel" class="evidence-panel hidden flex-col gap-md">
+                <ol class="flex flex-col gap-sm font-body text-body-sm text-on-surface list-decimal list-inside">
+                  <li class="text-pretty" data-design-text-token="body-sm">Authenticate to <span class="font-mono text-mono-sm text-primary">auth.corp.internal</span> or open an unauthenticated browser session.</li>
+                  <li class="text-pretty" data-design-text-token="body-sm">Navigate to <span class="font-mono text-mono-sm text-on-surface">/search?q=%22%3E%3Csvg%2Fonload%3Dalert(document.domain)%3E</span>.</li>
+                  <li class="text-pretty" data-design-text-token="body-sm">Observe that the query attribute closes early and executes the injected <span class="font-mono text-mono-sm text-error">onload</span> handler.</li>
+                </ol>
+              </div>
+
+              <!-- Evidence Metadata Footer -->
+              <div class="pt-lg border-t border-outline-variant grid grid-cols-1 sm:grid-cols-2 gap-md">
+                <div class="sm:col-span-2 p-md rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-between gap-md">
+                  <span class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Affected asset</span>
+                  <span class="font-mono text-mono-sm text-on-surface truncate" data-design-text-token="mono-sm">GET https://auth.corp.internal/search?q=</span>
+                </div>
+                <div class="p-md rounded-lg bg-surface-container-lowest border border-outline-variant flex flex-col gap-xs">
+                  <span class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Scanner</span>
+                  <span class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">OWASP ZAP · v2.14.0</span>
+                </div>
+                <div class="p-md rounded-lg bg-surface-container-lowest border border-outline-variant flex flex-col gap-xs">
+                  <span class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Confidence</span>
+                  <span class="font-label text-label-sm text-success" data-design-text-token="label-sm">Confirmed by response diff</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Right Column (40%): AI Analysis Advisory Card -->
+          <aside aria-label="AI analysis" class="rounded-xl bg-surface-container border border-outline-variant border-t-2 border-t-ai-violet overflow-hidden flex flex-col">
+            <div class="px-xl pt-xl pb-md border-b border-outline-variant flex items-center justify-between gap-md">
+              <div class="flex items-center gap-sm">
+                <i data-lucide="sparkles" class="w-4 h-4 text-ai-violet shrink-0" aria-hidden="true"></i>
+                <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">AI Analysis</h2>
+              </div>
+              <span class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-ai-violet-container text-on-ai-violet-container border border-dashed border-ai-violet/60 font-label text-label-sm" data-design-text-token="label-sm">
+                AI-assisted · not authoritative
+              </span>
+            </div>
+
+            <div class="p-xl flex flex-col gap-lg">
+              <!-- Impact -->
+              <div class="flex flex-col gap-xs">
+                <h3 class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Impact</h3>
+                <p class="font-body text-body-sm text-on-surface text-pretty" data-design-text-token="body-sm">
+                  An attacker can craft a malicious search link that executes arbitrary JavaScript in a victim&#39;s browser under the auth.corp.internal origin, enabling session hijacking or unauthorized OAuth consent actions.
+                </p>
+              </div>
+
+              <!-- Priority Rationale -->
+              <div class="flex flex-col gap-xs">
+                <h3 class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Priority rationale · Why High</h3>
+                <p class="font-body text-body-sm text-on-surface-variant text-pretty" data-design-text-token="body-sm">
+                  The endpoint is externally reachable without authentication and sits on the primary SSO domain, elevating blast radius despite requiring user interaction.
+                </p>
+              </div>
+
+              <!-- Remediation Steps -->
+              <div class="flex flex-col gap-xs">
+                <h3 class="font-label text-label-sm uppercase text-on-surface-variant" data-design-text-token="label-sm">Remediation steps</h3>
+                <ol class="flex flex-col gap-sm font-body text-body-sm text-on-surface">
+                  <li class="flex items-start gap-sm">
+                    <span class="font-mono text-mono-sm text-ai-violet shrink-0 tabular-nums" data-design-text-token="mono-sm">1.</span>
+                    <span class="text-pretty" data-design-text-token="body-sm">HTML-attribute encode the <span class="font-mono text-mono-sm text-on-surface">q</span> parameter before rendering it inside the input value.</span>
+                  </li>
+                  <li class="flex items-start gap-sm">
+                    <span class="font-mono text-mono-sm text-ai-violet shrink-0 tabular-nums" data-design-text-token="mono-sm">2.</span>
+                    <span class="text-pretty" data-design-text-token="body-sm">Enforce a strict <span class="font-mono text-mono-sm text-on-surface">Content-Security-Policy</span> without <span class="font-mono text-mono-sm text-on-surface">unsafe-inline</span> scripts.</span>
+                  </li>
+                  <li class="flex items-start gap-sm">
+                    <span class="font-mono text-mono-sm text-ai-violet shrink-0 tabular-nums" data-design-text-token="mono-sm">3.</span>
+                    <span class="text-pretty" data-design-text-token="body-sm">Ensure session cookies carry <span class="font-mono text-mono-sm text-on-surface">HttpOnly</span> and <span class="font-mono text-mono-sm text-on-surface">SameSite=Lax</span> flags.</span>
+                  </li>
+                </ol>
+              </div>
+
+              <!-- Verification Instructions Sub-block -->
+              <div class="p-md rounded-lg bg-surface-container-lowest border border-outline-variant flex flex-col gap-xs">
+                <div class="flex items-center gap-xs">
+                  <i data-lucide="terminal" class="w-3.5 h-3.5 text-ai-violet" aria-hidden="true"></i>
+                  <span class="font-label text-label-sm uppercase text-on-surface" data-design-text-token="label-sm">Verification instructions</span>
+                </div>
+                <p class="font-body text-body-sm text-on-surface-variant text-pretty" data-design-text-token="body-sm">
+                  Re-run OWASP ZAP rule 40012 against <span class="font-mono text-mono-sm text-on-surface">/search</span> and confirm <span class="font-mono text-mono-sm text-on-surface">&#34;&gt;&lt;svg</span> is returned as <span class="font-mono text-mono-sm text-on-surface">&amp;quot;&amp;gt;&amp;lt;svg</span>.
+                </p>
+              </div>
+            </div>
+
+            <!-- Disclaimer Footer -->
+            <div class="px-xl py-md bg-surface-container-lowest border-t border-outline-variant flex items-center gap-sm">
+              <i data-lucide="info" class="w-4 h-4 text-ai-violet shrink-0" aria-hidden="true"></i>
+              <p class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">
+                AI output is advisory. Confirmation is based on scanner evidence only.
+              </p>
+            </div>
+          </aside>
+
+        </div>
+
+        <!-- Bottom Section: Finding History Timeline -->
+        <section aria-label="Finding history" class="rounded-xl bg-surface-container border border-outline-variant p-xl flex flex-col gap-lg">
+          <div class="flex items-center justify-between gap-md">
+            <div class="flex items-center gap-sm">
+              <i data-lucide="history" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+              <h2 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Finding History</h2>
+            </div>
+            <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">4 events · 14d lifecycle</span>
+          </div>
+
+          <ol class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-md">
+            <li class="p-md rounded-lg bg-surface-container-lowest border border-outline-variant flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-on-surface" data-design-text-token="label-md">
+                  <span class="w-2 h-2 rounded-full bg-primary"></span>
+                  First detected
+                </span>
+                <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">14d ago</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">OWASP ZAP automated scan #SCN-8410</p>
+            </li>
+
+            <li class="p-md rounded-lg bg-surface-container-lowest border border-outline-variant flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-on-surface" data-design-text-token="label-md">
+                  <span class="w-2 h-2 rounded-full bg-warning"></span>
+                  Assigned
+                </span>
+                <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">11d ago</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-variant text-balance" data-design-text-token="body-sm">Assigned to Marcus Chen</p>
+            </li>
+
+            <li class="p-md rounded-lg bg-surface-container-lowest border border-outline-variant flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-on-surface" data-design-text-token="label-md">
+                  <span class="w-2 h-2 rounded-full bg-success"></span>
+                  Fixed attempt
+                </span>
+                <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums" data-design-text-token="mono-sm">6d ago</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">PR #418 deployed to staging</p>
+            </li>
+
+            <li class="p-md rounded-lg bg-error-container/25 border border-error/40 flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="inline-flex items-center gap-xs font-label text-label-md text-on-error-container" data-design-text-token="label-md">
+                  <span class="w-2 h-2 rounded-full bg-error"></span>
+                  Regressed
+                </span>
+                <span class="font-mono text-mono-sm text-on-error-container tabular-nums" data-design-text-token="mono-sm">1h ago</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface" data-design-text-token="body-sm">Re-verified in scan #SCN-8492; unescaped</p>
+            </li>
+          </ol>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    // Collapsible Sidebar
+    const sidebar = document.getElementById('sidebar');
+    const toggleBtn = document.getElementById('sidebar-toggle');
+    if (sidebar && toggleBtn) {
+      toggleBtn.addEventListener('click', () => {
+        sidebar.classList.toggle('sidebar-collapsed');
+      });
+    }
+
+    // Evidence Tabs
+    const tabs = document.querySelectorAll('.evidence-tab');
+    const panels = document.querySelectorAll('.evidence-panel');
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const targetId = tab.getAttribute('data-tab-target');
+        tabs.forEach((t) => {
+          const active = t === tab;
+          t.setAttribute('aria-selected', active ? 'true' : 'false');
+          t.classList.toggle('bg-primary-container', active);
+          t.classList.toggle('text-on-primary-container', active);
+          t.classList.toggle('border-primary/30', active);
+          t.classList.toggle('bg-transparent', !active);
+          t.classList.toggle('text-on-surface-variant', !active);
+          t.classList.toggle('border-transparent', !active);
+        });
+        panels.forEach((p) => {
+          p.classList.toggle('hidden', p.id !== targetId);
+        });
+      });
+    });
+  </script>
+
+
+</body></html>

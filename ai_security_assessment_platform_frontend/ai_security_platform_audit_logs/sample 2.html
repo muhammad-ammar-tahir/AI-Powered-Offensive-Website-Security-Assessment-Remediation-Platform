@@ -1,0 +1,555 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Audit Logs — AI Security Platform</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#090d16',
+        'on-surface': '#f8fafc',
+        'on-surface-variant': '#94a3b8',
+        'surface-container': '#0f172a',
+        'surface-container-high': '#162033',
+        'surface-container-lowest': '#060910',
+        'outline': '#334155',
+        'outline-variant': '#1e293b',
+        'primary': '#22d3ee',
+        'on-primary': '#090d16',
+        'primary-container': '#0e3a4c',
+        'on-primary-container': '#a5f3fc',
+        'error': '#ef4444',
+        'on-error': '#090d16',
+        'error-container': '#3b1219',
+        'on-error-container': '#fca5a5',
+        'warning': '#fbbf24',
+        'on-warning': '#090d16',
+        'warning-container': '#332409',
+        'on-warning-container': '#fde68a',
+        'success': '#34d399',
+        'on-success': '#090d16',
+        'success-container': '#0b2e23',
+        'on-success-container': '#a7f3d0',
+        'ai-violet': '#a78bfa',
+        'on-ai-violet': '#090d16',
+        'ai-violet-container': '#261c47',
+        'on-ai-violet-container': '#ddd6fe',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'lg': '12px',
+        'xl': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.7px', fontWeight: '700' }],
+        'headline-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'panel-collapse': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-collapse': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-collapse': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    .sidebar-collapsed .nav-label,
+    .sidebar-collapsed .brand-text,
+    .sidebar-collapsed .user-meta,
+    .sidebar-collapsed .nav-badge {
+      display: none;
+    }
+    .sidebar-collapsed {
+      width: 68px;
+    }
+    .sidebar-collapsed .nav-item,
+    .sidebar-collapsed .user-row {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary/20 selection:text-primary">
+
+  <div class="min-h-[1024px] flex bg-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Collapsible Left Sidebar (Verbatim Shell, Audit Logs Active) -->
+    <aside id="sidebar" class="min-h-[1024px] w-60 shrink-0 bg-surface-container-lowest border-r border-outline-variant flex flex-col justify-between transition-[width] duration-panel-collapse ease-panel-collapse" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <!-- Brand Header -->
+        <div class="h-16 px-lg flex items-center justify-between border-b border-outline-variant">
+          <a href="#dashboard" class="flex items-center gap-md min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-primary-container border border-primary/30 flex items-center justify-center shrink-0">
+              <i data-lucide="shield-check" class="w-4 h-4 text-primary" aria-hidden="true"></i>
+            </div>
+            <div class="brand-text flex flex-col min-w-0">
+              <span class="font-headline text-title-md text-on-surface truncate" data-design-text-token="title-md">AI Security Platform</span>
+            </div>
+          </a>
+        </div>
+
+        <!-- Primary Navigation -->
+        <nav aria-label="Primary navigation" class="p-md flex flex-col gap-xs">
+          <a href="#dashboard" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Dashboard</span>
+            </span>
+          </a>
+
+          <a href="#projects" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="folder-git-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Projects</span>
+            </span>
+          </a>
+
+          <a href="#scans" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="radar" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Scans</span>
+            </span>
+            <span class="nav-badge font-mono text-mono-sm px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container tabular-nums" data-design-text-token="mono-sm">2</span>
+          </a>
+
+          <a href="#findings" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="shield-alert" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Findings</span>
+            </span>
+            <span class="nav-badge font-mono text-mono-sm px-sm py-0.5 rounded-full bg-error-container text-on-error-container tabular-nums" data-design-text-token="mono-sm">47</span>
+          </a>
+
+          <a href="#reports" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="file-bar-chart-2" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Reports</span>
+            </span>
+          </a>
+
+          <a href="#ai-settings" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="sparkles" class="w-4 h-4 text-ai-violet shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">AI Settings</span>
+            </span>
+          </a>
+
+          <a href="#audit-logs" class="nav-item flex items-center justify-between gap-md px-md py-sm rounded-lg bg-primary-container text-on-primary-container border border-primary/25 transition-colors duration-state-change ease-state-change">
+            <span class="flex items-center gap-md min-w-0">
+              <i data-lucide="scroll-text" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+              <span class="nav-label font-label text-label-md truncate" data-design-text-token="label-md">Audit Logs</span>
+            </span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- User Avatar & Role Badge Footer -->
+      <div class="p-md border-t border-outline-variant">
+        <div class="user-row flex items-center gap-md px-sm py-xs rounded-xl bg-surface-container border border-outline-variant">
+          <div class="w-8 h-8 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-md text-on-primary-container shrink-0" aria-hidden="true">
+            EV
+          </div>
+          <div class="user-meta flex flex-col gap-0.5 min-w-0">
+            <span class="font-label text-label-md text-on-surface truncate" data-design-text-token="label-md">Elena Vance</span>
+            <span class="inline-flex w-fit items-center px-sm py-0.5 rounded-full bg-primary-container text-on-primary-container border border-primary/30 font-label text-label-sm" data-design-text-token="label-sm">Head of Security</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Top Bar -->
+      <header class="h-16 sticky top-0 z-20 bg-surface-container-lowest border-b border-outline-variant px-2xl flex items-center justify-between gap-lg">
+        <div class="flex items-center gap-md min-w-0">
+          <!-- COMPONENT: button-icon -->
+          <button id="sidebar-toggle" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Toggle sidebar" class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant transition-colors duration-state-change ease-state-change hover:text-on-surface hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <i data-lucide="panel-left-close" class="w-4 h-4"></i>
+          </button>
+
+          <div class="flex items-baseline gap-md min-w-0">
+            <h1 class="font-headline text-headline-md text-on-surface truncate" data-design-text-token="headline-md">Audit Logs</h1>
+            <span class="hidden sm:inline font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">Immutable record of all platform actions</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-md shrink-0">
+          <button type="button" class="inline-flex items-center gap-sm h-9 px-lg rounded-lg bg-transparent border border-outline-variant text-on-surface hover:bg-surface-container-high hover:border-outline font-label text-label-md transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <i data-lucide="download" class="w-4 h-4 text-on-surface-variant" aria-hidden="true"></i>
+            <span data-design-text-token="label-md">Export CSV</span>
+          </button>
+
+          <button type="button" aria-label="Security alerts" class="relative inline-flex items-center justify-center w-9 h-9 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-error"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content Container -->
+      <main class="flex-1 w-full max-w-[1440px] mx-auto px-2xl py-2xl flex flex-col gap-lg">
+
+        <!-- Append-only Retention Banner -->
+        <div class="rounded-xl bg-surface-container border border-outline-variant px-xl py-md flex flex-wrap items-center justify-between gap-md">
+          <div class="flex items-center gap-sm">
+            <i data-lucide="lock" class="w-4 h-4 text-primary shrink-0" aria-hidden="true"></i>
+            <span class="font-body text-body-sm text-on-surface" data-design-text-token="body-sm">Audit logs are append-only and retained per policy.</span>
+          </div>
+          <span class="font-mono text-mono-sm text-success tabular-nums" data-design-text-token="mono-sm">Retention: 365 days · SHA-256 chain verified</span>
+        </div>
+
+        <!-- Filter Bar -->
+        <section aria-label="Audit log filters" class="rounded-xl bg-surface-container border border-outline-variant p-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-md">
+          <!-- Date Range Picker -->
+          <div class="relative flex items-center">
+            <i data-lucide="calendar" class="w-4 h-4 text-on-surface-variant absolute left-md pointer-events-none" aria-hidden="true"></i>
+            <input type="text" aria-label="Date range" value="Nov 27 – Dec 04, 2026" readonly class="w-full h-9 rounded-lg bg-surface-container-lowest border border-outline-variant pl-3xl pr-md font-mono text-mono-sm text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+          </div>
+
+          <!-- Actor Dropdown -->
+          <select aria-label="Actor filter" class="h-9 rounded-lg bg-surface-container-lowest border border-outline-variant px-md text-label-md font-label text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+            <option value="all">Actor: All</option>
+            <option value="elena">Elena Vance</option>
+            <option value="marcus">Marcus Chen</option>
+            <option value="worker">System Worker</option>
+          </select>
+
+          <!-- Action-Type Dropdown -->
+          <select aria-label="Action type filter" class="h-9 rounded-lg bg-surface-container-lowest border border-outline-variant px-md text-label-md font-label text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+            <option value="all">Action: All Types</option>
+            <option value="scan">scan.*</option>
+            <option value="scope">scope.*</option>
+            <option value="ai_key">ai_key.*</option>
+            <option value="finding">finding.*</option>
+            <option value="auth">auth.*</option>
+            <option value="report">report.*</option>
+          </select>
+
+          <!-- Project Dropdown -->
+          <select aria-label="Project filter" class="h-9 rounded-lg bg-surface-container-lowest border border-outline-variant px-md text-label-md font-label text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+            <option value="all">Project: All</option>
+            <option value="auth">Core Auth Gateway</option>
+            <option value="billing">Billing Ledger API v2</option>
+            <option value="k8s">Kubernetes Ingress</option>
+            <option value="hooks">Webhook Dispatcher</option>
+          </select>
+        </section>
+
+        <!-- Dense Monospace Audit Log Table -->
+        <section data-component-id="table-standard" data-component-type="table" data-component-variant="standard" aria-label="Audit events" class="rounded-xl bg-surface-container border border-outline-variant overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-surface-container-lowest border-b border-outline-variant">
+                  <th scope="col" class="px-lg py-md font-label text-label-sm uppercase text-on-surface-variant whitespace-nowrap" data-design-text-token="label-sm">Timestamp</th>
+                  <th scope="col" class="px-md py-md font-label text-label-sm uppercase text-on-surface-variant whitespace-nowrap" data-design-text-token="label-sm">Actor</th>
+                  <th scope="col" class="px-md py-md font-label text-label-sm uppercase text-on-surface-variant whitespace-nowrap" data-design-text-token="label-sm">Action</th>
+                  <th scope="col" class="px-md py-md font-label text-label-sm uppercase text-on-surface-variant whitespace-nowrap" data-design-text-token="label-sm">Target</th>
+                  <th scope="col" class="px-md py-md font-label text-label-sm uppercase text-on-surface-variant whitespace-nowrap" data-design-text-token="label-sm">IP address</th>
+                  <th scope="col" class="px-md py-md font-label text-label-sm uppercase text-on-surface-variant whitespace-nowrap" data-design-text-token="label-sm">Result</th>
+                  <th scope="col" class="px-md py-md font-label text-label-sm uppercase text-on-surface-variant text-right whitespace-nowrap" data-design-text-token="label-sm"><span class="sr-only">Details</span></th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-outline-variant">
+
+                <!-- Row 1 -->
+                <tr class="group hover:bg-surface-container-high/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <td class="px-lg py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">2026-12-04 12:01:14</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <div class="flex items-center gap-sm">
+                      <span class="w-6 h-6 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-sm text-on-primary-container shrink-0">EV</span>
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Elena Vance</span>
+                      <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">HoS</span>
+                    </div>
+                  </td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-sm bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">scan.started</span>
+                  </td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface whitespace-nowrap" data-design-text-token="mono-sm">Core Auth Gateway (#SCN-8492)</td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">10.24.18.42</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Success</span>
+                  </td>
+                  <td class="px-md py-md text-right whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs font-label text-label-sm text-primary opacity-0 group-hover:opacity-100 transition-opacity duration-state-change" data-design-text-token="label-sm">
+                      View details
+                      <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    </span>
+                  </td>
+                </tr>
+
+                <!-- Row 2 -->
+                <tr class="group hover:bg-surface-container-high/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <td class="px-lg py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">2026-12-04 11:48:03</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <div class="flex items-center gap-sm">
+                      <span class="w-6 h-6 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-sm text-on-primary-container shrink-0">EV</span>
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Elena Vance</span>
+                      <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">HoS</span>
+                    </div>
+                  </td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-sm bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-ai-violet" data-design-text-token="mono-sm">ai_key.updated</span>
+                  </td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface whitespace-nowrap" data-design-text-token="mono-sm">provider:gemini (AES-256)</td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">10.24.18.42</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Success</span>
+                  </td>
+                  <td class="px-md py-md text-right whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs font-label text-label-sm text-primary opacity-0 group-hover:opacity-100 transition-opacity duration-state-change" data-design-text-token="label-sm">
+                      View details
+                      <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    </span>
+                  </td>
+                </tr>
+
+                <!-- Row 3 -->
+                <tr class="group hover:bg-surface-container-high/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <td class="px-lg py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">2026-12-04 11:32:51</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <div class="flex items-center gap-sm">
+                      <span class="w-6 h-6 rounded-full bg-surface-container-high border border-outline flex items-center justify-center font-label text-label-sm text-on-surface shrink-0">SW</span>
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">System Worker</span>
+                      <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Daemon</span>
+                    </div>
+                  </td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-sm bg-surface-container-lowest border border-error/40 font-mono text-mono-sm text-error" data-design-text-token="mono-sm">scope.blocked_dest</span>
+                  </td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface whitespace-nowrap" data-design-text-token="mono-sm">169.254.169.254 (metadata)</td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">10.24.0.15</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-full bg-error-container text-on-error-container font-label text-label-sm" data-design-text-token="label-sm">Blocked</span>
+                  </td>
+                  <td class="px-md py-md text-right whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs font-label text-label-sm text-primary opacity-0 group-hover:opacity-100 transition-opacity duration-state-change" data-design-text-token="label-sm">
+                      View details
+                      <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    </span>
+                  </td>
+                </tr>
+
+                <!-- Row 4 -->
+                <tr class="group hover:bg-surface-container-high/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <td class="px-lg py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">2026-12-04 10:55:29</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <div class="flex items-center gap-sm">
+                      <span class="w-6 h-6 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-sm text-on-primary-container shrink-0">EV</span>
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Elena Vance</span>
+                      <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">HoS</span>
+                    </div>
+                  </td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-sm bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">scope.approved</span>
+                  </td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface whitespace-nowrap" data-design-text-token="mono-sm">Billing Ledger API v2</td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">10.24.18.42</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Success</span>
+                  </td>
+                  <td class="px-md py-md text-right whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs font-label text-label-sm text-primary opacity-0 group-hover:opacity-100 transition-opacity duration-state-change" data-design-text-token="label-sm">
+                      View details
+                      <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    </span>
+                  </td>
+                </tr>
+
+                <!-- Row 5 -->
+                <tr class="group hover:bg-surface-container-high/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <td class="px-lg py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">2026-12-04 10:12:08</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <div class="flex items-center gap-sm">
+                      <span class="w-6 h-6 rounded-full bg-warning-container border border-warning/40 flex items-center justify-center font-label text-label-sm text-on-warning-container shrink-0">MC</span>
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Marcus Chen</span>
+                      <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Eng</span>
+                    </div>
+                  </td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-sm bg-surface-container-lowest border border-error/40 font-mono text-mono-sm text-error" data-design-text-token="mono-sm">auth.login_failed</span>
+                  </td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface whitespace-nowrap" data-design-text-token="mono-sm">role_restricted (HoS only)</td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">172.16.44.91</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-full bg-error-container text-on-error-container font-label text-label-sm" data-design-text-token="label-sm">Fail</span>
+                  </td>
+                  <td class="px-md py-md text-right whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs font-label text-label-sm text-primary opacity-0 group-hover:opacity-100 transition-opacity duration-state-change" data-design-text-token="label-sm">
+                      View details
+                      <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    </span>
+                  </td>
+                </tr>
+
+                <!-- Row 6 -->
+                <tr class="group hover:bg-surface-container-high/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <td class="px-lg py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">2026-12-04 09:44:19</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <div class="flex items-center gap-sm">
+                      <span class="w-6 h-6 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-sm text-on-primary-container shrink-0">EV</span>
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Elena Vance</span>
+                      <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">HoS</span>
+                    </div>
+                  </td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-sm bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">report.generated</span>
+                  </td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface whitespace-nowrap" data-design-text-token="mono-sm">RPT-4820 (PDF, 2.4 MB)</td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">10.24.18.42</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Success</span>
+                  </td>
+                  <td class="px-md py-md text-right whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs font-label text-label-sm text-primary opacity-0 group-hover:opacity-100 transition-opacity duration-state-change" data-design-text-token="label-sm">
+                      View details
+                      <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    </span>
+                  </td>
+                </tr>
+
+                <!-- Row 7 -->
+                <tr class="group hover:bg-surface-container-high/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <td class="px-lg py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">2026-12-03 18:19:45</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <div class="flex items-center gap-sm">
+                      <span class="w-6 h-6 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-sm text-on-primary-container shrink-0">EV</span>
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Elena Vance</span>
+                      <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">HoS</span>
+                    </div>
+                  </td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-sm bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-warning" data-design-text-token="mono-sm">finding.accepted_risk</span>
+                  </td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface whitespace-nowrap" data-design-text-token="mono-sm">FND-2031 (TLS 1.0 legacy)</td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">10.24.18.42</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Success</span>
+                  </td>
+                  <td class="px-md py-md text-right whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs font-label text-label-sm text-primary opacity-0 group-hover:opacity-100 transition-opacity duration-state-change" data-design-text-token="label-sm">
+                      View details
+                      <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    </span>
+                  </td>
+                </tr>
+
+                <!-- Row 8 -->
+                <tr class="group hover:bg-surface-container-high/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <td class="px-lg py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">2026-12-03 16:04:12</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <div class="flex items-center gap-sm">
+                      <span class="w-6 h-6 rounded-full bg-surface-container-high border border-outline flex items-center justify-center font-label text-label-sm text-on-surface shrink-0">SW</span>
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">System Worker</span>
+                      <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Daemon</span>
+                    </div>
+                  </td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-sm bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-ai-violet" data-design-text-token="mono-sm">redaction.verified</span>
+                  </td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface whitespace-nowrap" data-design-text-token="mono-sm">FND-2049 (2 headers scrubbed)</td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">10.24.0.15</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Success</span>
+                  </td>
+                  <td class="px-md py-md text-right whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs font-label text-label-sm text-primary opacity-0 group-hover:opacity-100 transition-opacity duration-state-change" data-design-text-token="label-sm">
+                      View details
+                      <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    </span>
+                  </td>
+                </tr>
+
+                <!-- Row 9 -->
+                <tr class="group hover:bg-surface-container-high/60 transition-colors duration-state-change ease-state-change cursor-pointer">
+                  <td class="px-lg py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">2026-12-03 14:27:00</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <div class="flex items-center gap-sm">
+                      <span class="w-6 h-6 rounded-full bg-primary-container border border-primary/40 flex items-center justify-center font-label text-label-sm text-on-primary-container shrink-0">EV</span>
+                      <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Elena Vance</span>
+                      <span class="font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">HoS</span>
+                    </div>
+                  </td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-sm bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">retest.triggered</span>
+                  </td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface whitespace-nowrap" data-design-text-token="mono-sm">api.example.com (#SCN-8492)</td>
+                  <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="mono-sm">10.24.18.42</td>
+                  <td class="px-md py-md whitespace-nowrap">
+                    <span class="px-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm" data-design-text-token="label-sm">Success</span>
+                  </td>
+                  <td class="px-md py-md text-right whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs font-label text-label-sm text-primary opacity-0 group-hover:opacity-100 transition-opacity duration-state-change" data-design-text-token="label-sm">
+                      View details
+                      <i data-lucide="chevron-right" class="w-3.5 h-3.5" aria-hidden="true"></i>
+                    </span>
+                  </td>
+                </tr>
+
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    const sidebar = document.getElementById('sidebar');
+    const toggleBtn = document.getElementById('sidebar-toggle');
+    if (sidebar && toggleBtn) {
+      toggleBtn.addEventListener('click', () => {
+        sidebar.classList.toggle('sidebar-collapsed');
+      });
+    }
+  </script>
+
+
+</body></html>

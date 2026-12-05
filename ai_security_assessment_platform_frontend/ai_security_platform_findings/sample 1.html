@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Findings — AegisAI Security Operations</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary-fixed": "#e8ddff",
+            "surface-bright": "#353943",
+            "primary-fixed-dim": "#2fd9f4",
+            "inverse-primary": "#006877",
+            "tertiary-fixed-dim": "#45dfa4",
+            "surface": "#0f131c",
+            "tertiary-fixed": "#68fcbf",
+            "primary-container": "#22d3ee",
+            "secondary-fixed-dim": "#cebdff",
+            "on-tertiary-container": "#005a3e",
+            "on-background": "#dfe2ef",
+            "on-secondary-fixed": "#21005e",
+            "error": "#ffb4ab",
+            "background": "#0f131c",
+            "on-primary-container": "#005763",
+            "on-primary-fixed": "#001f25",
+            "surface-container-lowest": "#0a0e17",
+            "secondary": "#cebdff",
+            "outline": "#859397",
+            "surface-container-high": "#262a34",
+            "surface-variant": "#31353f",
+            "on-tertiary-fixed-variant": "#005137",
+            "tertiary": "#61f6b9",
+            "outline-variant": "#3c494c",
+            "on-secondary-container": "#bea8ff",
+            "surface-container-low": "#181b25",
+            "surface-container": "#1c1f29",
+            "secondary-container": "#4f319c",
+            "error-container": "#93000a",
+            "surface-container-highest": "#31353f",
+            "inverse-on-surface": "#2c303a",
+            "surface-tint": "#2fd9f4",
+            "on-error-container": "#ffdad6",
+            "primary-fixed": "#a2eeff",
+            "on-surface": "#dfe2ef",
+            "on-surface-variant": "#bbc9cd",
+            "on-primary": "#00363e",
+            "primary": "#8aebff",
+            "on-tertiary": "#003825",
+            "on-primary-fixed-variant": "#004e5a",
+            "tertiary-container": "#3dd99e",
+            "on-secondary-fixed-variant": "#4f319c",
+            "surface-dim": "#0f131c",
+            "on-secondary": "#381385",
+            "inverse-surface": "#dfe2ef",
+            "on-tertiary-fixed": "#002114",
+            "on-error": "#690005"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "margin": "1.5rem",
+            "space-sm": "0.5rem",
+            "gutter": "1.25rem",
+            "space-lg": "1.5rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "label-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "label-lg": ["Inter"],
+            "mono-sm": ["JetBrains Mono"],
+            "headline-sm": ["Inter"],
+            "headline-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "headline-lg-mobile": ["Inter"],
+            "headline-md": ["Inter"],
+            "mono-md": ["JetBrains Mono"],
+            "body-md": ["Inter"]
+          },
+          "fontSize": {
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "mono-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg": ["30px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400" }],
+            "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "mono-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-container">
+<div class="min-h-screen flex">
+<!-- SideNavBar (256px) -->
+<aside class="fixed left-0 top-0 h-screen w-64 bg-surface-container-low dark:bg-surface-container-low border-r border-outline-variant dark:border-outline-variant flex flex-col justify-between px-4 py-6 z-30 hidden lg:flex">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 mb-8">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-primary" data-icon="shield">shield</span>
+</div>
+<div>
+<div class="text-headline-sm font-headline-sm text-on-surface dark:text-on-surface tracking-tight">AegisAI</div>
+<div class="text-body-sm font-body-sm text-on-surface-variant">Security Operations</div>
+</div>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Sidebar Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="folder_open">folder_open</span>
+<span>Projects</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="radar">radar</span>
+<span>Scans</span>
+</a>
+<a aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded-r-lg text-label-lg font-label-lg bg-surface-container text-primary dark:text-primary font-semibold border-l-2 border-primary dark:border-primary hover:bg-surface-container dark:hover:bg-surface-container transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-primary" data-icon="bug_report">bug_report</span>
+<span>Findings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="description">description</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="smart_toy">smart_toy</span>
+<span>AI Settings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-label-lg font-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined" data-icon="history">history</span>
+<span>Audit Logs</span>
+</a>
+</nav>
+</div>
+<!-- Bottom System Status -->
+<div class="px-3 py-3 rounded-xl bg-surface-container border border-outline-variant">
+<div class="flex items-center justify-between mb-1.5">
+<span class="text-label-md font-label-md text-on-surface-variant">AI Engine</span>
+<span class="inline-flex items-center gap-1.5 text-label-md font-label-md text-tertiary">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+            Online
+          </span>
+</div>
+<div class="text-mono-sm font-mono-sm text-outline">v4.12.0-sentinel</div>
+</div>
+</aside>
+<!-- Main Workspace -->
+<div class="flex-1 lg:pl-64 flex flex-col min-w-0">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-20 bg-surface-container-low dark:bg-surface-container-low border-b border-outline-variant dark:border-outline-variant flex justify-between items-center w-full px-6 py-3">
+<!-- Global Search on Left -->
+<div class="flex items-center gap-4 flex-1 max-w-md">
+<div class="relative w-full">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]" data-icon="search">search</span>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg pl-9 pr-12 py-1.5 text-body-md font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors duration-150" placeholder="Global search across projects, CVEs, hosts..." type="text"/>
+<kbd class="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-mono-sm font-mono-sm text-outline bg-surface-container border border-outline-variant rounded">⌘K</kbd>
+</div>
+</div>
+<!-- Trailing Actions -->
+<div class="flex items-center gap-3">
+<button class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150 relative" title="Active Scans" type="button">
+<span class="material-symbols-outlined" data-icon="radar">radar</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary-container"></span>
+</button>
+<button class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150 relative" title="Notifications" type="button">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error"></span>
+</button>
+<div class="h-6 w-px bg-outline-variant mx-1"></div>
+<!-- Head of Security User Badge -->
+<div class="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-lg hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<img alt="Head of Security user avatar" class="w-8 h-8 rounded-full object-cover border border-outline-variant" data-alt="A crisp, professional studio portrait of a senior cybersecurity executive in a dark, modern command center. Soft cyan and slate ambient lighting illuminates their face against a blurred background of dark server racks and telemetry monitors, matching a sleek obsidian dark-mode aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCgokHCtJrr597_4dHQh_KAq8gNvj8fvcRhVYuWAIWwBq3Lh3tdEejOYx93xI15L0VAppj8Ks4zaXNnQNvolGD4ULsPhH4Z8NCCqiTXMAfVv11M529l68F38BIvfUfgQsmHLOesfs4-I6BaMLk_stqO68S-yTf2g0vh5OqbkTB1UISfaxIWykA_KY5ibGhgW-xrEQaKLiAn7YJLTh52O5n-Vmf6zhJIgqWk0H5ugX5s"/>
+<div class="hidden sm:block text-left">
+<div class="text-label-md font-label-md text-on-surface">Head of Security</div>
+<div class="text-body-sm font-body-sm text-outline">SecOps Admin</div>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 p-6 space-y-5 max-w-[1600px] w-full mx-auto">
+<!-- Page Header -->
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+<div class="flex items-center gap-3">
+<h1 class="font-headline-lg text-headline-lg text-on-surface">Findings</h1>
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-surface-container-high text-primary border border-outline-variant">
+              47 open
+            </span>
+</div>
+<div class="flex items-center gap-2.5">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant text-label-lg font-label-lg text-on-surface hover:bg-surface-container transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="download">download</span>
+<span>Export</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary-container text-on-primary-fixed text-label-lg font-label-lg font-semibold hover:bg-primary transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="radar">radar</span>
+<span>Run Assessment</span>
+</button>
+</div>
+</div>
+<!-- Filter Bar -->
+<section aria-label="Findings Filters" class="bg-surface-container-low border border-outline-variant rounded-xl p-4 space-y-3">
+<div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+<!-- Search Input -->
+<div class="md:col-span-4 relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]" data-icon="search">search</span>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg pl-9 pr-3 py-2 text-body-md font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" id="finding-search" placeholder="Search findings, CVEs, components..." type="text"/>
+</div>
+<!-- Status Dropdown -->
+<div class="md:col-span-2">
+<select aria-label="Filter by Status" class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 text-body-md font-body-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+<option value="all">Status: All</option>
+<option value="open">Open</option>
+<option value="confirmed">Confirmed</option>
+<option value="potential">Potential</option>
+<option value="fixed">Fixed</option>
+<option value="accepted_risk">Accepted Risk</option>
+<option value="regression">Regression</option>
+</select>
+</div>
+<!-- Scanner Source Dropdown -->
+<div class="md:col-span-3">
+<select aria-label="Filter by Scanner Source" class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 text-body-md font-body-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+<option value="all">All Scanners</option>
+<option value="zap">ZAP</option>
+<option value="nuclei">Nuclei</option>
+<option value="semgrep">Semgrep</option>
+<option value="trivy">Trivy</option>
+<option value="testssl">testssl.sh</option>
+</select>
+</div>
+<!-- Project Dropdown -->
+<div class="md:col-span-3">
+<select aria-label="Filter by Project" class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 text-body-md font-body-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+<option value="all">All Projects</option>
+<option value="prod-k8s">Prod-K8s-Ingress</option>
+<option value="llm-gateway">LLM-Gateway-Staging</option>
+<option value="core-iam">Core-IAM-Vault</option>
+<option value="billing-api">Billing-API-v2</option>
+<option value="auth-edge">Auth-Edge-Dev</option>
+</select>
+</div>
+</div>
+<!-- Severity Multi-select Chips -->
+<div class="flex flex-wrap items-center gap-2 pt-1">
+<span class="text-label-md font-label-md text-outline mr-1">Severity:</span>
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-md font-label-md bg-error-container/30 text-error border border-error/50 transition-colors duration-150" data-sev-chip="" type="button">
+<span class="w-1.5 h-1.5 rounded-full bg-error"></span>
+              Critical
+            </button>
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-md font-label-md bg-surface-container-high text-on-surface-variant border border-outline-variant hover:border-outline transition-colors duration-150" data-sev-chip="" type="button">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+              High
+            </button>
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-md font-label-md bg-surface-container-high text-on-surface-variant border border-outline-variant hover:border-outline transition-colors duration-150" data-sev-chip="" type="button">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary-fixed-dim"></span>
+              Medium
+            </button>
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-md font-label-md bg-surface-container-high text-on-surface-variant border border-outline-variant hover:border-outline transition-colors duration-150" data-sev-chip="" type="button">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+              Low
+            </button>
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-md font-label-md bg-surface-container-high text-on-surface-variant border border-outline-variant hover:border-outline transition-colors duration-150" data-sev-chip="" type="button">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+              Info
+            </button>
+</div>
+</section>
+<!-- Summary Strip -->
+<section aria-label="Severity Summary" class="bg-surface-container-low border border-outline-variant rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="flex flex-wrap items-center gap-4 text-label-md font-label-md">
+<span class="inline-flex items-center gap-1.5 text-error">
+<span class="w-2 h-2 rounded-full bg-error"></span>
+              3 Critical
+            </span>
+<span class="text-outline-variant">·</span>
+<span class="inline-flex items-center gap-1.5 text-secondary">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+              8 High
+            </span>
+<span class="text-outline-variant">·</span>
+<span class="inline-flex items-center gap-1.5 text-secondary-fixed-dim">
+<span class="w-2 h-2 rounded-full bg-secondary-fixed-dim"></span>
+              14 Medium
+            </span>
+<span class="text-outline-variant">·</span>
+<span class="inline-flex items-center gap-1.5 text-primary">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+              22 Low
+            </span>
+</div>
+<!-- Segmented Color-Coded Bar -->
+<div class="w-full sm:w-64 h-2 rounded-full bg-surface-container-lowest overflow-hidden flex border border-outline-variant">
+<div class="bg-error h-full" style="width: 7%" title="3 Critical"></div>
+<div class="bg-secondary h-full" style="width: 17%" title="8 High"></div>
+<div class="bg-secondary-fixed-dim h-full" style="width: 30%" title="14 Medium"></div>
+<div class="bg-primary h-full" style="width: 46%" title="22 Low"></div>
+</div>
+</section>
+<!-- Dense Data Table -->
+<section aria-label="Findings Table" class="bg-surface-container-low border border-outline-variant rounded-xl overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant bg-surface-container-lowest">
+<th class="py-3 pl-4 pr-3 text-label-md font-label-md text-outline uppercase tracking-wider" scope="col">Severity</th>
+<th class="py-3 px-3 text-label-md font-label-md text-outline uppercase tracking-wider" scope="col">Finding &amp; Component</th>
+<th class="py-3 px-3 text-label-md font-label-md text-outline uppercase tracking-wider" scope="col">Project</th>
+<th class="py-3 px-3 text-label-md font-label-md text-outline uppercase tracking-wider" scope="col">Confidence</th>
+<th class="py-3 px-3 text-label-md font-label-md text-outline uppercase tracking-wider" scope="col">Status</th>
+<th class="py-3 px-3 text-label-md font-label-md text-outline uppercase tracking-wider" scope="col">First / Last Seen</th>
+<th class="py-3 pl-3 pr-4 text-right text-label-md font-label-md text-outline uppercase tracking-wider" scope="col">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant">
+<!-- Row 1: HIGHLIGHTED REGRESSION ROW -->
+<tr class="bg-error-container/20 border-l-4 border-error hover:bg-error-container/30 transition-colors duration-150">
+<td class="py-3.5 pl-3 pr-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-error-container/40 text-error border border-error/50">
+                      Critical
+                    </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="font-headline-sm text-headline-sm text-on-surface">Reflected XSS in /search</div>
+<div class="font-mono-md text-mono-md text-on-surface-variant mt-0.5">GET /api/v1/search?q=</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap text-body-md font-body-md text-on-surface">
+                    Prod-K8s-Ingress
+                  </td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-primary-container text-on-primary-fixed font-semibold">
+<span class="material-symbols-outlined text-[14px]" data-icon="check_circle">check_circle</span>
+                      Confirmed
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-error-container text-on-error-container border border-error/60 font-semibold">
+<span class="material-symbols-outlined text-[14px]" data-icon="replay">replay</span>
+                      Regression
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap font-mono-sm text-mono-sm text-on-surface-variant">
+                    12m ago / 14d ago
+                  </td>
+<td class="py-3.5 pl-3 pr-4 whitespace-nowrap text-right">
+<div class="inline-flex items-center gap-1.5">
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">Assign</button>
+</div>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="border-l-4 border-error hover:bg-surface-container transition-colors duration-150">
+<td class="py-3.5 pl-3 pr-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-error-container/30 text-error border border-error/40">
+                      Critical
+                    </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="font-headline-sm text-headline-sm text-on-surface">Hardcoded API key in repo</div>
+<div class="font-mono-md text-mono-md text-on-surface-variant mt-0.5">src/config/stripe_client.ts:42</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap text-body-md font-body-md text-on-surface">
+                    Billing-API-v2
+                  </td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-primary-container text-on-primary-fixed font-semibold">
+<span class="material-symbols-outlined text-[14px]" data-icon="check_circle">check_circle</span>
+                      Confirmed
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-surface-container-high text-on-surface border border-outline-variant">
+                      Open
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap font-mono-sm text-mono-sm text-on-surface-variant">
+                    2h ago / 2h ago
+                  </td>
+<td class="py-3.5 pl-3 pr-4 whitespace-nowrap text-right">
+<div class="inline-flex items-center gap-1.5">
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">Assign</button>
+</div>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="border-l-4 border-secondary hover:bg-surface-container transition-colors duration-150">
+<td class="py-3.5 pl-3 pr-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container/30 text-secondary border border-secondary/40">
+                      High
+                    </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="font-headline-sm text-headline-sm text-on-surface">Permissive CORS Wildcard Origin</div>
+<div class="font-mono-md text-mono-md text-on-surface-variant mt-0.5">POST /graphql</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap text-body-md font-body-md text-on-surface">
+                    LLM-Gateway-Staging
+                  </td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-primary-container text-on-primary-fixed font-semibold">
+<span class="material-symbols-outlined text-[14px]" data-icon="check_circle">check_circle</span>
+                      Confirmed
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-surface-container-high text-on-surface border border-outline-variant">
+                      Open
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap font-mono-sm text-mono-sm text-on-surface-variant">
+                    42m ago / 3d ago
+                  </td>
+<td class="py-3.5 pl-3 pr-4 whitespace-nowrap text-right">
+<div class="inline-flex items-center gap-1.5">
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">Assign</button>
+</div>
+</td>
+</tr>
+<!-- Row 4 -->
+<tr class="border-l-4 border-secondary hover:bg-surface-container transition-colors duration-150">
+<td class="py-3.5 pl-3 pr-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container/30 text-secondary border border-secondary/40">
+                      High
+                    </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="font-headline-sm text-headline-sm text-on-surface">Potential SSRF via Webhook URL</div>
+<div class="font-mono-md text-mono-md text-on-surface-variant mt-0.5">POST /api/v1/webhooks/test</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap text-body-md font-body-md text-on-surface">
+                    Core-IAM-Vault
+                  </td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-md font-label-md border border-dashed border-outline text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px]" data-icon="auto_awesome">auto_awesome</span>
+                      Potential
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-surface-container-high text-on-surface border border-outline-variant">
+                      Open
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap font-mono-sm text-mono-sm text-on-surface-variant">
+                    1h ago / 1h ago
+                  </td>
+<td class="py-3.5 pl-3 pr-4 whitespace-nowrap text-right">
+<div class="inline-flex items-center gap-1.5">
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">Assign</button>
+</div>
+</td>
+</tr>
+<!-- Row 5 -->
+<tr class="border-l-4 border-secondary-fixed-dim hover:bg-surface-container transition-colors duration-150">
+<td class="py-3.5 pl-3 pr-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container/20 text-secondary-fixed-dim border border-secondary-fixed-dim/40">
+                      Medium
+                    </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="font-headline-sm text-headline-sm text-on-surface">Outdated TLS 1.0 enabled</div>
+<div class="font-mono-md text-mono-md text-on-surface-variant mt-0.5">443/tcp (auth-dev.eu-west.aegis.internal)</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap text-body-md font-body-md text-on-surface">
+                    Auth-Edge-Dev
+                  </td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-primary-container text-on-primary-fixed font-semibold">
+<span class="material-symbols-outlined text-[14px]" data-icon="check_circle">check_circle</span>
+                      Confirmed
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-surface-container-high text-on-surface border border-outline-variant">
+                      Open
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap font-mono-sm text-mono-sm text-on-surface-variant">
+                    1d ago / 5d ago
+                  </td>
+<td class="py-3.5 pl-3 pr-4 whitespace-nowrap text-right">
+<div class="inline-flex items-center gap-1.5">
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">Assign</button>
+</div>
+</td>
+</tr>
+<!-- Row 6 -->
+<tr class="border-l-4 border-secondary-fixed-dim hover:bg-surface-container transition-colors duration-150">
+<td class="py-3.5 pl-3 pr-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-secondary-container/20 text-secondary-fixed-dim border border-secondary-fixed-dim/40">
+                      Medium
+                    </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="font-headline-sm text-headline-sm text-on-surface">Potential IDOR on User Profile</div>
+<div class="font-mono-md text-mono-md text-on-surface-variant mt-0.5">GET /api/v2/users/{id}/settings</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap text-body-md font-body-md text-on-surface">
+                    Billing-API-v2
+                  </td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-md font-label-md border border-dashed border-outline text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px]" data-icon="auto_awesome">auto_awesome</span>
+                      Potential
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-surface-container-high text-on-surface border border-outline-variant">
+                      Open
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap font-mono-sm text-mono-sm text-on-surface-variant">
+                    5h ago / 1d ago
+                  </td>
+<td class="py-3.5 pl-3 pr-4 whitespace-nowrap text-right">
+<div class="inline-flex items-center gap-1.5">
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">Assign</button>
+</div>
+</td>
+</tr>
+<!-- Row 7 -->
+<tr class="border-l-4 border-primary hover:bg-surface-container transition-colors duration-150">
+<td class="py-3.5 pl-3 pr-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-primary-container/15 text-primary border border-primary/40">
+                      Low
+                    </span>
+</td>
+<td class="py-3.5 px-3">
+<div class="font-headline-sm text-headline-sm text-on-surface">Missing security headers (HSTS, CSP)</div>
+<div class="font-mono-md text-mono-md text-on-surface-variant mt-0.5">https://ingress.prod.aegis.internal</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap text-body-md font-body-md text-on-surface">
+                    Prod-K8s-Ingress
+                  </td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-primary-container text-on-primary-fixed font-semibold">
+<span class="material-symbols-outlined text-[14px]" data-icon="check_circle">check_circle</span>
+                      Confirmed
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-label-md font-label-md bg-tertiary-container/15 text-tertiary border border-tertiary/40">
+                      Accepted Risk
+                    </span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap font-mono-sm text-mono-sm text-on-surface-variant">
+                    3d ago / 12d ago
+                  </td>
+<td class="py-3.5 pl-3 pr-4 whitespace-nowrap text-right">
+<div class="inline-flex items-center gap-1.5">
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface hover:bg-surface-container-high transition-colors duration-150" type="button">View</button>
+<button class="px-2.5 py-1 rounded-lg border border-outline-variant text-label-md font-label-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-150" type="button">Assign</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+</div>
+<script>
+    document.querySelectorAll('[data-sev-chip]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        chip.classList.toggle('ring-1');
+        chip.classList.toggle('ring-primary');
+      });
+    });
+  </script>
+</body></html>

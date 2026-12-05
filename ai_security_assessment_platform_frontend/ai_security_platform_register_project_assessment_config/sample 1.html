@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AegisAI — Register Assessment Project (Step 3 of 4)</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-fixed": "#002114",
+            "on-secondary-fixed-variant": "#4f319c",
+            "on-primary-container": "#005763",
+            "secondary-container": "#4f319c",
+            "error-container": "#93000a",
+            "primary": "#8aebff",
+            "tertiary-fixed": "#68fcbf",
+            "on-secondary": "#381385",
+            "surface-container-lowest": "#0a0e17",
+            "on-tertiary-fixed-variant": "#005137",
+            "on-primary-fixed-variant": "#004e5a",
+            "inverse-on-surface": "#2c303a",
+            "on-error": "#690005",
+            "outline-variant": "#3c494c",
+            "inverse-primary": "#006877",
+            "on-secondary-fixed": "#21005e",
+            "surface-tint": "#2fd9f4",
+            "tertiary": "#61f6b9",
+            "on-primary": "#00363e",
+            "primary-fixed": "#a2eeff",
+            "outline": "#859397",
+            "surface-bright": "#353943",
+            "surface-container": "#1c1f29",
+            "error": "#ffb4ab",
+            "secondary-fixed-dim": "#cebdff",
+            "primary-fixed-dim": "#2fd9f4",
+            "on-tertiary": "#003825",
+            "on-primary-fixed": "#001f25",
+            "on-tertiary-container": "#005a3e",
+            "on-surface-variant": "#bbc9cd",
+            "inverse-surface": "#dfe2ef",
+            "on-error-container": "#ffdad6",
+            "primary-container": "#22d3ee",
+            "on-secondary-container": "#bea8ff",
+            "tertiary-fixed-dim": "#45dfa4",
+            "surface-container-low": "#181b25",
+            "surface-container-high": "#262a34",
+            "secondary-fixed": "#e8ddff",
+            "on-background": "#dfe2ef",
+            "tertiary-container": "#3dd99e",
+            "secondary": "#cebdff",
+            "surface-variant": "#31353f",
+            "background": "#0f131c",
+            "on-surface": "#dfe2ef",
+            "surface-container-highest": "#31353f",
+            "surface": "#0f131c",
+            "surface-dim": "#0f131c"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "1rem",
+            "space-xl": "2rem",
+            "space-sm": "0.5rem",
+            "gutter": "1.25rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "margin": "1.5rem"
+          },
+          "fontFamily": {
+            "mono-sm": ["JetBrains Mono"],
+            "label-md": ["Inter"],
+            "label-lg": ["Inter"],
+            "headline-lg-mobile": ["Inter"],
+            "headline-sm": ["Inter"],
+            "mono-md": ["JetBrains Mono"],
+            "headline-lg": ["Inter"],
+            "headline-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "body-sm": ["Inter"],
+            "body-md": ["Inter"]
+          },
+          "fontSize": {
+            "mono-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-sm": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "mono-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "headline-lg": ["30px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+      user-select: none;
+    }
+    .interactive-glow:hover {
+      box-shadow: 0 0 20px -5px rgba(34, 211, 238, 0.15);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body-md text-body-md antialiased selection:bg-primary-container selection:text-on-primary-fixed">
+<div class="min-h-screen flex">
+<!-- SideNavBar -->
+<aside class="hidden lg:flex fixed left-0 top-0 h-screen w-64 bg-surface-container-low dark:bg-surface-container-low border-r border-outline-variant dark:border-outline-variant flex-col justify-between px-4 py-6 z-30">
+<div>
+<!-- Brand Header -->
+<div class="flex items-center gap-3 px-2 mb-8">
+<div class="w-9 h-9 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center text-primary">
+<span aria-label="AegisAI platform shield logo" class="material-symbols-outlined text-[20px]" role="img">shield</span>
+</div>
+<div>
+<div class="text-headline-sm font-headline-sm text-on-surface dark:text-on-surface tracking-tight">AegisAI</div>
+<div class="font-label-md text-label-md text-on-surface-variant">Security Operations</div>
+</div>
+</div>
+<!-- Navigation Items -->
+<nav aria-label="Primary Navigation" class="space-y-1">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-r-lg font-label-lg text-label-lg bg-surface-container text-primary dark:text-primary font-semibold border-l-2 border-primary dark:border-primary transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">folder_open</span>
+<span>Projects</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">radar</span>
+<span>Scans</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">bug_report</span>
+<span>Findings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">description</span>
+<span>Reports</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">smart_toy</span>
+<span>AI Settings</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg font-label-lg text-label-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-container dark:hover:bg-surface-container hover:text-on-surface dark:hover:text-on-surface transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]">history</span>
+<span>Audit Logs</span>
+</a>
+</nav>
+</div>
+<!-- Bottom User Profile -->
+<div class="pt-4 border-t border-outline-variant">
+<div class="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-container transition-colors duration-150 cursor-pointer">
+<img class="w-9 h-9 rounded-full object-cover border border-outline-variant" data-alt="A professional studio portrait of a female cybersecurity executive in her late thirties with dark hair, wearing a tailored charcoal blazer against a dark obsidian slate background, lit with subtle cool cyan rim lighting, authoritative and calm expression, modern corporate dark-mode aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAsF8Aca6nveI-nXGq-BlU_ZA-pzshidODDwjzyCzaxd7HK_P8XlINif2Y4FP1kyAuNttWZl0gAw4AdSFYZtv77n6h7a_Z6MNL9jp7aXxqyOBu8sa9BBJ-Ll3LDer-6etrMLlT4SFMdqlGu2wgckNJjtdUhBSF9d3WMGtoj7QbwbxU4lhYvR_qan1ptAkQ7nRqYnQJiM2qOAXCTpLdb44GLZcy0NX53clzYmYKm6oFA"/>
+<div class="min-w-0">
+<div class="font-label-lg text-label-lg text-on-surface truncate">Elena Vance</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant truncate">Head of Security</div>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Shell -->
+<div class="flex-1 lg:pl-64 flex flex-col min-w-0">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-20 bg-surface-container-low dark:bg-surface-container-low border-b border-outline-variant dark:border-outline-variant flex justify-between items-center w-full px-6 py-3">
+<!-- Search Bar on Left -->
+<div class="flex items-center gap-4 flex-1 max-w-md">
+<div class="relative w-full">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">search</span>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded-lg pl-9 pr-12 py-1.5 font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-colors duration-150" placeholder="Search projects, targets, or CVE IDs..." type="text"/>
+<kbd class="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 font-mono-sm text-mono-sm text-on-surface-variant bg-surface-container border border-outline-variant rounded">⌘K</kbd>
+</div>
+</div>
+<!-- Trailing Actions -->
+<div class="flex items-center gap-3 ml-4">
+<span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container border border-outline-variant font-label-md text-label-md text-on-surface-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+            Head of Security
+          </span>
+<button aria-label="Active radar scans" class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">radar</span>
+</button>
+<button aria-label="Notifications" class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary-container"></span>
+</button>
+<img alt="Head of Security user avatar" class="w-8 h-8 rounded-full object-cover border border-outline-variant lg:hidden" data-alt="A professional studio portrait of a female cybersecurity executive in her late thirties with dark hair, wearing a tailored charcoal blazer against a dark obsidian slate background, lit with subtle cool cyan rim lighting, authoritative and calm expression, modern corporate dark-mode aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB5_Iu4sSMI62HiYuB50zonre6En_R9OmXb0pxK5lhQ8wai8hICExzQ0Dplg6RcGxMt_UJOtFk4beFxmWuxx6sUH3Z_Z6R-cqH4VG6viVkUts2HAGpvAryVL2iryCfsWtqYuOHbrOVcDevKXiZoGnctIcXcmHpCgcC9Pn1aUeI0hwgJW0-FksSIMM6z2SLDSuTpYes42nxepvDp_nsEmA8X2g2v7u10u-SuxHOJyxLt"/>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 px-4 sm:px-6 py-6 max-w-7xl w-full mx-auto">
+<!-- Breadcrumb -->
+<nav aria-label="Breadcrumb" class="flex items-center gap-2 font-label-md text-label-md text-on-surface-variant mb-3">
+<a class="hover:text-on-surface transition-colors" href="#">Projects</a>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+<span class="text-on-surface">Register Assessment Project</span>
+</nav>
+<!-- Page Title & Subtitle -->
+<div class="mb-6">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight mb-1.5">Register Assessment Project</h1>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-3xl">Define authorized target boundaries and operational ownership prior to AI-assisted security assessment.</p>
+</div>
+<!-- Horizontal 4-Step Wizard Indicator -->
+<div class="bg-surface-container-low border border-outline-variant rounded-xl p-4 mb-6">
+<ol class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+<!-- Step 01: Completed -->
+<li class="flex items-center gap-3">
+<div class="w-7 h-7 rounded-full bg-tertiary/15 border border-tertiary flex items-center justify-center text-tertiary shrink-0">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<div class="min-w-0">
+<div class="font-mono-sm text-mono-sm text-tertiary">STEP 01</div>
+<div class="font-label-lg text-label-lg text-on-surface truncate">Project Details</div>
+</div>
+</li>
+<!-- Step 02: Completed -->
+<li class="flex items-center gap-3">
+<div class="w-7 h-7 rounded-full bg-tertiary/15 border border-tertiary flex items-center justify-center text-tertiary shrink-0">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<div class="min-w-0">
+<div class="font-mono-sm text-mono-sm text-tertiary">STEP 02</div>
+<div class="font-label-lg text-label-lg text-on-surface truncate">Authorized Scope</div>
+</div>
+</li>
+<!-- Step 03: Active -->
+<li class="flex items-center gap-3">
+<div class="w-7 h-7 rounded-full bg-primary-container/15 border border-primary-container flex items-center justify-center text-primary shrink-0">
+<span class="font-mono-sm text-mono-sm font-semibold">03</span>
+</div>
+<div class="min-w-0">
+<div class="font-mono-sm text-mono-sm text-primary">STEP 03</div>
+<div class="font-label-lg text-label-lg text-primary font-semibold truncate">Assessment Config</div>
+</div>
+</li>
+<!-- Step 04: Muted -->
+<li class="flex items-center gap-3 opacity-60">
+<div class="w-7 h-7 rounded-full bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface-variant shrink-0">
+<span class="font-mono-sm text-mono-sm">04</span>
+</div>
+<div class="min-w-0">
+<div class="font-mono-sm text-mono-sm text-on-surface-variant">STEP 04</div>
+<div class="font-label-lg text-label-lg text-on-surface-variant truncate">Review &amp; Approve</div>
+</div>
+</li>
+</ol>
+</div>
+<!-- Two-Column Layout -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter items-start">
+<!-- Left Column (8 cols) -->
+<div class="lg:col-span-8 space-y-6">
+<!-- 1. Assessment Depth -->
+<section class="bg-surface-container-low border border-outline-variant rounded-xl p-5 sm:p-6">
+<div class="mb-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Assessment Depth</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Select the level of target visibility and artifact access authorized for this engagement.</p>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="depth-cards">
+<!-- Card 1: Black-box (Selected) -->
+<button class="depth-card relative text-left p-5 rounded-xl bg-surface-container border border-primary-container interactive-glow transition-all duration-150" data-depth="blackbox" type="button">
+<span class="depth-check absolute top-4 right-4 w-5 h-5 rounded-full bg-primary-container text-on-primary-fixed flex items-center justify-center">
+<span class="material-symbols-outlined text-[14px]">check</span>
+</span>
+<div class="w-9 h-9 rounded-lg bg-primary-container/10 border border-primary-container/30 flex items-center justify-center text-primary mb-3">
+<span class="material-symbols-outlined text-[20px]">visibility</span>
+</div>
+<div class="font-headline-sm text-headline-sm text-on-surface mb-1">Black-box</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-3">URL and externally observable services only</p>
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-primary-container/10 border border-primary-container/40 font-label-md text-label-md text-primary">Passive default</span>
+</button>
+<!-- Card 2: Deep Assessment (Unselected) -->
+<button class="depth-card relative text-left p-5 rounded-xl bg-surface-container-lowest border border-outline-variant hover:border-outline interactive-glow transition-all duration-150" data-depth="deep" type="button">
+<span class="depth-check hidden absolute top-4 right-4 w-5 h-5 rounded-full bg-primary-container text-on-primary-fixed items-center justify-center">
+<span class="material-symbols-outlined text-[14px]">check</span>
+</span>
+<div class="w-9 h-9 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface-variant mb-3">
+<span class="material-symbols-outlined text-[20px]">layers</span>
+</div>
+<div class="font-headline-sm text-headline-sm text-on-surface mb-1">Deep Assessment</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-3">URL + source repo, API spec, test accounts</p>
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary-container/20 border border-secondary/40 font-label-md text-label-md text-secondary">Requires approval</span>
+</button>
+</div>
+</section>
+<!-- 2. Scan Profile -->
+<section class="bg-surface-container-low border border-outline-variant rounded-xl p-5 sm:p-6">
+<div class="mb-4">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Scan Profile</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Determine operational aggressiveness and payload execution policy.</p>
+</div>
+<div aria-label="Scan Profile" class="space-y-3" role="radiogroup">
+<!-- Radio 1: Passive (Selected) -->
+<label class="scan-profile-option flex items-start gap-3.5 p-4 rounded-xl bg-surface-container border border-primary-container cursor-pointer transition-colors duration-150">
+<input checked="" class="mt-0.5 h-4 w-4 bg-surface-container-lowest border-outline text-primary-container focus:ring-primary-container focus:ring-offset-0" name="scan_profile" type="radio" value="passive"/>
+<div class="flex-1">
+<div class="font-label-lg text-label-lg text-on-surface font-semibold">Passive</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Safe checks, rate-limited, non-destructive</div>
+</div>
+</label>
+<!-- Radio 2: Active -->
+<label class="scan-profile-option flex items-start gap-3.5 p-4 rounded-xl bg-surface-container-lowest border border-outline-variant hover:border-outline cursor-pointer transition-colors duration-150">
+<input class="mt-0.5 h-4 w-4 bg-surface-container-lowest border-outline text-primary-container focus:ring-primary-container focus:ring-offset-0" name="scan_profile" type="radio" value="active"/>
+<div class="flex-1">
+<div class="font-label-lg text-label-lg text-on-surface font-semibold">Active</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Requires explicit approval</div>
+</div>
+</label>
+<!-- Radio 3: Custom -->
+<label class="scan-profile-option flex items-start gap-3.5 p-4 rounded-xl bg-surface-container-lowest border border-outline-variant hover:border-outline cursor-pointer transition-colors duration-150">
+<input class="mt-0.5 h-4 w-4 bg-surface-container-lowest border-outline text-primary-container focus:ring-primary-container focus:ring-offset-0" name="scan_profile" type="radio" value="custom"/>
+<div class="flex-1">
+<div class="font-label-lg text-label-lg text-on-surface font-semibold">Custom</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Granular module and timing overrides</div>
+</div>
+</label>
+</div>
+</section>
+<!-- 3. Scanner Modules -->
+<section class="bg-surface-container-low border border-outline-variant rounded-xl p-5 sm:p-6">
+<div class="flex items-center justify-between mb-4">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Scanner Modules</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Enable or disable automated assessment engines in the execution pipeline.</p>
+</div>
+<span class="font-mono-sm text-mono-sm text-on-surface-variant">4 / 6 ACTIVE</span>
+</div>
+<div class="divide-y divide-outline-variant border border-outline-variant rounded-xl bg-surface-container-lowest overflow-hidden">
+<!-- Row 1: Recon (ON) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-surface-container/60 transition-colors">
+<div class="flex items-center gap-3 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-primary">travel_explore</span>
+<div class="min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface">Recon</span>
+<span class="ml-2 font-mono-sm text-mono-sm text-on-surface-variant">(Nmap, httpx, WhatWeb)</span>
+</div>
+</div>
+<button aria-checked="true" class="module-toggle relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-primary-container bg-primary-container transition-colors duration-150" role="switch" type="button">
+<span class="translate-x-4 pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary-fixed transition duration-150 mt-[1px]"></span>
+</button>
+</div>
+<!-- Row 2: Web (ON) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-surface-container/60 transition-colors">
+<div class="flex items-center gap-3 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-primary">language</span>
+<div class="min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface">Web</span>
+<span class="ml-2 font-mono-sm text-mono-sm text-on-surface-variant">(ZAP, Nuclei)</span>
+</div>
+</div>
+<button aria-checked="true" class="module-toggle relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-primary-container bg-primary-container transition-colors duration-150" role="switch" type="button">
+<span class="translate-x-4 pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary-fixed transition duration-150 mt-[1px]"></span>
+</button>
+</div>
+<!-- Row 3: Source (OFF) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-surface-container/60 transition-colors">
+<div class="flex items-center gap-3 min-w-0 opacity-70">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">code</span>
+<div class="min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface">Source</span>
+<span class="ml-2 font-mono-sm text-mono-sm text-on-surface-variant">(Semgrep, Gitleaks, Bandit)</span>
+</div>
+</div>
+<button aria-checked="false" class="module-toggle relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-outline-variant bg-surface-container transition-colors duration-150" role="switch" type="button">
+<span class="translate-x-0.5 pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-surface-variant transition duration-150 mt-[1px]"></span>
+</button>
+</div>
+<!-- Row 4: Dependencies (OFF) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-surface-container/60 transition-colors">
+<div class="flex items-center gap-3 min-w-0 opacity-70">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">inventory_2</span>
+<div class="min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface">Dependencies</span>
+<span class="ml-2 font-mono-sm text-mono-sm text-on-surface-variant">(Trivy, Dependency-Check)</span>
+</div>
+</div>
+<button aria-checked="false" class="module-toggle relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-outline-variant bg-surface-container transition-colors duration-150" role="switch" type="button">
+<span class="translate-x-0.5 pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-surface-variant transition duration-150 mt-[1px]"></span>
+</button>
+</div>
+<!-- Row 5: TLS/Config (ON) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-surface-container/60 transition-colors">
+<div class="flex items-center gap-3 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-primary">lock</span>
+<div class="min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface">TLS/Config</span>
+<span class="ml-2 font-mono-sm text-mono-sm text-on-surface-variant">(testssl.sh, Lynis)</span>
+</div>
+</div>
+<button aria-checked="true" class="module-toggle relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-primary-container bg-primary-container transition-colors duration-150" role="switch" type="button">
+<span class="translate-x-4 pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary-fixed transition duration-150 mt-[1px]"></span>
+</button>
+</div>
+<!-- Row 6: API (ON) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-surface-container/60 transition-colors">
+<div class="flex items-center gap-3 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-primary">api</span>
+<div class="min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface">API</span>
+<span class="ml-2 font-mono-sm text-mono-sm text-on-surface-variant">(ZAP, OpenAPI tests)</span>
+</div>
+</div>
+<button aria-checked="true" class="module-toggle relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border border-primary-container bg-primary-container transition-colors duration-150" role="switch" type="button">
+<span class="translate-x-4 pointer-events-none inline-block h-4 w-4 transform rounded-full bg-on-primary-fixed transition duration-150 mt-[1px]"></span>
+</button>
+</div>
+</div>
+</section>
+</div>
+<!-- Right Column (4 cols): Limits Card -->
+<aside class="lg:col-span-4">
+<div class="bg-surface-container-low border border-outline-variant rounded-xl p-5 sm:p-6 sticky top-20">
+<div class="flex items-center justify-between pb-4 mb-5 border-b border-outline-variant">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[20px] text-primary">tune</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Limits</h2>
+</div>
+<span class="font-mono-sm text-mono-sm text-tertiary px-2 py-0.5 rounded bg-tertiary/10 border border-tertiary/30">INTERLOCK</span>
+</div>
+<div class="space-y-5">
+<!-- Stepper 1: Max concurrency -->
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-2">Max concurrency</label>
+<div class="flex items-center justify-between bg-surface-container-lowest border border-outline-variant rounded-lg p-1.5">
+<button class="stepper-btn w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high border border-outline-variant flex items-center justify-center text-on-surface transition-colors" data-delta="-1" data-stepper="concurrency" type="button">
+<span class="material-symbols-outlined text-[16px]">remove</span>
+</button>
+<span class="font-mono-md text-mono-md text-on-surface font-medium" id="val-concurrency">1</span>
+<button class="stepper-btn w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high border border-outline-variant flex items-center justify-center text-on-surface transition-colors" data-delta="1" data-stepper="concurrency" type="button">
+<span class="material-symbols-outlined text-[16px]">add</span>
+</button>
+</div>
+</div>
+<!-- Stepper 2: Max duration -->
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-2">Max duration</label>
+<div class="flex items-center justify-between bg-surface-container-lowest border border-outline-variant rounded-lg p-1.5">
+<button class="stepper-btn w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high border border-outline-variant flex items-center justify-center text-on-surface transition-colors" data-delta="-5" data-stepper="duration" type="button">
+<span class="material-symbols-outlined text-[16px]">remove</span>
+</button>
+<span class="font-mono-md text-mono-md text-on-surface font-medium" id="val-duration">15 min</span>
+<button class="stepper-btn w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high border border-outline-variant flex items-center justify-center text-on-surface transition-colors" data-delta="5" data-stepper="duration" type="button">
+<span class="material-symbols-outlined text-[16px]">add</span>
+</button>
+</div>
+</div>
+<!-- Stepper 3: Rate limit -->
+<div>
+<label class="block font-label-md text-label-md text-on-surface-variant mb-2">Rate limit</label>
+<div class="flex items-center justify-between bg-surface-container-lowest border border-outline-variant rounded-lg p-1.5">
+<button class="stepper-btn w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high border border-outline-variant flex items-center justify-center text-on-surface transition-colors" data-delta="-5" data-stepper="rate" type="button">
+<span class="material-symbols-outlined text-[16px]">remove</span>
+</button>
+<span class="font-mono-md text-mono-md text-on-surface font-medium" id="val-rate">10 req/s</span>
+<button class="stepper-btn w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high border border-outline-variant flex items-center justify-center text-on-surface transition-colors" data-delta="5" data-stepper="rate" type="button">
+<span class="material-symbols-outlined text-[16px]">add</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Safety Note -->
+<div class="mt-6 pt-4 border-t border-outline-variant flex items-center gap-2 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-tertiary">verified_user</span>
+<span class="font-body-sm text-body-sm">Enforced by execution sandbox</span>
+</div>
+</div>
+</aside>
+</div>
+<!-- Footer Action Row -->
+<div class="mt-8 pt-6 border-t border-outline-variant">
+<div class="flex items-center justify-between">
+<button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-surface-container-low border border-outline-variant font-label-lg text-label-lg text-on-surface hover:bg-surface-container transition-colors duration-150" type="button">
+<span>← Back</span>
+</button>
+<button class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary-container text-on-primary-fixed font-label-lg text-label-lg font-semibold interactive-glow hover:bg-primary transition-colors duration-150" type="button">
+<span>Review →</span>
+</button>
+</div>
+<div class="flex items-center justify-between mt-4 font-mono-sm text-mono-sm text-on-surface-variant">
+<span>Step 3 of 4</span>
+<span>DRAFT • AUTOSAVED</span>
+</div>
+</div>
+</main>
+</div>
+</div>
+<script>
+    // Assessment Depth card selection
+    const depthCards = document.querySelectorAll('.depth-card');
+    depthCards.forEach(card => {
+      card.addEventListener('click', () => {
+        depthCards.forEach(c => {
+          c.classList.remove('bg-surface-container', 'border-primary-container');
+          c.classList.add('bg-surface-container-lowest', 'border-outline-variant');
+          const check = c.querySelector('.depth-check');
+          check.classList.add('hidden');
+          check.classList.remove('flex');
+        });
+        card.classList.remove('bg-surface-container-lowest', 'border-outline-variant');
+        card.classList.add('bg-surface-container', 'border-primary-container');
+        const activeCheck = card.querySelector('.depth-check');
+        activeCheck.classList.remove('hidden');
+        activeCheck.classList.add('flex');
+      });
+    });
+
+    // Scan Profile radio styling
+    const profileOptions = document.querySelectorAll('.scan-profile-option');
+    profileOptions.forEach(option => {
+      const radio = option.querySelector('input[type="radio"]');
+      radio.addEventListener('change', () => {
+        profileOptions.forEach(opt => {
+          opt.classList.remove('bg-surface-container', 'border-primary-container');
+          opt.classList.add('bg-surface-container-lowest', 'border-outline-variant');
+        });
+        if (radio.checked) {
+          option.classList.remove('bg-surface-container-lowest', 'border-outline-variant');
+          option.classList.add('bg-surface-container', 'border-primary-container');
+        }
+      });
+    });
+
+    // Scanner Module toggles
+    document.querySelectorAll('.module-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const isChecked = btn.getAttribute('aria-checked') === 'true';
+        const nextState = !isChecked;
+        btn.setAttribute('aria-checked', String(nextState));
+        const knob = btn.querySelector('span');
+        const rowText = btn.closest('div').querySelector('div');
+        const icon = rowText.querySelector('.material-symbols-outlined');
+
+        if (nextState) {
+          btn.classList.remove('border-outline-variant', 'bg-surface-container');
+          btn.classList.add('border-primary-container', 'bg-primary-container');
+          knob.classList.remove('translate-x-0.5', 'bg-on-surface-variant');
+          knob.classList.add('translate-x-4', 'bg-on-primary-fixed');
+          rowText.classList.remove('opacity-70');
+          icon.classList.remove('text-on-surface-variant');
+          icon.classList.add('text-primary');
+        } else {
+          btn.classList.remove('border-primary-container', 'bg-primary-container');
+          btn.classList.add('border-outline-variant', 'bg-surface-container');
+          knob.classList.remove('translate-x-4', 'bg-on-primary-fixed');
+          knob.classList.add('translate-x-0.5', 'bg-on-surface-variant');
+          rowText.classList.add('opacity-70');
+          icon.classList.remove('text-primary');
+          icon.classList.add('text-on-surface-variant');
+        }
+      });
+    });
+
+    // Limits steppers
+    const limits = {
+      concurrency: { val: 1, min: 1, max: 16, suffix: '' },
+      duration: { val: 15, min: 5, max: 120, suffix: ' min' },
+      rate: { val: 10, min: 5, max: 100, suffix: ' req/s' }
+    };
+
+    document.querySelectorAll('.stepper-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.stepper;
+        const delta = parseInt(btn.dataset.delta, 10);
+        const item = limits[key];
+        const nextVal = Math.min(item.max, Math.max(item.min, item.val + delta));
+        item.val = nextVal;
+        document.getElementById(`val-${key}`).textContent = `${nextVal}${item.suffix}`;
+      });
+    });
+  </script>
+</body></html>
