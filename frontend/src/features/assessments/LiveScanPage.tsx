@@ -1,0 +1,563 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  AlertTriangle,
+  ArrowDown,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  Clock,
+  Loader2,
+  OctagonX,
+  RefreshCw,
+  RotateCcw,
+  WifiOff,
+} from 'lucide-react'
+import { Link, useParams } from 'react-router-dom'
+import { toast } from 'sonner'
+
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
+import { CopyableId } from '@/components/shared/CopyableId'
+import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
+import { SeverityBadge } from '@/components/shared/SeverityBadge'
+import { StatusPill } from '@/components/shared/StatusPill'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useWebSocket } from '@/hooks/useWebSocket'
+import { queryKeys } from '@/lib/query-keys'
+import { cn } from '@/lib/utils'
+import { isDemo } from '@/mocks/demo-data'
+import { findingsService } from '@/services/findings.service'
+import { projectsService } from '@/services/projects.service'
+import { scansService } from '@/services/scans.service'
+import type {
+  Finding,
+  FindingSeverity,
+  ScanEvent,
+  ScanJob,
+  WebSocketScanEvent,
+} from '@/types/domain'
+
+const CANONICAL_STAGES = [
+  'Recon',
+  'DNS & Scope validation',
+  'Web security',
+  'Source analysis',
+  'Dependencies',
+  'Normalization',
+] as const
+
+const SEVERITY_ORDER: FindingSeverity[] = ['critical', 'high', 'medium', 'low', 'info']
+
+function formatElapsed(startedAt: string, finishedAt: string | null, nowMs: number): string {
+  const startMs = new Date(startedAt).getTime()
+  const endMs = finishedAt ? new Date(finishedAt).getTime() : nowMs
+  const totalSec = Math.max(0, Math.floor((endMs - startMs) / 1000))
+  const hours = Math.floor(totalSec / 3600)
+  const mins = Math.floor((totalSec % 3600) / 60)
+  const secs = totalSec % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return hours > 0 ? `${pad(hours)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`
+}
+
+export function LiveScanPage() {
+  const { jobId = 'scn-8492' } = useParams<{ jobId: string }>()
+  const queryClient = useQueryClient()
+
+  const [abortOpen, setAbortOpen] = useState(false)
+  const [aborting, setAborting] = useState(false)
+  const [liveLogs, setLiveLogs] = useState<ScanEvent[]>([])
+  const [liveFindings, setLiveFindings] = useState<Finding[]>([])
+  const [stageOverride, setStageOverride] = useState<{
+    stage: string
+    progress: number
+  } | null>(null)
+  const [stageDurations, setStageDurations] = useState<Record<string, string>>({})
+  const [expandedSeverities, setExpandedSeverities] = useState<Record<string, boolean>>({
+    critical: true,
+  })
+  const [autoScroll, setAutoScroll] = useState(true)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  const logContainerRef = useRef<HTMLDivElement | null>(null)
+  const wsStatusRef = useRef<string>('idle')
+
+  const jobQuery = useQuery({
+    queryKey: queryKeys.scans.detail(jobId),
+    queryFn: () => scansService.getById(jobId),
+    refetchInterval: (query) =>
+      wsStatusRef.current === 'disconnected' && query.state.data?.status === 'running'
+        ? 5000
+        : false,
+  })
+
+  const job: ScanJob | undefined = jobQuery.data
+
+  const projectQuery = useQuery({
+    queryKey: queryKeys.projects.detail(job?.projectId ?? ''),
+    queryFn: () => projectsService.getById(job?.projectId ?? ''),
+    enabled: Boolean(job?.projectId),
+  })
+
+  const eventsQuery = useQuery({
+    queryKey: queryKeys.scans.events(jobId),
+    queryFn: () => scansService.getEvents(jobId),
+  })
+
+  const initialFindingsQuery = useQuery({
+    queryKey: queryKeys.findings.list({ projectId: job?.projectId }),
+    queryFn: () => findingsService.list({ projectId: job?.projectId }),
+    enabled: Boolean(job?.projectId),
+  })
+
+  const handleWsEnvelope = useCallback(
+    (envelope: WebSocketScanEvent) => {
+      if (envelope.type === 'scan.stage') {
+        if (envelope.payload.jobId !== jobId) return
+        setStageOverride({ stage: envelope.payload.stage, progress: envelope.payload.progress })
+        setStageDurations((prev) => ({
+          ...prev,
+          [envelope.payload.stage]: 'active',
+        }))
+      } else if (envelope.type === 'scan.log') {
+        if (envelope.payload.jobId !== jobId) return
+        setLiveLogs((prev) => [...prev, envelope.payload])
+      } else if (envelope.type === 'scan.finding') {
+        setLiveFindings((prev) => [envelope.payload, ...prev])
+        toast.info('1 new finding')
+      } else if (envelope.type === 'scan.completed') {
+        if (envelope.payload.jobId !== jobId) return
+        void queryClient.invalidateQueries({ queryKey: queryKeys.scans.detail(jobId) })
+        toast.success('Assessment completed')
+      }
+    },
+    [jobId, queryClient],
+  )
+
+  const ws = useWebSocket({
+    path: `/scans/${jobId}`,
+    enabled: Boolean(jobId),
+    onEnvelope: handleWsEnvelope,
+  })
+
+  useEffect(() => {
+    wsStatusRef.current = ws.status
+  }, [ws.status])
+
+  useEffect(() => {
+    if (job?.status !== 'running') return
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now())
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [job?.status])
+
+  const allLogs = useMemo(() => {
+    const base = eventsQuery.data ?? []
+    return [...base, ...liveLogs]
+  }, [eventsQuery.data, liveLogs])
+
+  const allFindings = useMemo(() => {
+    const base = initialFindingsQuery.data ?? []
+    const seen = new Set<string>()
+    const merged: Finding[] = []
+    for (const f of [...liveFindings, ...base]) {
+      if (!seen.has(f.id)) {
+        seen.add(f.id)
+        merged.push(f)
+      }
+    }
+    return merged
+  }, [initialFindingsQuery.data, liveFindings])
+
+  useEffect(() => {
+    if (!autoScroll || !logContainerRef.current) return
+    logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight
+  }, [allLogs.length, autoScroll])
+
+  const handleLogScroll = () => {
+    const el = logContainerRef.current
+    if (!el) return
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+    setAutoScroll(atBottom)
+  }
+
+  const handleAbort = async () => {
+    if (!job) return
+    setAborting(true)
+    try {
+      const updated = await scansService.abort(job.id)
+      queryClient.setQueryData(queryKeys.scans.detail(jobId), updated)
+      toast.success(`Scan ${job.id} aborted`)
+      setAbortOpen(false)
+    } catch {
+      toast.error('Failed to abort scan')
+    } finally {
+      setAborting(false)
+    }
+  }
+
+  if (jobQuery.isLoading) {
+    return (
+      <div className="space-y-6">
+        <LoadingSkeleton variant="card" count={2} />
+        <LoadingSkeleton variant="table-row" count={6} columns={3} />
+      </div>
+    )
+  }
+
+  if (jobQuery.error || !job) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col items-center justify-center rounded-xl border border-[#ef4444]/40 bg-[#0f172a] px-6 py-10 text-center"
+      >
+        <AlertTriangle className="h-6 w-6 text-[#ef4444]" aria-hidden="true" />
+        <h2 className="mt-3 text-base font-semibold text-[#f8fafc]">Unable to load scan job</h2>
+        <p className="mt-1 font-mono text-xs text-[#94a3b8]">SCAN_JOB_FETCH_FAILED</p>
+        <Button
+          type="button"
+          onClick={() => void jobQuery.refetch()}
+          className="mt-4 bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
+        >
+          <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+          Retry
+        </Button>
+      </div>
+    )
+  }
+
+  const currentStage = stageOverride?.stage ?? job.stage
+  const currentProgress = stageOverride?.progress ?? job.progress
+  const hasAnyEvent = allLogs.length > 0 || currentProgress > 0 || Boolean(currentStage)
+
+  const currentStageIdx = CANONICAL_STAGES.findIndex(
+    (s) => s.toLowerCase() === currentStage.toLowerCase(),
+  )
+  const displayStageNumber = currentStageIdx >= 0 ? currentStageIdx + 1 : 1
+
+  const findingsBySeverity = SEVERITY_ORDER.map((sev) => ({
+    severity: sev,
+    items: allFindings.filter((f) => f.severity === sev),
+  }))
+
+  return (
+    <div className="space-y-5">
+      {!ws.isConfigured && !isDemo ? (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-[#1e293b] bg-[#0f172a] px-4 py-2.5 text-xs text-[#94a3b8]"
+        >
+          <WifiOff className="h-4 w-4 shrink-0 text-[#fbbf24]" aria-hidden="true" />
+          <span>Live updates disabled — set VITE_WS_URL</span>
+        </div>
+      ) : null}
+
+      {ws.status === 'disconnected' ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#fbbf24]/50 bg-[#fbbf24]/10 px-4 py-2.5 text-xs text-[#fbbf24]"
+        >
+          <span className="font-medium">
+            Live connection lost · reconnecting… (attempt {ws.reconnectAttempt})
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={ws.reconnect}
+            className="h-7 border-[#fbbf24]/40 bg-[#090d16] text-xs text-[#fbbf24] hover:bg-[#fbbf24]/15"
+          >
+            <RefreshCw className="mr-1.5 h-3 w-3" aria-hidden="true" />
+            Retry now
+          </Button>
+        </div>
+      ) : null}
+
+      {job.status === 'completed' ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#34d399]/40 bg-[#34d399]/10 px-4 py-3"
+        >
+          <div className="flex items-center gap-2 text-sm font-medium text-[#34d399]">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Assessment completed. Normalized findings are ready for triage.</span>
+          </div>
+          <Button
+            asChild
+            size="sm"
+            className="bg-[#22d3ee] text-xs font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
+          >
+            <Link to={`/findings?projectId=${job.projectId}`}>View Findings</Link>
+          </Button>
+        </div>
+      ) : null}
+
+      <div className="flex flex-col gap-4 rounded-xl border border-[#1e293b] bg-[#0f172a] p-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight text-[#f8fafc]">
+              {projectQuery.data?.name ?? job.projectId}
+            </h1>
+            <CopyableId value={job.id} label="Scan ID" />
+            {isDemo ? (
+              <Badge className="border border-[#ef4444]/40 bg-[#ef4444]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#ef4444]">
+                DEMO
+              </Badge>
+            ) : null}
+            {job.status === 'running' ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#34d399]/40 bg-[#34d399]/15 px-2.5 py-0.5 text-xs font-semibold tracking-wider text-[#34d399]">
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#34d399] opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[#34d399]" />
+                </span>
+                SCANNING
+              </span>
+            ) : (
+              <StatusPill status={job.status} pulse={false} />
+            )}
+          </div>
+          <p className="font-mono text-xs text-[#94a3b8]">
+            {projectQuery.data?.url ?? '—'} · {job.depth} / {job.profile}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 rounded-lg border border-[#1e293b] bg-[#090d16] px-3 py-2 font-mono text-xs text-[#f8fafc] tabular-nums">
+            <Clock className="h-3.5 w-3.5 text-[#22d3ee]" aria-hidden="true" />
+            <span>{formatElapsed(job.startedAt, job.finishedAt, nowMs)}</span>
+          </div>
+
+          {job.status === 'running' || job.status === 'queued' ? (
+            <Button
+              type="button"
+              onClick={() => setAbortOpen(true)}
+              className="border border-[#ef4444] bg-[#ef4444]/15 text-xs font-semibold text-[#ef4444] hover:bg-[#ef4444]/25"
+            >
+              <OctagonX className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              Abort Scan
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="space-y-5 lg:col-span-8">
+          <Card className="border-[#1e293b] bg-[#0f172a]">
+            <CardHeader className="border-b border-[#1e293b] px-5 py-4">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-sm font-semibold text-[#f8fafc]">
+                  {hasAnyEvent
+                    ? `Stage ${displayStageNumber} of ${CANONICAL_STAGES.length}: ${currentStage || 'Pending'}`
+                    : 'Waiting for first event…'}
+                </CardTitle>
+                <span className="font-mono text-xs font-semibold text-[#22d3ee] tabular-nums">
+                  {currentProgress}%
+                </span>
+              </div>
+              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#090d16]">
+                <div
+                  className="h-full rounded-full bg-[#22d3ee] transition-all duration-300"
+                  style={{ width: `${Math.min(100, Math.max(0, currentProgress))}%` }}
+                />
+              </div>
+            </CardHeader>
+
+            <CardContent className="p-5">
+              {!hasAnyEvent ? (
+                <div className="space-y-2.5">
+                  <p className="text-xs text-[#94a3b8]">Waiting for first event…</p>
+                  {CANONICAL_STAGES.map((stage) => (
+                    <Skeleton key={stage} className="h-9 w-full bg-[#162033]" />
+                  ))}
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {CANONICAL_STAGES.map((stage, idx) => {
+                    const isDone =
+                      job.status === 'completed' || (currentStageIdx >= 0 && idx < currentStageIdx)
+                    const isActive =
+                      job.status === 'running' &&
+                      (currentStageIdx >= 0 ? idx === currentStageIdx : idx === 0)
+
+                    return (
+                      <li
+                        key={stage}
+                        className={cn(
+                          'flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-xs',
+                          isActive
+                            ? 'border-[#22d3ee]/40 bg-[#22d3ee]/10 text-[#f8fafc]'
+                            : 'border-[#1e293b] bg-[#090d16] text-[#94a3b8]',
+                        )}
+                      >
+                        <span className="flex items-center gap-2.5 font-medium">
+                          {isDone ? (
+                            <CheckCircle2
+                              className="h-4 w-4 text-[#34d399]"
+                              aria-label="Completed"
+                            />
+                          ) : isActive ? (
+                            <Loader2
+                              className="h-4 w-4 animate-spin text-[#22d3ee]"
+                              aria-label="Active"
+                            />
+                          ) : (
+                            <Circle className="h-4 w-4 text-[#334155]" aria-label="Pending" />
+                          )}
+                          <span className={isDone || isActive ? 'text-[#f8fafc]' : ''}>
+                            {stage}
+                          </span>
+                        </span>
+                        <span className="font-mono text-[11px] tabular-nums">
+                          {stageDurations[stage] ?? (isDone ? 'done' : isActive ? 'running' : '—')}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border-[#1e293b] bg-[#0f172a]">
+            <CardHeader className="flex flex-row items-center justify-between border-b border-[#1e293b] px-5 py-3.5">
+              <CardTitle className="text-sm font-semibold text-[#f8fafc]">
+                Live Log Stream
+              </CardTitle>
+              {!autoScroll ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setAutoScroll(true)
+                    if (logContainerRef.current) {
+                      logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight
+                    }
+                  }}
+                  className="h-7 border-[#1e293b] bg-[#090d16] text-xs text-[#22d3ee] hover:bg-[#162033]"
+                >
+                  <ArrowDown className="mr-1 h-3 w-3" aria-hidden="true" />
+                  Resume scroll
+                </Button>
+              ) : (
+                <span className="font-mono text-[11px] text-[#94a3b8]">auto-scroll</span>
+              )}
+            </CardHeader>
+            <CardContent className="p-0">
+              <div
+                ref={logContainerRef}
+                onScroll={handleLogScroll}
+                className="h-[320px] overflow-y-auto bg-[#0b1120] p-4 font-mono text-xs leading-relaxed"
+              >
+                {allLogs.length === 0 ? (
+                  <p className="text-[#94a3b8]">Waiting for first event…</p>
+                ) : (
+                  allLogs.map((entry, idx) => (
+                    <div
+                      key={`${entry.timestamp}-${idx}`}
+                      className={cn(
+                        'py-0.5',
+                        entry.level === 'error'
+                          ? 'text-[#ef4444]'
+                          : entry.level === 'warn'
+                            ? 'text-[#fbbf24]'
+                            : 'text-[#94a3b8]',
+                      )}
+                    >
+                      <span className="text-[#334155]">[{entry.scanner}]</span> {entry.message}
+                    </div>
+                  ))
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="lg:col-span-4">
+          <Card className="border-[#1e293b] bg-[#0f172a]">
+            <CardHeader className="flex flex-row items-center justify-between border-b border-[#1e293b] px-5 py-4">
+              <CardTitle className="text-sm font-semibold text-[#f8fafc]">
+                Findings so far
+              </CardTitle>
+              <Badge
+                variant="outline"
+                className="border-[#334155] bg-[#090d16] font-mono text-xs text-[#f8fafc] tabular-nums"
+              >
+                {allFindings.length}
+              </Badge>
+            </CardHeader>
+            <CardContent className="space-y-2.5 p-4">
+              {findingsBySeverity.map(({ severity, items }) => {
+                const expanded = Boolean(expandedSeverities[severity])
+                return (
+                  <div
+                    key={severity}
+                    className="overflow-hidden rounded-lg border border-[#1e293b] bg-[#090d16]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedSeverities((prev) => ({ ...prev, [severity]: !prev[severity] }))
+                      }
+                      className="flex w-full items-center justify-between px-3 py-2.5 text-left hover:bg-[#162033]/60"
+                    >
+                      <SeverityBadge severity={severity} />
+                      <span className="flex items-center gap-2 font-mono text-xs font-semibold text-[#f8fafc] tabular-nums">
+                        {items.length}
+                        {expanded ? (
+                          <ChevronDown className="h-3.5 w-3.5 text-[#94a3b8]" aria-hidden="true" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5 text-[#94a3b8]" aria-hidden="true" />
+                        )}
+                      </span>
+                    </button>
+
+                    {expanded ? (
+                      <div className="border-t border-[#1e293b] px-3 py-2">
+                        {items.length === 0 ? (
+                          <p className="text-xs text-[#94a3b8]">No findings at this severity.</p>
+                        ) : (
+                          <ul className="space-y-2">
+                            {items.map((finding) => (
+                              <li key={finding.id} className="text-xs">
+                                <Link
+                                  to={`/findings/${finding.id}`}
+                                  className="block font-medium text-[#f8fafc] hover:text-[#22d3ee]"
+                                >
+                                  {finding.title}
+                                </Link>
+                                <span className="font-mono text-[11px] text-[#94a3b8]">
+                                  {finding.component}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={abortOpen}
+        onOpenChange={setAbortOpen}
+        title="Abort Running Scan"
+        description={`This will immediately terminate isolated worker containers for scan ${job.id}. Partial normalized findings will be preserved.`}
+        confirmText={job.id}
+        confirmLabel="Abort Scan"
+        destructive
+        loading={aborting}
+        onConfirm={handleAbort}
+      />
+    </div>
+  )
+}

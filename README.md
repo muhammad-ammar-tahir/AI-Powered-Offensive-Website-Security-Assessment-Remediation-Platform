@@ -1,75 +1,72 @@
-# React + TypeScript + Vite
+# AI-Powered Offensive Website Security Assessment — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Authorized security operations frontend for managing deployed web application targets, approving testing scope, monitoring isolated container scans, triaging normalized findings with advisory AI analysis, and verifying remediation.
 
-Currently, two official plugins are available:
+> **Security Model:** AI is strictly an **analysis and reporting layer** (`AI-assisted · advisory, not authoritative`), never the scanning engine. All vulnerability confirmation comes from backend scanner evidence.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Tech Stack
 
-## React Compiler
+- **Core:** React 19, TypeScript, Vite 8
+- **Styling & UI:** Tailwind CSS v4 (`@tailwindcss/vite`), shadcn/ui (Radix), Lucide React, Framer Motion
+- **Routing & State:** React Router v6/v7 (`react-router-dom`), TanStack Query v5, TanStack Table v8
+- **Forms & Validation:** React Hook Form, Zod, `@hookform/resolvers`
+- **Charts & HTTP:** Recharts, Axios, `date-fns`, Sonner
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Folder Structure
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```text
+├── design-references/ # Static HTML prototypes & design-system docs (Design 1 & Design 2)
+├── docs/              # Architecture audit & project documentation
+├── public/            # Static public assets (favicon.svg)
+├── src/
+│   ├── app/           # Providers, ErrorBoundary, ProtectedRoute, NotFoundPage, AppRouter (lazy routes)
+│   ├── components/
+│   │   ├── layout/    # AppShell, Sidebar (collapses <1024px), TopBar
+│   │   ├── shared/    # SeverityBadge, StatusPill, ConfidenceBadge, AiAdvisoryLabel, ConfirmDialog, etc.
+│   │   └── ui/        # shadcn/ui primitives
+│   ├── features/      # auth, dashboard, projects (+ 4-step wizard), assessments, findings, reports, retesting, ai-settings, audit-logs
+│   ├── hooks/         # useWebSocket, useDebounce
+│   ├── lib/           # api-client, auth-session, query-client, query-keys, zod-schemas, formatters
+│   ├── mocks/         # demo-data.ts, README.md (VITE_DEMO_MODE=true only)
+│   ├── services/      # Isolated API service layer (auth, projects, scans, findings, reports, ai, audit)
+│   ├── styles/        # tokens.css, index.css
+│   └── types/         # domain.ts (backend entity contracts + WebSocketScanEvent envelope)
+└── tests/e2e/         # Playwright smoke test
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+## Environment Variables
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Copy `.env.example` to `.env`:
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```env
+VITE_API_BASE_URL=
+VITE_WS_URL=
+VITE_DEMO_MODE=false
 ```
+
+- `VITE_API_BASE_URL`: Base URL for the backend REST API (defaults to `/api` when unset).
+- `VITE_WS_URL`: WebSocket endpoint for live scan telemetry (`scan.stage`, `scan.log`, `scan.finding`, `scan.completed`).
+- `VITE_DEMO_MODE`: Set to `'true'` to enable offline demonstration data with visible red `DEMO` badges.
+
+## Enabling DEMO Mode vs Real Backend
+
+- **DEMO Mode:** Set `VITE_DEMO_MODE=true` in `.env` and run `npm run dev`. Every mock-backed surface renders a red `DEMO` badge.
+- **Real Backend:** Set `VITE_DEMO_MODE=false`, configure `VITE_API_BASE_URL` and `VITE_WS_URL`, and run `npm run dev` or `npm run build`. Services call `apiClient` (Axios) directly with zero mock fallback.
+
+## Scripts
+
+```bash
+npm run dev          # Start Vite dev server
+npm run build        # Typecheck (tsc -b) + production bundle
+npx tsc --noEmit     # Strict TypeScript check
+npx eslint . --max-warnings=0
+npx prettier --check .
+npm test             # Run Vitest unit tests
+npm run test:e2e     # Run Playwright smoke test
+```
+
+## What Is NOT Implemented
+
+- Backend REST APIs, authentication/JWT issuer, and PostgreSQL persistence
+- Docker/Kali controller orchestration or scanner execution containers
+- Automated exploitation or autonomous PoC verification
