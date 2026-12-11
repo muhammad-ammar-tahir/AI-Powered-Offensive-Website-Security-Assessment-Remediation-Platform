@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client'
+import { NotFoundError } from '@/lib/errors'
 import {
   DEMO_AI_ANALYSIS,
   DEMO_EVIDENCE,
@@ -26,12 +27,18 @@ export interface FindingsFilter {
   status?: FindingStatus
   confidence?: FindingConfidence
   scanner?: string
+  page?: number
+  pageSize?: number
+}
+
+function demoArray<T>(items: T[]): T[] & { _demo: true } {
+  return Object.assign([...items], { _demo: true as const })
 }
 
 export const findingsService = {
   async list(filters?: FindingsFilter): Promise<Finding[]> {
     if (isDemo) {
-      return DEMO_FINDINGS.filter((f) => {
+      const filtered = DEMO_FINDINGS.filter((f) => {
         if (filters?.projectId && f.projectId !== filters.projectId) return false
         if (filters?.severity && f.severity !== filters.severity) return false
         if (filters?.status && f.status !== filters.status) return false
@@ -39,6 +46,11 @@ export const findingsService = {
         if (filters?.scanner && f.scanner !== filters.scanner) return false
         return true
       })
+      if (filters?.page !== undefined && filters?.pageSize !== undefined) {
+        const start = (Math.max(1, filters.page) - 1) * filters.pageSize
+        return demoArray(filtered.slice(start, start + filters.pageSize))
+      }
+      return demoArray(filtered)
     }
     const { data } = await apiClient.get<Finding[]>('/findings', { params: filters })
     return data
@@ -47,8 +59,8 @@ export const findingsService = {
   async getById(findingId: string): Promise<Finding> {
     if (isDemo) {
       const found = DEMO_FINDINGS.find((f) => f.id === findingId)
-      if (!found) throw new Error(`Finding ${findingId} not found`)
-      return found
+      if (!found) throw new NotFoundError(`Finding ${findingId} not found`)
+      return { ...found, _demo: true } as Finding & { _demo: true }
     }
     const { data } = await apiClient.get<Finding>(`/findings/${findingId}`)
     return data
@@ -56,16 +68,15 @@ export const findingsService = {
 
   async getEvidence(findingId: string): Promise<FindingEvidence[]> {
     if (isDemo) {
-      return (
-        DEMO_EVIDENCE[findingId] ?? [
-          {
-            findingId,
-            kind: 'scanner_output',
-            content: `Normalized scanner evidence record for ${findingId}`,
-            redacted: ['Authorization header'],
-          },
-        ]
-      )
+      const items = DEMO_EVIDENCE[findingId] ?? [
+        {
+          findingId,
+          kind: 'scanner_output',
+          content: `Normalized scanner evidence record for ${findingId}`,
+          redacted: ['Authorization header'],
+        },
+      ]
+      return demoArray(items)
     }
     const { data } = await apiClient.get<FindingEvidence[]>(`/findings/${findingId}/evidence`)
     return data
@@ -73,19 +84,18 @@ export const findingsService = {
 
   async getAiAnalysis(findingId: string): Promise<AiFindingAnalysis | null> {
     if (isDemo) {
-      return (
-        DEMO_AI_ANALYSIS[findingId] ?? {
-          findingId,
-          impact:
-            'Advisory impact summary generated from normalized scanner evidence for this finding.',
-          priorityRationale: 'Prioritized based on confirmed exposure and affected component.',
-          remediationSteps: [
-            'Validate input and enforce strict output encoding or authorization checks.',
-            'Add regression test coverage for the affected endpoint.',
-          ],
-          verificationInstructions: 'Re-run the originating scanner module against the target.',
-        }
-      )
+      const analysis = DEMO_AI_ANALYSIS[findingId] ?? {
+        findingId,
+        impact:
+          'Advisory impact summary generated from normalized scanner evidence for this finding.',
+        priorityRationale: 'Prioritized based on confirmed exposure and affected component.',
+        remediationSteps: [
+          'Validate input and enforce strict output encoding or authorization checks.',
+          'Add regression test coverage for the affected endpoint.',
+        ],
+        verificationInstructions: 'Re-run the originating scanner module against the target.',
+      }
+      return { ...analysis, _demo: true } as AiFindingAnalysis & { _demo: true }
     }
     const { data } = await apiClient.get<AiFindingAnalysis | null>(
       `/findings/${findingId}/ai-analysis`,
@@ -96,7 +106,7 @@ export const findingsService = {
   async getHistory(findingId: string): Promise<FindingHistoryEvent[]> {
     if (isDemo) {
       const finding = DEMO_FINDINGS.find((f) => f.id === findingId)
-      return (
+      const items =
         DEMO_FINDING_HISTORY[findingId] ??
         (finding
           ? [
@@ -109,7 +119,7 @@ export const findingsService = {
               },
             ]
           : [])
-      )
+      return demoArray(items)
     }
     const { data } = await apiClient.get<FindingHistoryEvent[]>(`/findings/${findingId}/history`)
     return data
@@ -118,8 +128,8 @@ export const findingsService = {
   async updateStatus(findingId: string, status: FindingStatus): Promise<Finding> {
     if (isDemo) {
       const found = DEMO_FINDINGS.find((f) => f.id === findingId)
-      if (!found) throw new Error(`Finding ${findingId} not found`)
-      return { ...found, status }
+      if (!found) throw new NotFoundError(`Finding ${findingId} not found`)
+      return { ...found, status, _demo: true } as Finding & { _demo: true }
     }
     const { data } = await apiClient.patch<Finding>(`/findings/${findingId}`, { status })
     return data
@@ -132,7 +142,8 @@ export const findingsService = {
         findingId,
         assignee,
         status: 'pending',
-      }
+        _demo: true,
+      } as RemediationTask & { _demo: true }
     }
     const { data } = await apiClient.post<RemediationTask>(`/findings/${findingId}/assign`, {
       assignee,
@@ -141,16 +152,17 @@ export const findingsService = {
   },
 
   async listRemediationTasks(): Promise<RemediationTask[]> {
-    if (isDemo) return DEMO_REMEDIATION_TASKS
+    if (isDemo) return demoArray(DEMO_REMEDIATION_TASKS)
     const { data } = await apiClient.get<RemediationTask[]>('/remediation-tasks')
     return data
   },
 
   async getRetestDiff(projectId?: string): Promise<RetestDiffItem[]> {
     if (isDemo) {
-      return projectId
+      const items = projectId
         ? DEMO_RETEST_DIFFS.filter((item) => item.projectId === projectId)
         : DEMO_RETEST_DIFFS
+      return demoArray(items)
     }
     const { data } = await apiClient.get<RetestDiffItem[]>('/retest/diff', {
       params: projectId ? { projectId } : undefined,

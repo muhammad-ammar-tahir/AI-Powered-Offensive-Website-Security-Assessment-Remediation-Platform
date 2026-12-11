@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, Play } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -7,31 +7,22 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAuth } from '@/features/auth'
-import type { AssessmentConfigFormValues } from '@/lib/zod-schemas'
+import { AssessmentConfigSchema } from '@/lib/zod-schemas'
 import { scansService } from '@/services/scans.service'
-import type { Project } from '@/types/domain'
+import type { AssessmentConfig, Project } from '@/types/domain'
 
 interface RunScanButtonProps {
   project: Project
   scopeApproved: boolean
-  config?: AssessmentConfigFormValues
+  assessmentConfig?: AssessmentConfig | null
   size?: 'sm' | 'default'
   label?: string
-}
-
-const DEFAULT_PASSIVE_CONFIG: AssessmentConfigFormValues = {
-  depth: 'blackbox',
-  profile: 'passive',
-  modules: ['httpx', 'nuclei'],
-  maxConcurrency: 4,
-  maxDurationMinutes: 60,
-  requestsPerSecond: 20,
 }
 
 export function RunScanButton({
   project,
   scopeApproved,
-  config = DEFAULT_PASSIVE_CONFIG,
+  assessmentConfig,
   size = 'sm',
   label = 'Run Scan',
 }: RunScanButtonProps) {
@@ -39,14 +30,31 @@ export function RunScanButton({
   const { currentUser } = useAuth()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [starting, setStarting] = useState(false)
+  const warnedMissingRef = useRef(false)
 
   const isHead = currentUser?.role === 'head'
-  const requiresTypedConfirm = config.depth === 'deep' || config.profile === 'active'
+  const hasConfig = Boolean(assessmentConfig)
+
+  useEffect(() => {
+    if (assessmentConfig === null && !warnedMissingRef.current) {
+      warnedMissingRef.current = true
+      toast.warning('Assessment configuration missing — re-run the wizard')
+    }
+  }, [assessmentConfig])
 
   const launchScan = async () => {
+    const parsed = AssessmentConfigSchema.safeParse(assessmentConfig)
+    if (!parsed.success) {
+      toast.warning('Assessment configuration missing — re-run the wizard')
+      return
+    }
+
     setStarting(true)
     try {
-      const job = await scansService.start(project.id, config)
+      const job = await scansService.start({
+        projectId: project.id,
+        assessmentConfig: parsed.data,
+      })
       toast.success(`Scan ${job.id} queued for ${project.name}`)
       setConfirmOpen(false)
       navigate(`/scans/${job.id}`)
@@ -57,7 +65,13 @@ export function RunScanButton({
     }
   }
 
-  if (!isHead || !scopeApproved) {
+  if (!isHead || !scopeApproved || !hasConfig) {
+    const disabledReason = !isHead
+      ? 'Head of Security role required to start scans'
+      : !scopeApproved
+        ? 'Scope not approved'
+        : 'Assessment configuration missing — re-run the wizard'
+
     return (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -73,11 +87,25 @@ export function RunScanButton({
             </Button>
           </span>
         </TooltipTrigger>
-        <TooltipContent>
-          {!isHead ? 'Head of Security role required to start scans' : 'Scope not approved'}
-        </TooltipContent>
+        <TooltipContent>{disabledReason}</TooltipContent>
       </Tooltip>
     )
+  }
+
+  const requiresTypedConfirm =
+    assessmentConfig?.depth === 'deep' || assessmentConfig?.profile === 'active'
+
+  const handleClick = () => {
+    const parsed = AssessmentConfigSchema.safeParse(assessmentConfig)
+    if (!parsed.success) {
+      toast.warning('Assessment configuration missing — re-run the wizard')
+      return
+    }
+    if (requiresTypedConfirm) {
+      setConfirmOpen(true)
+    } else {
+      void launchScan()
+    }
   }
 
   return (
@@ -86,13 +114,7 @@ export function RunScanButton({
         type="button"
         size={size}
         disabled={starting}
-        onClick={() => {
-          if (requiresTypedConfirm) {
-            setConfirmOpen(true)
-          } else {
-            void launchScan()
-          }
-        }}
+        onClick={handleClick}
         className="bg-[#22d3ee] text-xs font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
       >
         {starting ? (
@@ -103,12 +125,12 @@ export function RunScanButton({
         {label}
       </Button>
 
-      {requiresTypedConfirm ? (
+      {requiresTypedConfirm && assessmentConfig ? (
         <ConfirmDialog
           open={confirmOpen}
           onOpenChange={setConfirmOpen}
           title="Confirm High-Impact Assessment Launch"
-          description={`You are launching a ${config.depth} / ${config.profile} assessment against ${project.name}. Confirm authorized scope before starting isolated workers.`}
+          description={`You are launching a ${assessmentConfig.depth} / ${assessmentConfig.profile} assessment against ${project.name}. Confirm authorized scope before starting isolated workers.`}
           confirmText={project.name}
           confirmLabel="Launch Scan"
           destructive={false}

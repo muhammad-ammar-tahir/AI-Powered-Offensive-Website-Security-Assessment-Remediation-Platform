@@ -10,6 +10,7 @@ export const queryKeys = {
     list: () => ['projects', 'list'] as const,
     detail: (projectId: string) => ['projects', 'detail', projectId] as const,
     scope: (projectId: string) => ['projects', 'scope', projectId] as const,
+    assessmentConfig: (projectId: string) => ['projects', 'assessment-config', projectId] as const,
   },
   scans: {
     all: ['scans'] as const,

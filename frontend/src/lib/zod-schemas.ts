@@ -1,7 +1,10 @@
 import { z } from 'zod'
 
 export const LoginFormSchema = z.object({
-  email: z.string().trim().email('Enter a valid work email address'),
+  email: z
+    .string()
+    .trim()
+    .regex(/^[^\s@]+@[^\s@]+$/, 'Enter a valid work email address'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
   rememberDevice: z.boolean(),
 })
@@ -48,6 +51,17 @@ export const ScopeFormSchema = z.object({
 })
 
 export type ScopeFormValues = z.infer<typeof ScopeFormSchema>
+
+export const AssessmentConfigSchema = z.object({
+  depth: z.enum(['blackbox', 'deep']),
+  profile: z.enum(['passive', 'active', 'custom']),
+  modules: z.array(z.string().min(1)).min(1, 'Select at least one scanner module'),
+  concurrency: z.number().int().min(1).max(20),
+  durationSeconds: z.number().int().min(300).max(28800),
+  rateLimit: z.number().int().min(1).max(200),
+})
+
+export type AssessmentConfigValues = z.infer<typeof AssessmentConfigSchema>
 
 export const AssessmentConfigFormSchema = z.object({
   depth: z.enum(['blackbox', 'deep']),

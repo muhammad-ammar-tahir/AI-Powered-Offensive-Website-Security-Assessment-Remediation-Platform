@@ -1,0 +1,70 @@
+[project]
+name = "backend"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "MUHAMMAD AMMAR TAHIR", email = "ammartahir245@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "alembic>=1.20.1",
+    "bcrypt>=5.1.0",
+    "celery>=5.7.0",
+    "cryptography>=51.0.1",
+    "docker>=7.2.0",
+    "email-validator>=2.4.0",
+    "fastapi>=0.166.0",
+    "greenlet>=3.5.6",
+    "httpx>=0.29.0",
+    "psycopg[binary]>=3.3.10",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "python-jose[cryptography]>=3.5.0",
+    "python-multipart>=0.0.34",
+    "redis>=8.2.0",
+    "slowapi>=0.1.10",
+    "sqlalchemy>=2.1.10",
+    "structlog>=26.1.0",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[project.scripts]
+backend = "backend:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["."]
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*", "docker", "docker.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

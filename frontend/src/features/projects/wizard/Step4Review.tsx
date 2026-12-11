@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { SCANNER_MODULE_LABELS } from '@/features/projects/wizard/scanner-modules'
 import { useWizard } from '@/features/projects/wizard/wizard-context'
+import { AssessmentConfigSchema } from '@/lib/zod-schemas'
 import { projectsService } from '@/services/projects.service'
 
 export function Step4Review() {
@@ -29,11 +30,23 @@ export function Step4Review() {
 
   const handleApproveAndCreate = async () => {
     if (!canApprove || submitting) return
+    const parsedConfig = AssessmentConfigSchema.safeParse(state.config)
+    if (!parsedConfig.success) {
+      toast.error('Assessment configuration is invalid — review Step 3')
+      return
+    }
     setSubmitting(true)
     try {
-      const created = await projectsService.create(state.details)
-      const targetId = state.projectId ?? created.id
+      let targetId = state.projectId
+      if (!targetId) {
+        const created = await projectsService.create({
+          ...state.details,
+          assessmentConfig: parsedConfig.data,
+        })
+        targetId = created.id
+      }
       await projectsService.approveScope(targetId, state.scope)
+      await projectsService.saveScanConfig(targetId, parsedConfig.data)
       toast.success('Scope approved and project created')
       resetWizard()
       navigate(`/projects/${targetId}`, {
@@ -177,19 +190,19 @@ export function Step4Review() {
               <div className="rounded-md border border-[#1e293b] bg-[#090d16] p-2">
                 <p className="text-[11px] text-[#94a3b8]">Concurrency</p>
                 <p className="font-mono text-xs font-medium text-[#f8fafc]">
-                  {state.config.maxConcurrency}
+                  {state.config.concurrency}
                 </p>
               </div>
               <div className="rounded-md border border-[#1e293b] bg-[#090d16] p-2">
                 <p className="text-[11px] text-[#94a3b8]">Duration</p>
                 <p className="font-mono text-xs font-medium text-[#f8fafc]">
-                  {state.config.maxDurationMinutes}m
+                  {Math.round(state.config.durationSeconds / 60)}m
                 </p>
               </div>
               <div className="rounded-md border border-[#1e293b] bg-[#090d16] p-2">
                 <p className="text-[11px] text-[#94a3b8]">Rate Limit</p>
                 <p className="font-mono text-xs font-medium text-[#f8fafc]">
-                  {state.config.requestsPerSecond}/s
+                  {state.config.rateLimit}/s
                 </p>
               </div>
             </div>

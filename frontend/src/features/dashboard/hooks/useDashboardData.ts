@@ -1,5 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 
+import { NotFoundError } from '@/lib/errors'
 import { queryKeys } from '@/lib/query-keys'
 import { findingsService } from '@/services/findings.service'
 import { projectsService } from '@/services/projects.service'
@@ -14,12 +15,26 @@ export function useDashboardData() {
 
   const scansQuery = useQuery({
     queryKey: queryKeys.scans.list(),
-    queryFn: () => scansService.list(),
+    queryFn: async () => {
+      try {
+        return await scansService.list()
+      } catch (err) {
+        if (err instanceof NotFoundError) return []
+        throw err
+      }
+    },
   })
 
   const findingsQuery = useQuery({
     queryKey: queryKeys.findings.list(),
-    queryFn: () => findingsService.list(),
+    queryFn: async () => {
+      try {
+        return await findingsService.list()
+      } catch (err) {
+        if (err instanceof NotFoundError) return []
+        throw err
+      }
+    },
   })
 
   const projects = projectsQuery.data ?? []
@@ -27,7 +42,14 @@ export function useDashboardData() {
   const scopeQueries = useQueries({
     queries: projects.map((project) => ({
       queryKey: queryKeys.projects.scope(project.id),
-      queryFn: () => projectsService.getScope(project.id),
+      queryFn: async () => {
+        try {
+          return await projectsService.getScope(project.id)
+        } catch (err) {
+          if (err instanceof NotFoundError) return null
+          throw err
+        }
+      },
       enabled: projects.length > 0,
     })),
   })

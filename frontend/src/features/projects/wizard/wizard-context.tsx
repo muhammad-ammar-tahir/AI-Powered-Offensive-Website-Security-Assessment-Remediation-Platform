@@ -1,10 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 
-import type {
-  AssessmentConfigFormValues,
-  ProjectFormValues,
-  ScopeFormValues,
-} from '@/lib/zod-schemas'
+import type { AssessmentConfigValues, ProjectFormValues, ScopeFormValues } from '@/lib/zod-schemas'
 import type { DnsValidationResult, ScopeValidationResult } from '@/services/projects.service'
 
 const WIZARD_STORAGE_KEY = 'aegis_register_project_wizard_v1'
@@ -15,7 +11,7 @@ export interface WizardState {
   projectId: string | null
   details: ProjectFormValues
   scope: ScopeFormValues
-  config: AssessmentConfigFormValues
+  config: AssessmentConfigValues
   impactAcknowledged: boolean
   dnsValidation: DnsValidationResult | null
   scopeValidation: ScopeValidationResult | null
@@ -40,9 +36,9 @@ const DEFAULT_STATE: WizardState = {
     depth: 'blackbox',
     profile: 'passive',
     modules: ['httpx', 'nuclei', 'testssl'],
-    maxConcurrency: 4,
-    maxDurationMinutes: 60,
-    requestsPerSecond: 20,
+    concurrency: 4,
+    durationSeconds: 3600,
+    rateLimit: 20,
   },
   impactAcknowledged: false,
   dnsValidation: null,
@@ -72,7 +68,7 @@ interface WizardContextValue {
   setProjectId: (projectId: string) => void
   setDetails: (details: ProjectFormValues) => void
   setScope: (scope: ScopeFormValues) => void
-  setConfig: (config: AssessmentConfigFormValues) => void
+  setConfig: (config: AssessmentConfigValues) => void
   setImpactAcknowledged: (acknowledged: boolean) => void
   setDnsValidation: (result: DnsValidationResult | null) => void
   setScopeValidation: (result: ScopeValidationResult | null) => void
@@ -104,7 +100,7 @@ export function WizardProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, scope }))
   }, [])
 
-  const setConfig = useCallback((config: AssessmentConfigFormValues) => {
+  const setConfig = useCallback((config: AssessmentConfigValues) => {
     setState((prev) => ({ ...prev, config }))
   }, [])
 

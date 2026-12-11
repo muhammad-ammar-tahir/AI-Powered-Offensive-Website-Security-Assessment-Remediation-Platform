@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle,
   CheckCircle2,
   Cpu,
   Eye,
@@ -10,7 +9,6 @@ import {
   Loader2,
   Lock,
   Network,
-  RotateCcw,
   Server,
   ShieldCheck,
   Sparkles,
@@ -19,6 +17,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
+
+import { ErrorPanel } from '@/components/shared/ErrorPanel'
 
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -107,24 +107,12 @@ export function AiSettingsPage() {
 
   if (configQuery.error || !configQuery.data) {
     return (
-      <div
-        role="alert"
-        className="flex flex-col items-center justify-center rounded-xl border border-[#ef4444]/40 bg-[#0f172a] px-6 py-10 text-center"
-      >
-        <AlertTriangle className="h-6 w-6 text-[#ef4444]" aria-hidden="true" />
-        <h2 className="mt-3 text-base font-semibold text-[#f8fafc]">
-          Failed to load AI provider settings
-        </h2>
-        <p className="mt-1 font-mono text-xs text-[#94a3b8]">AI_CONFIG_FETCH_FAILED</p>
-        <Button
-          type="button"
-          onClick={() => void configQuery.refetch()}
-          className="mt-4 bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
-        >
-          <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-          Retry
-        </Button>
-      </div>
+      <ErrorPanel
+        title="Failed to load AI provider settings"
+        code="AI_CONFIG_FETCH_FAILED"
+        error={configQuery.error}
+        onRetry={() => void configQuery.refetch()}
+      />
     )
   }
 

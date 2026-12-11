@@ -1,6 +1,7 @@
 import type {
   AiFindingAnalysis,
   AiProviderConfig,
+  AssessmentConfig,
   AuditLog,
   AuthorizedScope,
   Finding,
@@ -98,6 +99,25 @@ export const DEMO_SCOPES: Record<string, AuthorizedScope> = {
     approved: false,
     approvedBy: null,
     approvedAt: null,
+  },
+}
+
+export const DEMO_ASSESSMENT_CONFIGS: Record<string, AssessmentConfig> = {
+  'prj-auth-gw': {
+    depth: 'deep',
+    profile: 'active',
+    modules: ['nmap', 'httpx', 'zap', 'nuclei', 'semgrep', 'testssl'],
+    concurrency: 6,
+    durationSeconds: 7200,
+    rateLimit: 40,
+  },
+  'prj-billing-api': {
+    depth: 'blackbox',
+    profile: 'passive',
+    modules: ['httpx', 'nuclei', 'testssl'],
+    concurrency: 4,
+    durationSeconds: 3600,
+    rateLimit: 20,
   },
 }
 

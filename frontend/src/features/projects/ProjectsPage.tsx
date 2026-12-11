@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, FolderKanban, Plus, RotateCcw, Search } from 'lucide-react'
+import { FolderKanban, Plus, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -160,22 +161,12 @@ export function ProjectsPage() {
       {isLoading ? (
         <LoadingSkeleton variant="table-row" count={5} columns={7} />
       ) : error ? (
-        <div
-          role="alert"
-          className="flex flex-col items-center justify-center rounded-xl border border-[#ef4444]/40 bg-[#0f172a] px-6 py-10 text-center"
-        >
-          <AlertTriangle className="h-6 w-6 text-[#ef4444]" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-semibold text-[#f8fafc]">Failed to load projects</h2>
-          <p className="mt-1 font-mono text-xs text-[#94a3b8]">PROJECTS_FETCH_FAILED</p>
-          <Button
-            type="button"
-            onClick={refetchAll}
-            className="mt-4 bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
-          >
-            <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-            Retry
-          </Button>
-        </div>
+        <ErrorPanel
+          title="Failed to load projects"
+          code="PROJECTS_FETCH_FAILED"
+          error={error}
+          onRetry={refetchAll}
+        />
       ) : filteredRows.length === 0 ? (
         <EmptyState
           icon={FolderKanban}

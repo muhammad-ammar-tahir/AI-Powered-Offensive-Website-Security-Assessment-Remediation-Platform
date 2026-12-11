@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle,
   ArrowDown,
   CheckCircle2,
   ChevronDown,
@@ -10,8 +9,8 @@ import {
   Clock,
   Loader2,
   OctagonX,
+  Radar,
   RefreshCw,
-  RotateCcw,
   WifiOff,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -19,6 +18,8 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { CopyableId } from '@/components/shared/CopyableId'
+import { EmptyState } from '@/components/shared/EmptyState'
+import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { SeverityBadge } from '@/components/shared/SeverityBadge'
 import { StatusPill } from '@/components/shared/StatusPill'
@@ -27,6 +28,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useWebSocket } from '@/hooks/useWebSocket'
+import { NotFoundError } from '@/lib/errors'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 import { isDemo } from '@/mocks/demo-data'
@@ -88,10 +90,12 @@ export function LiveScanPage() {
   const jobQuery = useQuery({
     queryKey: queryKeys.scans.detail(jobId),
     queryFn: () => scansService.getById(jobId),
-    refetchInterval: (query) =>
-      wsStatusRef.current === 'disconnected' && query.state.data?.status === 'running'
-        ? 5000
-        : false,
+    refetchInterval: (query) => {
+      const st = query.state.data?.status
+      const active = st === 'running' || st === 'queued'
+      if (!active) return false
+      return wsStatusRef.current === 'disconnected' || wsStatusRef.current === 'idle' ? 5000 : false
+    },
   })
 
   const job: ScanJob | undefined = jobQuery.data
@@ -109,7 +113,14 @@ export function LiveScanPage() {
 
   const initialFindingsQuery = useQuery({
     queryKey: queryKeys.findings.list({ projectId: job?.projectId }),
-    queryFn: () => findingsService.list({ projectId: job?.projectId }),
+    queryFn: async () => {
+      try {
+        return await findingsService.list({ projectId: job?.projectId })
+      } catch (err) {
+        if (err instanceof NotFoundError) return []
+        throw err
+      }
+    },
     enabled: Boolean(job?.projectId),
   })
 
@@ -137,10 +148,16 @@ export function LiveScanPage() {
     [jobId, queryClient],
   )
 
+  const handleWsReconnect = useCallback(() => {
+    void jobQuery.refetch()
+    void eventsQuery.refetch()
+  }, [jobQuery, eventsQuery])
+
   const ws = useWebSocket({
-    path: `/scans/${jobId}`,
+    path: `/api/v1/ws/scans/${jobId}`,
     enabled: Boolean(jobId),
     onEnvelope: handleWsEnvelope,
+    onReconnect: handleWsReconnect,
   })
 
   useEffect(() => {
@@ -209,24 +226,32 @@ export function LiveScanPage() {
     )
   }
 
+  if (jobQuery.error instanceof NotFoundError) {
+    return (
+      <EmptyState
+        icon={Radar}
+        title="Scan not found"
+        description={`No assessment job matched ID ${jobId}.`}
+        action={
+          <Button
+            asChild
+            className="bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
+          >
+            <Link to="/scans">Back to Scans</Link>
+          </Button>
+        }
+      />
+    )
+  }
+
   if (jobQuery.error || !job) {
     return (
-      <div
-        role="alert"
-        className="flex flex-col items-center justify-center rounded-xl border border-[#ef4444]/40 bg-[#0f172a] px-6 py-10 text-center"
-      >
-        <AlertTriangle className="h-6 w-6 text-[#ef4444]" aria-hidden="true" />
-        <h2 className="mt-3 text-base font-semibold text-[#f8fafc]">Unable to load scan job</h2>
-        <p className="mt-1 font-mono text-xs text-[#94a3b8]">SCAN_JOB_FETCH_FAILED</p>
-        <Button
-          type="button"
-          onClick={() => void jobQuery.refetch()}
-          className="mt-4 bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
-        >
-          <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-          Retry
-        </Button>
-      </div>
+      <ErrorPanel
+        title="Unable to load scan job"
+        code="SCAN_JOB_FETCH_FAILED"
+        error={jobQuery.error}
+        onRetry={() => void jobQuery.refetch()}
+      />
     )
   }
 

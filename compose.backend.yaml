@@ -1,0 +1,72 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aegis-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - /app/.venv
+    env_file:
+      - ./backend/.env
+    environment:
+      APP_ENV: development
+      SUPERVISOR_URL: http://supervisor:9000
+    networks:
+      - default
+      - internal_net
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aegis-worker
+    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
+    volumes:
+      - ./backend:/app
+      - /app/.venv
+    env_file:
+      - ./backend/.env
+    environment:
+      APP_ENV: development
+      SUPERVISOR_URL: http://supervisor:9000
+    networks:
+      - internal_net
+    restart: unless-stopped
+
+  supervisor:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aegis-worker-supervisor
+    command: uvicorn app.services.worker_supervisor:supervisor_app --host 0.0.0.0 --port 9000
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      APP_ENV: development
+      FIREWALL_URL: http://firewall:9100
+    networks:
+      - internal_net
+    restart: unless-stopped
+
+  firewall:
+    build:
+      context: ./firewall
+      dockerfile: Dockerfile
+    container_name: aegis-egress-firewall
+    cap_add:
+      - NET_ADMIN
+    networks:
+      - internal_net
+    restart: unless-stopped
+
+networks:
+  internal_net:
+    internal: true
+  scanner-egress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-scanner-egress

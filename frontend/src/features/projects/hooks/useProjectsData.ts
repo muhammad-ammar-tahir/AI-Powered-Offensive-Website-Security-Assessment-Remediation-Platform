@@ -4,12 +4,19 @@ import { queryKeys } from '@/lib/query-keys'
 import { findingsService } from '@/services/findings.service'
 import { projectsService } from '@/services/projects.service'
 import { scansService } from '@/services/scans.service'
-import type { AuthorizedScope, FindingSeverity, Project, ScanDepth } from '@/types/domain'
+import type {
+  AssessmentConfig,
+  AuthorizedScope,
+  FindingSeverity,
+  Project,
+  ScanDepth,
+} from '@/types/domain'
 
 export interface ProjectRow {
   project: Project
   scopeApproved: boolean
   scope: AuthorizedScope | undefined
+  assessmentConfig: AssessmentConfig | null
   lastScanDepth: ScanDepth | null
   severityCounts: Record<FindingSeverity, number>
 }
@@ -40,11 +47,20 @@ export function useProjectsData() {
     })),
   })
 
+  const configQueries = useQueries({
+    queries: projects.map((project) => ({
+      queryKey: queryKeys.projects.assessmentConfig(project.id),
+      queryFn: () => projectsService.getAssessmentConfig(project.id),
+      enabled: projects.length > 0,
+    })),
+  })
+
   const scans = scansQuery.data ?? []
   const findings = findingsQuery.data ?? []
 
   const rows: ProjectRow[] = projects.map((project, idx) => {
     const scope = scopeQueries[idx]?.data
+    const assessmentConfig = configQueries[idx]?.data ?? null
     const projectScans = scans
       .filter((s) => s.projectId === project.id)
       .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
@@ -66,6 +82,7 @@ export function useProjectsData() {
       project,
       scopeApproved: scope?.approved === true,
       scope,
+      assessmentConfig,
       lastScanDepth: projectScans[0]?.depth ?? null,
       severityCounts,
     }

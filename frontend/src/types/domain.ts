@@ -45,6 +45,15 @@ export type ScanDepth = 'blackbox' | 'deep'
 export type ScanProfile = 'passive' | 'active' | 'custom'
 export type ScanJobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'aborted'
 
+export interface AssessmentConfig {
+  depth: ScanDepth
+  profile: ScanProfile
+  modules: string[]
+  concurrency: number
+  durationSeconds: number
+  rateLimit: number
+}
+
 export interface ScanJob {
   id: string
   projectId: string

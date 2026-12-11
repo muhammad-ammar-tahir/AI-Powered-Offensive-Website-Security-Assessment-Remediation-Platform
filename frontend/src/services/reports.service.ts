@@ -9,9 +9,13 @@ export interface GenerateReportInput {
   dateRange: string
 }
 
+function demoArray<T>(items: T[]): T[] & { _demo: true } {
+  return Object.assign([...items], { _demo: true as const })
+}
+
 export const reportsService = {
   async list(): Promise<Report[]> {
-    if (isDemo) return DEMO_REPORTS
+    if (isDemo) return demoArray(DEMO_REPORTS)
     const { data } = await apiClient.get<Report[]>('/reports')
     return data
   },
@@ -29,7 +33,8 @@ export const reportsService = {
         progress: 15,
         summarySnippet: 'Compiling normalized findings and redacted evidence...',
         severityCounts: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
-      }
+        _demo: true,
+      } as Report & { _demo: true }
     }
     const { data } = await apiClient.post<Report>('/reports', payload)
     return data

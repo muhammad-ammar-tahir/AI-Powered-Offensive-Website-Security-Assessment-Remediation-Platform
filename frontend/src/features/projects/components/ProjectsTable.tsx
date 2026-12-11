@@ -195,7 +195,11 @@ export function ProjectsTable({ rows }: ProjectsTableProps) {
                 </Link>
               </Button>
 
-              <RunScanButton project={project} scopeApproved={scopeApproved} />
+              <RunScanButton
+                project={project}
+                scopeApproved={scopeApproved}
+                assessmentConfig={row.original.assessmentConfig}
+              />
             </div>
           )
         },

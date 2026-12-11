@@ -8,6 +8,7 @@ interface UseWebSocketOptions {
   path?: string
   enabled?: boolean
   onEnvelope?: (event: WebSocketScanEvent) => void
+  onReconnect?: () => void
 }
 
 const VALID_EVENT_TYPES = new Set<WebSocketScanEvent['type']>([
@@ -28,7 +29,21 @@ function isWebSocketScanEvent(value: unknown): value is WebSocketScanEvent {
   )
 }
 
-export function useWebSocket({ path = '', enabled = true, onEnvelope }: UseWebSocketOptions = {}) {
+function buildWsUrl(baseWsUrl: string, path: string): string {
+  const cleanBase = baseWsUrl.replace(/\/$/, '')
+  if (!path) return cleanBase
+  if (cleanBase.endsWith('/api/v1') && path.startsWith('/api/v1')) {
+    return `${cleanBase}${path.slice('/api/v1'.length)}`
+  }
+  return `${cleanBase}${path}`
+}
+
+export function useWebSocket({
+  path = '',
+  enabled = true,
+  onEnvelope,
+  onReconnect,
+}: UseWebSocketOptions = {}) {
   const baseWsUrl = import.meta.env.VITE_WS_URL?.trim() ?? ''
   const [status, setStatus] = useState<WebSocketConnectionStatus>('idle')
   const [reconnectAttempt, setReconnectAttempt] = useState(0)
@@ -37,12 +52,18 @@ export function useWebSocket({ path = '', enabled = true, onEnvelope }: UseWebSo
   const [connectNonce, setConnectNonce] = useState(0)
 
   const attemptRef = useRef(0)
+  const hadDisconnectedRef = useRef(false)
   const timerRef = useRef<number | null>(null)
   const onEnvelopeRef = useRef(onEnvelope)
+  const onReconnectRef = useRef(onReconnect)
 
   useEffect(() => {
     onEnvelopeRef.current = onEnvelope
   }, [onEnvelope])
+
+  useEffect(() => {
+    onReconnectRef.current = onReconnect
+  }, [onReconnect])
 
   const reconnect = useCallback(() => {
     attemptRef.current = 0
@@ -69,20 +90,33 @@ export function useWebSocket({ path = '', enabled = true, onEnvelope }: UseWebSo
       if (cancelled) return
       setStatus('connecting')
 
-      const targetUrl = path ? `${baseWsUrl.replace(/\/$/, '')}${path}` : baseWsUrl
+      const targetUrl = buildWsUrl(baseWsUrl, path)
       socket = new WebSocket(targetUrl)
 
       socket.onopen = () => {
         if (cancelled) return
+        const wasDisconnected = hadDisconnectedRef.current
+        hadDisconnectedRef.current = false
         attemptRef.current = 0
         setReconnectAttempt(0)
         setStatus('connected')
+        if (wasDisconnected) {
+          onReconnectRef.current?.()
+        }
       }
 
       socket.onmessage = (msg) => {
         if (cancelled) return
         try {
           const parsed: unknown = JSON.parse(String(msg.data))
+          if (
+            parsed &&
+            typeof parsed === 'object' &&
+            (parsed as { type?: unknown }).type === 'ping'
+          ) {
+            socket?.send(JSON.stringify({ type: 'pong' }))
+            return
+          }
           if (!isWebSocketScanEvent(parsed)) return
 
           setLatestEnvelope(parsed)
@@ -97,6 +131,7 @@ export function useWebSocket({ path = '', enabled = true, onEnvelope }: UseWebSo
 
       socket.onclose = () => {
         if (cancelled) return
+        hadDisconnectedRef.current = true
         setStatus('disconnected')
         const delayMs = Math.min(1000 * 2 ** attemptRef.current, 30_000)
         attemptRef.current += 1
@@ -119,12 +154,15 @@ export function useWebSocket({ path = '', enabled = true, onEnvelope }: UseWebSo
     }
   }, [baseWsUrl, enabled, path, connectNonce])
 
+  const effectiveStatus: WebSocketConnectionStatus = !enabled || !baseWsUrl ? 'idle' : status
+
   return {
-    status: !enabled || !baseWsUrl ? 'idle' : status,
+    status: effectiveStatus,
+    isConfigured: Boolean(baseWsUrl),
     reconnectAttempt,
+    fallbackToPolling: reconnectAttempt >= 3,
     latestEvent,
     latestEnvelope,
-    isConfigured: Boolean(baseWsUrl),
     reconnect,
   }
 }

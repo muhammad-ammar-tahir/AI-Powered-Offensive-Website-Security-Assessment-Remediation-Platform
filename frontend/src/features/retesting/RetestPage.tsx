@@ -1,20 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  Eye,
-  FilePlus2,
-  RefreshCw,
-  RotateCcw,
-} from 'lucide-react'
+import { ArrowRight, CheckCircle2, Eye, FilePlus2, RefreshCw } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { SeverityBadge } from '@/components/shared/SeverityBadge'
@@ -169,24 +162,12 @@ export function RetestPage() {
           <LoadingSkeleton variant="table-row" count={5} columns={5} />
         </div>
       ) : diffQuery.error ? (
-        <div
-          role="alert"
-          className="flex flex-col items-center justify-center rounded-xl border border-[#ef4444]/40 bg-[#0f172a] px-6 py-10 text-center"
-        >
-          <AlertTriangle className="h-6 w-6 text-[#ef4444]" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-semibold text-[#f8fafc]">
-            Unable to load retest comparison
-          </h2>
-          <p className="mt-1 font-mono text-xs text-[#94a3b8]">RETEST_DIFF_FETCH_FAILED</p>
-          <Button
-            type="button"
-            onClick={() => void diffQuery.refetch()}
-            className="mt-4 bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
-          >
-            <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-            Retry
-          </Button>
-        </div>
+        <ErrorPanel
+          title="Unable to load retest comparison"
+          code="RETEST_DIFF_FETCH_FAILED"
+          error={diffQuery.error}
+          onRetry={() => void diffQuery.refetch()}
+        />
       ) : (
         <>
           <section

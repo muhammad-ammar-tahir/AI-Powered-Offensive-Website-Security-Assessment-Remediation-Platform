@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, RotateCcw, Search, ShieldAlert } from 'lucide-react'
+import { Search, ShieldAlert } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ErrorPanel } from '@/components/shared/ErrorPanel'
+import { NotFoundError } from '@/lib/errors'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -49,7 +51,14 @@ export function FindingsPage() {
 
   const findingsQuery = useQuery({
     queryKey: queryKeys.findings.list(),
-    queryFn: () => findingsService.list(),
+    queryFn: async () => {
+      try {
+        return await findingsService.list()
+      } catch (err) {
+        if (err instanceof NotFoundError) return []
+        throw err
+      }
+    },
   })
 
   const projectsQuery = useQuery({
@@ -246,22 +255,12 @@ export function FindingsPage() {
       {findingsQuery.isLoading ? (
         <LoadingSkeleton variant="table-row" count={6} columns={7} />
       ) : findingsQuery.error ? (
-        <div
-          role="alert"
-          className="flex flex-col items-center justify-center rounded-xl border border-[#ef4444]/40 bg-[#0f172a] px-6 py-10 text-center"
-        >
-          <AlertTriangle className="h-6 w-6 text-[#ef4444]" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-semibold text-[#f8fafc]">Failed to load findings</h2>
-          <p className="mt-1 font-mono text-xs text-[#94a3b8]">FINDINGS_FETCH_FAILED</p>
-          <Button
-            type="button"
-            onClick={() => void findingsQuery.refetch()}
-            className="mt-4 bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
-          >
-            <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-            Retry
-          </Button>
-        </div>
+        <ErrorPanel
+          title="Failed to load findings"
+          code="FINDINGS_FETCH_FAILED"
+          error={findingsQuery.error}
+          onRetry={() => void findingsQuery.refetch()}
+        />
       ) : filteredFindings.length === 0 ? (
         <EmptyState
           icon={ShieldAlert}

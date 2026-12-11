@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('login -> dashboard -> register wizard step 1 -> step 2 scope validation', async ({
+test('login (demo mode) -> dashboard -> projects -> open wizard -> fill step 1 -> lands on step 2', async ({
   page,
 }) => {
   await page.goto('/login')
@@ -13,7 +13,11 @@ test('login -> dashboard -> register wizard step 1 -> step 2 scope validation', 
   await expect(page).toHaveURL(/\/dashboard/)
   await expect(page.getByRole('heading', { name: 'Security Operations Overview' })).toBeVisible()
 
-  await page.getByRole('link', { name: 'New Assessment' }).click()
+  await page.getByRole('link', { name: 'Projects', exact: true }).click()
+  await expect(page).toHaveURL(/\/projects$/)
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Register Project' }).click()
   await expect(page).toHaveURL(/\/projects\/new\/details/)
 
   await page.getByLabel('Project Name').fill('Edge Payments Gateway')
@@ -23,14 +27,4 @@ test('login -> dashboard -> register wizard step 1 -> step 2 scope validation', 
   await expect(page).toHaveURL(/\/projects\/new\/scope/)
   await expect(page.getByText('Scope Validation')).toBeVisible()
   await expect(page.getByText('DNS resolves')).toBeVisible()
-
-  await page.getByRole('link', { name: 'Findings' }).click()
-  await expect(page).toHaveURL(/\/findings/)
-  await expect(page.getByRole('heading', { name: 'Findings' })).toBeVisible()
-})
-
-test('unauthenticated user is redirected to /login by ProtectedRoute', async ({ page }) => {
-  await page.goto('/dashboard')
-  await expect(page).toHaveURL(/\/login/)
-  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
 })

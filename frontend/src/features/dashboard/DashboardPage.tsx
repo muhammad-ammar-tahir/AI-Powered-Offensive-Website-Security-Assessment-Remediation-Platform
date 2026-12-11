@@ -1,7 +1,8 @@
-import { AlertTriangle, Bell, FolderPlus, Plus, RotateCcw } from 'lucide-react'
+import { Bell, FolderPlus, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -73,28 +74,12 @@ export function DashboardPage() {
           <LoadingSkeleton variant="table-row" count={4} columns={6} />
         </div>
       ) : error ? (
-        <div
-          role="alert"
-          className="flex flex-col items-center justify-center rounded-xl border border-[#ef4444]/40 bg-[#0f172a] px-6 py-10 text-center"
-        >
-          <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#ef4444]/40 bg-[#ef4444]/15 text-[#ef4444]">
-            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <h2 className="mt-4 text-base font-semibold text-[#f8fafc]">
-            Unable to load security operations data
-          </h2>
-          <p className="mt-1 text-sm text-[#94a3b8]">
-            Error code: <span className="font-mono">DASHBOARD_FETCH_FAILED</span>
-          </p>
-          <Button
-            type="button"
-            onClick={refetchAll}
-            className="mt-5 bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
-          >
-            <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-            Retry
-          </Button>
-        </div>
+        <ErrorPanel
+          title="Unable to load security operations data"
+          code="DASHBOARD_FETCH_FAILED"
+          error={error}
+          onRetry={refetchAll}
+        />
       ) : projects.length === 0 ? (
         <EmptyState
           icon={FolderPlus}

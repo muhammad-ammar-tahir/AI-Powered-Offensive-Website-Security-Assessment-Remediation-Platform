@@ -1,17 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  History,
-  Lock,
-  RotateCcw,
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, History, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -242,22 +235,12 @@ export function AuditLogsPage() {
       {logsQuery.isLoading ? (
         <LoadingSkeleton variant="table-row" count={5} columns={6} />
       ) : logsQuery.error ? (
-        <div
-          role="alert"
-          className="flex flex-col items-center justify-center rounded-xl border border-[#ef4444]/40 bg-[#0f172a] px-6 py-10 text-center"
-        >
-          <AlertTriangle className="h-6 w-6 text-[#ef4444]" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-semibold text-[#f8fafc]">Failed to load audit logs</h2>
-          <p className="mt-1 font-mono text-xs text-[#94a3b8]">AUDIT_LOGS_FETCH_FAILED</p>
-          <Button
-            type="button"
-            onClick={() => void logsQuery.refetch()}
-            className="mt-4 bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
-          >
-            <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-            Retry
-          </Button>
-        </div>
+        <ErrorPanel
+          title="Failed to load audit logs"
+          code="AUDIT_LOGS_FETCH_FAILED"
+          error={logsQuery.error}
+          onRetry={() => void logsQuery.refetch()}
+        />
       ) : pagedLogs.length === 0 ? (
         <EmptyState
           icon={History}

@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, CheckCircle2, RotateCcw } from 'lucide-react'
+import { ArrowLeft, CheckCircle2 } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 
 import { CopyableId } from '@/components/shared/CopyableId'
+import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -32,7 +33,13 @@ export function ProjectDetailPage() {
     enabled: Boolean(projectId),
   })
 
-  if (projectQuery.isLoading || scopeQuery.isLoading) {
+  const configQuery = useQuery({
+    queryKey: queryKeys.projects.assessmentConfig(projectId),
+    queryFn: () => projectsService.getAssessmentConfig(projectId),
+    enabled: Boolean(projectId),
+  })
+
+  if (projectQuery.isLoading || scopeQuery.isLoading || configQuery.isLoading) {
     return (
       <div className="space-y-6">
         <LoadingSkeleton variant="card" count={2} />
@@ -43,27 +50,18 @@ export function ProjectDetailPage() {
 
   if (projectQuery.error || !projectQuery.data) {
     return (
-      <div
-        role="alert"
-        className="flex flex-col items-center justify-center rounded-xl border border-[#ef4444]/40 bg-[#0f172a] px-6 py-10 text-center"
-      >
-        <AlertTriangle className="h-6 w-6 text-[#ef4444]" aria-hidden="true" />
-        <h2 className="mt-3 text-base font-semibold text-[#f8fafc]">Project not found</h2>
-        <p className="mt-1 font-mono text-xs text-[#94a3b8]">PROJECT_DETAIL_FETCH_FAILED</p>
-        <Button
-          type="button"
-          onClick={() => void projectQuery.refetch()}
-          className="mt-4 bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
-        >
-          <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-          Retry
-        </Button>
-      </div>
+      <ErrorPanel
+        title="Project not found"
+        code="PROJECT_DETAIL_FETCH_FAILED"
+        error={projectQuery.error}
+        onRetry={() => void projectQuery.refetch()}
+      />
     )
   }
 
   const project = projectQuery.data
   const scope = scopeQuery.data
+  const assessmentConfig = configQuery.data ?? null
   const scopeApproved = scope?.approved === true
 
   return (
@@ -83,7 +81,12 @@ export function ProjectDetailPage() {
                 Back to Projects
               </Link>
             </Button>
-            <RunScanButton project={project} scopeApproved={scopeApproved} size="default" />
+            <RunScanButton
+              project={project}
+              scopeApproved={scopeApproved}
+              assessmentConfig={assessmentConfig}
+              size="default"
+            />
           </>
         }
       />

@@ -10,10 +10,12 @@ export default defineConfig({
       executablePath: '/usr/bin/chromium',
     },
   },
-  webServer: {
-    command: 'VITE_DEMO_MODE=true npm run dev -- --port 4173 --host 127.0.0.1',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 30_000,
-  },
+  webServer: process.env.E2E_LIVE_URL
+    ? undefined
+    : {
+        command: 'VITE_DEMO_MODE=true npm run dev -- --port 4173 --host 127.0.0.1',
+        url: 'http://127.0.0.1:4173',
+        reuseExistingServer: !process.env.CI,
+        timeout: 30_000,
+      },
 })

@@ -451,8 +451,12 @@ export function Step2Scope({ onValidityChange, registerSubmitHandler }: Step2Sco
               >
                 <span className="text-[#f8fafc]">{row.label}</span>
                 {row.ok ? (
-                  <span className="inline-flex items-center gap-1 font-medium text-[#34d399]">
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />✓
+                  <span className="inline-flex items-center gap-1.5 text-right font-medium text-[#34d399]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>✓</span>
+                    <span className="text-[11px] font-normal text-[#94a3b8]">
+                      Client-side check · server validation is authoritative
+                    </span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 font-medium text-[#94a3b8]">

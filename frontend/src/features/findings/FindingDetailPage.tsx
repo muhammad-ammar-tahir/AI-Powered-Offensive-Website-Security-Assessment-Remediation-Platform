@@ -1,16 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  AlertTriangle,
-  ArrowLeft,
-  History,
-  Lock,
-  RefreshCw,
-  RotateCcw,
-  ShieldCheck,
-  Sparkles,
-  UserPlus,
-} from 'lucide-react'
+import { ArrowLeft, History, Lock, RefreshCw, ShieldCheck, Sparkles, UserPlus } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -18,6 +8,7 @@ import { AiAdvisoryLabel } from '@/components/shared/AiAdvisoryLabel'
 import { ConfidenceBadge, type ConfidenceLevel } from '@/components/shared/ConfidenceBadge'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { CopyableId } from '@/components/shared/CopyableId'
+import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { SeverityBadge } from '@/components/shared/SeverityBadge'
 import { Badge } from '@/components/ui/badge'
@@ -120,22 +111,12 @@ export function FindingDetailPage() {
 
   if (findingQuery.error || !findingQuery.data) {
     return (
-      <div
-        role="alert"
-        className="flex flex-col items-center justify-center rounded-xl border border-[#ef4444]/40 bg-[#0f172a] px-6 py-10 text-center"
-      >
-        <AlertTriangle className="h-6 w-6 text-[#ef4444]" aria-hidden="true" />
-        <h2 className="mt-3 text-base font-semibold text-[#f8fafc]">Finding not found</h2>
-        <p className="mt-1 font-mono text-xs text-[#94a3b8]">FINDING_DETAIL_FETCH_FAILED</p>
-        <Button
-          type="button"
-          onClick={() => void findingQuery.refetch()}
-          className="mt-4 bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
-        >
-          <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
-          Retry
-        </Button>
-      </div>
+      <ErrorPanel
+        title="Finding not found"
+        code="FINDING_DETAIL_FETCH_FAILED"
+        error={findingQuery.error}
+        onRetry={() => void findingQuery.refetch()}
+      />
     )
   }
 

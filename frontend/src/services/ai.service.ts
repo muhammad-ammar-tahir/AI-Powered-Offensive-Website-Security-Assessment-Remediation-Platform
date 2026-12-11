@@ -19,7 +19,7 @@ export interface AiConnectionTestResult {
 
 export const aiService = {
   async getConfig(): Promise<AiProviderConfig> {
-    if (isDemo) return DEMO_AI_CONFIG
+    if (isDemo) return { ...DEMO_AI_CONFIG, _demo: true } as AiProviderConfig & { _demo: true }
     const { data } = await apiClient.get<AiProviderConfig>('/ai/config')
     return data
   },
@@ -37,7 +37,8 @@ export const aiService = {
         updatedAt: new Date().toISOString(),
         redactionPolicy: payload.redactionPolicy,
         enabled: payload.enabled,
-      }
+        _demo: true,
+      } as AiProviderConfig & { _demo: true }
     }
     const { data } = await apiClient.put<AiProviderConfig>('/ai/config', payload)
     return data
@@ -49,7 +50,8 @@ export const aiService = {
         ok: true,
         latencyMs: 142,
         message: 'Provider reachable using stored credential',
-      }
+        _demo: true,
+      } as AiConnectionTestResult & { _demo: true }
     }
     const { data } = await apiClient.post<AiConnectionTestResult>('/ai/config/test')
     return data

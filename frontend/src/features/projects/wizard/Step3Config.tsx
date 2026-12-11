@@ -12,7 +12,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { SCANNER_MODULE_GROUPS } from '@/features/projects/wizard/scanner-modules'
 import { useWizard } from '@/features/projects/wizard/wizard-context'
-import { AssessmentConfigFormSchema, type AssessmentConfigFormValues } from '@/lib/zod-schemas'
+import { AssessmentConfigSchema, type AssessmentConfigValues } from '@/lib/zod-schemas'
 import { cn } from '@/lib/utils'
 
 interface Step3ConfigProps {
@@ -29,8 +29,8 @@ export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3Co
     setValue,
     handleSubmit,
     formState: { errors, isValid },
-  } = useForm<AssessmentConfigFormValues>({
-    resolver: zodResolver(AssessmentConfigFormSchema),
+  } = useForm<AssessmentConfigValues>({
+    resolver: zodResolver(AssessmentConfigSchema),
     mode: 'onChange',
     defaultValues: state.config,
   })
@@ -38,9 +38,9 @@ export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3Co
   const depth = watch('depth')
   const profile = watch('profile')
   const modules = watch('modules')
-  const maxConcurrency = watch('maxConcurrency')
-  const maxDurationMinutes = watch('maxDurationMinutes')
-  const requestsPerSecond = watch('requestsPerSecond')
+  const concurrency = watch('concurrency')
+  const durationSeconds = watch('durationSeconds')
+  const rateLimit = watch('rateLimit')
 
   const requiresApprovalAck = profile === 'active' || depth === 'deep'
 
@@ -55,9 +55,9 @@ export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3Co
         depth: values.depth ?? 'blackbox',
         profile: values.profile ?? 'passive',
         modules: (values.modules ?? []).filter((m): m is string => Boolean(m)),
-        maxConcurrency: values.maxConcurrency ?? 4,
-        maxDurationMinutes: values.maxDurationMinutes ?? 60,
-        requestsPerSecond: values.requestsPerSecond ?? 20,
+        concurrency: values.concurrency ?? 4,
+        durationSeconds: values.durationSeconds ?? 3600,
+        rateLimit: values.rateLimit ?? 20,
       })
     })
     return () => subscription.unsubscribe()
@@ -284,29 +284,29 @@ export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3Co
             <StepperRow
               label="Max Concurrency"
               unit="workers"
-              value={maxConcurrency}
+              value={concurrency}
               min={1}
               max={20}
               step={1}
-              onChange={(v) => setValue('maxConcurrency', v, { shouldValidate: true })}
+              onChange={(v) => setValue('concurrency', v, { shouldValidate: true })}
             />
             <StepperRow
               label="Max Duration"
-              unit="min"
-              value={maxDurationMinutes}
-              min={5}
-              max={480}
-              step={15}
-              onChange={(v) => setValue('maxDurationMinutes', v, { shouldValidate: true })}
+              unit={`s (${Math.round(durationSeconds / 60)} min)`}
+              value={durationSeconds}
+              min={300}
+              max={28800}
+              step={900}
+              onChange={(v) => setValue('durationSeconds', v, { shouldValidate: true })}
             />
             <StepperRow
               label="Rate Limit"
               unit="req/s"
-              value={requestsPerSecond}
+              value={rateLimit}
               min={1}
               max={200}
               step={5}
-              onChange={(v) => setValue('requestsPerSecond', v, { shouldValidate: true })}
+              onChange={(v) => setValue('rateLimit', v, { shouldValidate: true })}
             />
           </CardContent>
         </Card>

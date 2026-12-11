@@ -36,7 +36,15 @@ function ForbiddenView() {
 
 export function ProtectedRoute({ requiredRole, children }: ProtectedRouteProps) {
   const location = useLocation()
-  const { currentUser, isAuthenticated } = useAuth()
+  const { currentUser, isAuthenticated, isInitializing } = useAuth()
+
+  if (isInitializing) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#090d16] text-xs text-[#94a3b8]">
+        Verifying session…
+      </div>
+    )
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />
