@@ -25,6 +25,12 @@ class ScanDepth(enum.StrEnum):
     DEEP = "deep"
 
 
+class ScanExecutionMode(enum.StrEnum):
+    ORCHESTRATION_TEST = "orchestration_test"
+    SIMULATION = "simulation"
+    REAL = "real"
+
+
 class ScanProfileName(enum.StrEnum):
     PASSIVE = "passive"
     ACTIVE = "active"

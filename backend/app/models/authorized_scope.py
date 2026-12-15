@@ -23,7 +23,14 @@ class AuthorizedScope(UUIDTimestampMixin, Base):
     cidrs: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     ports: Mapped[list[int]] = mapped_column(JSONB, nullable=False, default=list)
     paths: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    allow_private: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    revision: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
     approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    approved_url_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     approved_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),

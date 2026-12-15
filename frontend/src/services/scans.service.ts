@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/api-client'
-import { NotFoundError, ValidationError } from '@/lib/errors'
+import { demoArray, isDemoMode } from '@/lib/demo'
+import { NotFoundError, NotImplementedError, ValidationError } from '@/lib/errors'
 import { AssessmentConfigSchema } from '@/lib/zod-schemas'
 import { DEMO_SCAN_ARTIFACTS, DEMO_SCAN_EVENTS, DEMO_SCAN_JOBS, isDemo } from '@/mocks/demo-data'
 import type { AssessmentConfig, ScanArtifact, ScanEvent, ScanJob } from '@/types/domain'
@@ -7,6 +8,7 @@ import type { AssessmentConfig, ScanArtifact, ScanEvent, ScanJob } from '@/types
 export interface CreateScanInput {
   projectId: string
   assessmentConfig?: AssessmentConfig | null
+  executionMode?: ScanJob['execution_mode']
 }
 
 interface BackendScanJob {
@@ -16,6 +18,7 @@ interface BackendScanJob {
   depth: ScanJob['depth']
   profile: ScanJob['profile']
   status: ScanJob['status']
+  execution_mode?: ScanJob['execution_mode']
   stage: string
   started_at?: string | null
   startedAt?: string | null
@@ -23,13 +26,16 @@ interface BackendScanJob {
   finishedAt?: string | null
   created_at?: string
   progress: number
+  result_summary?: ScanJob['result_summary']
 }
 
 interface BackendScanEvent {
   id?: string
+  event_id?: string
   job_id?: string
   jobId?: string
   timestamp: string
+  created_at?: string
   scanner: string
   level: ScanEvent['level']
   message: string
@@ -42,25 +48,25 @@ function mapScanJob(raw: BackendScanJob): ScanJob {
     depth: raw.depth,
     profile: raw.profile,
     status: raw.status,
+    execution_mode: raw.execution_mode ?? 'simulation',
     stage: raw.stage,
     startedAt: raw.startedAt ?? raw.started_at ?? raw.created_at ?? new Date().toISOString(),
     finishedAt: raw.finishedAt ?? raw.finished_at ?? null,
     progress: raw.progress,
+    result_summary: raw.result_summary ?? null,
   }
 }
 
 function mapScanEvent(raw: BackendScanEvent): ScanEvent {
   return {
+    event_id: raw.event_id ?? raw.id,
     jobId: raw.jobId ?? raw.job_id ?? '',
     timestamp: raw.timestamp,
+    created_at: raw.created_at ?? raw.timestamp,
     scanner: raw.scanner,
     level: raw.level,
     message: raw.message,
   }
-}
-
-function demoArray<T>(items: T[]): T[] & { _demo: true } {
-  return Object.assign([...items], { _demo: true as const })
 }
 
 export const scansService = {
@@ -97,6 +103,9 @@ export const scansService = {
     }
 
     if (isDemo) {
+      if (!isDemoMode) {
+        throw new NotImplementedError('Demo scan creation requires VITE_DEMO_MODE=true')
+      }
       const job: ScanJob = {
         id: `scn-${Date.now().toString(36)}`,
         projectId: input.projectId,
@@ -111,11 +120,12 @@ export const scansService = {
       return { ...job, _demo: true } as ScanJob & { _demo: true }
     }
     const isRisky = parsed.data.depth === 'deep' || parsed.data.profile === 'active'
+    const executionMode = input.executionMode ?? 'orchestration_test'
     const { data } = await apiClient.post<
-      BackendScanJob | { job_id: string; status: ScanJob['status'] }
+      BackendScanJob | { job_id: string; status: ScanJob['status']; execution_mode?: ScanJob['execution_mode'] }
     >(
       `/projects/${input.projectId}/scans`,
-      { ...parsed.data, acknowledgeRisk: isRisky },
+      { ...parsed.data, acknowledgeRisk: isRisky, execution_mode: executionMode },
       isRisky ? { headers: { 'X-Confirm-Risky': 'yes' } } : undefined,
     )
     if ('job_id' in data) {
@@ -125,6 +135,7 @@ export const scansService = {
         depth: parsed.data.depth,
         profile: parsed.data.profile,
         status: data.status,
+        execution_mode: data.execution_mode ?? executionMode,
         stage: 'queued',
         startedAt: new Date().toISOString(),
         finishedAt: null,
@@ -136,6 +147,9 @@ export const scansService = {
 
   async abort(scanId: string): Promise<ScanJob> {
     if (isDemo) {
+      if (!isDemoMode) {
+        throw new NotImplementedError('Demo scan cancellation requires VITE_DEMO_MODE=true')
+      }
       const existing = DEMO_SCAN_JOBS.find((j) => j.id === scanId)
       if (!existing) throw new NotFoundError(`Scan ${scanId} not found`)
       return {
@@ -150,15 +164,40 @@ export const scansService = {
     return mapScanJob(data)
   },
 
+  async getEventsPage(
+    scanId: string,
+    cursor?: string | null,
+  ): Promise<{ events: ScanEvent[]; nextCursor: string | null }> {
+    if (isDemo) {
+      return {
+        events: demoArray(DEMO_SCAN_EVENTS.filter((e) => e.jobId === scanId)),
+        nextCursor: null,
+      }
+    }
+    const { data } = await apiClient.get<
+      { events: BackendScanEvent[]; next_cursor?: string | null } | BackendScanEvent[]
+    >(`/scans/${scanId}`, cursor ? { params: { cursor } } : undefined)
+    const rawEvents = Array.isArray(data) ? data : data.events
+    const nextCursor = Array.isArray(data) ? null : (data.next_cursor ?? null)
+    return {
+      events: rawEvents.map(mapScanEvent),
+      nextCursor,
+    }
+  },
+
   async getEvents(scanId: string): Promise<ScanEvent[]> {
     if (isDemo) {
-      return demoArray(DEMO_SCAN_EVENTS.filter((e) => e.jobId === scanId || scanId === 'scn-8492'))
+      return demoArray(DEMO_SCAN_EVENTS.filter((e) => e.jobId === scanId))
     }
-    const { data } = await apiClient.get<{ events: BackendScanEvent[] } | BackendScanEvent[]>(
-      `/scans/${scanId}`,
-    )
-    const events = Array.isArray(data) ? data : data.events
-    return events.map(mapScanEvent)
+    const all: ScanEvent[] = []
+    let cursor: string | null = null
+    for (let page = 0; page < 50; page += 1) {
+      const res = await this.getEventsPage(scanId, cursor)
+      all.push(...res.events)
+      if (!res.nextCursor) break
+      cursor = res.nextCursor
+    }
+    return all
   },
 
   async getArtifacts(scanId: string): Promise<ScanArtifact[]> {

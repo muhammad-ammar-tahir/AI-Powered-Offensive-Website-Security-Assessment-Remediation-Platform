@@ -30,6 +30,7 @@ export const handlers = [
   http.post('*/api/auth/refresh', () =>
     HttpResponse.json({ accessToken: 'jwt-token-refreshed', user: DEMO_USER }, { status: 200 }),
   ),
+  http.post('*/api/auth/logout', () => HttpResponse.json({ detail: 'Logged out' }, { status: 200 })),
 
   // Projects
   http.get('*/api/projects', () => HttpResponse.json(DEMO_PROJECTS, { status: 200 })),

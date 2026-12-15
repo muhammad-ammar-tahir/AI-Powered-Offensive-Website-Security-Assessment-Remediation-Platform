@@ -1,8 +1,6 @@
 import uuid
-from pathlib import Path
 
 import pytest
-from dotenv import dotenv_values
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -10,19 +8,10 @@ from app.models import Base, Project
 from app.models.enums import ProjectStatus
 
 
-def _get_test_database_url() -> str:
-    env_test_path = Path(__file__).resolve().parent.parent / ".env.test"
-    values = dotenv_values(env_test_path)
-    url = values.get("DATABASE_URL")
-    if not url:
-        raise RuntimeError(f"DATABASE_URL must be set in {env_test_path}")
-    return url
-
-
 @pytest.mark.asyncio
-async def test_db_smoke_create_insert_read_drop_schema() -> None:
+async def test_db_smoke_create_insert_read_drop_schema(test_database_url: str) -> None:
     """Create tables in an isolated test schema, insert + read a Project, then drop schema."""
-    database_url = _get_test_database_url()
+    database_url = test_database_url
     test_schema = f"test_smoke_{uuid.uuid4().hex[:12]}"
 
     sync_engine = create_engine(database_url)

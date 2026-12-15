@@ -129,10 +129,14 @@ export function useWebSocket({
         }
       }
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (cancelled) return
-        hadDisconnectedRef.current = true
         setStatus('disconnected')
+        // Do not reconnect on authentication/authorization failures (4401/4403/1008)
+        if (event.code === 4401 || event.code === 4403 || event.code === 1008) {
+          return
+        }
+        hadDisconnectedRef.current = true
         const delayMs = Math.min(1000 * 2 ** attemptRef.current, 30_000)
         attemptRef.current += 1
         setReconnectAttempt(attemptRef.current)

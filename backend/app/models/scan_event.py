@@ -13,6 +13,12 @@ class ScanEvent(UUIDTimestampMixin, Base):
 
     __tablename__ = "scan_events"
 
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        default=uuid.uuid4,
+        nullable=False,
+        unique=True,
+    )
     job_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("scan_jobs.id", ondelete="CASCADE"),

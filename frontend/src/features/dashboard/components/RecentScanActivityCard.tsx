@@ -1,6 +1,7 @@
 import { ChevronRight, Radar } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
+import { ExecutionModeBadge } from '@/components/shared/ExecutionModeBadge'
 import { StatusPill } from '@/components/shared/StatusPill'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -58,6 +59,7 @@ export function RecentScanActivityCard({ scans, projects }: RecentScanActivityCa
                         >
                           {scan.depth}
                         </Badge>
+                        <ExecutionModeBadge mode={scan.execution_mode} />
                       </div>
                       <p className="mt-0.5 truncate text-xs text-[#94a3b8]">
                         <span className="font-mono">{scan.id}</span> · {scan.stage}

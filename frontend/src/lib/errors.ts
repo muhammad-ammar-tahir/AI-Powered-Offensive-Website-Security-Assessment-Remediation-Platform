@@ -46,6 +46,13 @@ export class ServerError extends HttpError {
   }
 }
 
+export class NotImplementedError extends HttpError {
+  constructor(message = 'Not implemented') {
+    super(501, message)
+    this.name = 'NotImplementedError'
+  }
+}
+
 export function mapHttpError(status: number, data?: unknown, fallbackMessage?: string): HttpError {
   const payload = (data && typeof data === 'object' ? data : {}) as {
     message?: string

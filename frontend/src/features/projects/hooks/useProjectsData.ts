@@ -1,9 +1,4 @@
-import { useQueries, useQuery } from '@tanstack/react-query'
-
-import { queryKeys } from '@/lib/query-keys'
-import { findingsService } from '@/services/findings.service'
-import { projectsService } from '@/services/projects.service'
-import { scansService } from '@/services/scans.service'
+import { useProjectQueries } from '@/hooks/useProjectQueries'
 import type {
   AssessmentConfig,
   AuthorizedScope,
@@ -22,45 +17,20 @@ export interface ProjectRow {
 }
 
 export function useProjectsData() {
-  const projectsQuery = useQuery({
-    queryKey: queryKeys.projects.list(),
-    queryFn: () => projectsService.list(),
-  })
+  const {
+    projects,
+    scans,
+    findings,
+    scopeByProjectId,
+    configByProjectId,
+    isLoading,
+    error,
+    refetchAll,
+  } = useProjectQueries({ includeAssessmentConfigs: true })
 
-  const scansQuery = useQuery({
-    queryKey: queryKeys.scans.list(),
-    queryFn: () => scansService.list(),
-  })
-
-  const findingsQuery = useQuery({
-    queryKey: queryKeys.findings.list(),
-    queryFn: () => findingsService.list(),
-  })
-
-  const projects = projectsQuery.data ?? []
-
-  const scopeQueries = useQueries({
-    queries: projects.map((project) => ({
-      queryKey: queryKeys.projects.scope(project.id),
-      queryFn: () => projectsService.getScope(project.id),
-      enabled: projects.length > 0,
-    })),
-  })
-
-  const configQueries = useQueries({
-    queries: projects.map((project) => ({
-      queryKey: queryKeys.projects.assessmentConfig(project.id),
-      queryFn: () => projectsService.getAssessmentConfig(project.id),
-      enabled: projects.length > 0,
-    })),
-  })
-
-  const scans = scansQuery.data ?? []
-  const findings = findingsQuery.data ?? []
-
-  const rows: ProjectRow[] = projects.map((project, idx) => {
-    const scope = scopeQueries[idx]?.data
-    const assessmentConfig = configQueries[idx]?.data ?? null
+  const rows: ProjectRow[] = projects.map((project) => {
+    const scope = scopeByProjectId.get(project.id)
+    const assessmentConfig = configByProjectId.get(project.id) ?? null
     const projectScans = scans
       .filter((s) => s.projectId === project.id)
       .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
@@ -87,16 +57,6 @@ export function useProjectsData() {
       severityCounts,
     }
   })
-
-  const isLoading = projectsQuery.isLoading || scansQuery.isLoading || findingsQuery.isLoading
-  const error = projectsQuery.error ?? scansQuery.error ?? findingsQuery.error ?? null
-
-  const refetchAll = () => {
-    void projectsQuery.refetch()
-    void scansQuery.refetch()
-    void findingsQuery.refetch()
-    scopeQueries.forEach((q) => void q.refetch())
-  }
 
   return {
     rows,

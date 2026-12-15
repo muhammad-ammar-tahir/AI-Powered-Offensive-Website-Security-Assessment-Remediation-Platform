@@ -1,4 +1,9 @@
+import fs from 'node:fs'
 import { defineConfig } from '@playwright/test'
+
+const chromiumPath =
+  process.env.CHROMIUM_PATH?.trim() ||
+  (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -6,10 +11,21 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4173',
     headless: true,
-    launchOptions: {
-      executablePath: '/usr/bin/chromium',
-    },
+    launchOptions: chromiumPath ? { executablePath: chromiumPath } : undefined,
   },
+  projects: [
+    {
+      name: 'demo',
+      testDir: './tests/e2e/demo',
+    },
+    {
+      name: 'integration',
+      testDir: './tests/e2e/integration',
+      use: {
+        baseURL: process.env.E2E_LIVE_URL?.trim() || 'http://127.0.0.1:5173',
+      },
+    },
+  ],
   webServer: process.env.E2E_LIVE_URL
     ? undefined
     : {

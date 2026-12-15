@@ -110,7 +110,7 @@ describe('Assessment configuration persistence & scan launch payload', () => {
     expect(postMock).toHaveBeenNthCalledWith(
       2,
       '/projects/prj-900/scans',
-      { ...config, acknowledgeRisk: true },
+      { ...config, acknowledgeRisk: true, execution_mode: 'orchestration_test' },
       { headers: { 'X-Confirm-Risky': 'yes' } },
     )
     expect(scanJob.depth).toBe('deep')

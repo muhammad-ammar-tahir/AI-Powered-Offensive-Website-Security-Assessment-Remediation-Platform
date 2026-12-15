@@ -44,6 +44,15 @@ export interface AuthorizedScope {
 export type ScanDepth = 'blackbox' | 'deep'
 export type ScanProfile = 'passive' | 'active' | 'custom'
 export type ScanJobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'aborted'
+export type ScanExecutionMode = 'orchestration_test' | 'simulation' | 'real'
+
+export interface ScanResultSummary {
+  mode: ScanExecutionMode
+  findings_count: number
+  is_security_assessment: boolean
+  result_label?: string
+  error?: string
+}
 
 export interface AssessmentConfig {
   depth: ScanDepth
@@ -60,17 +69,21 @@ export interface ScanJob {
   depth: ScanDepth
   profile: ScanProfile
   status: ScanJobStatus
+  execution_mode?: ScanExecutionMode
   stage: string
   startedAt: string
   finishedAt: string | null
   progress: number
+  result_summary?: ScanResultSummary | null
 }
 
 export type ScanEventLevel = 'info' | 'warn' | 'error'
 
 export interface ScanEvent {
+  event_id?: string
   jobId: string
   timestamp: string
+  created_at?: string
   scanner: string
   level: ScanEventLevel
   message: string

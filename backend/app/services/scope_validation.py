@@ -1,70 +1,14 @@
-import asyncio
 import ipaddress
-import socket
-from collections.abc import Callable
 from urllib.parse import urlparse
 
 from app.schemas.projects import ScopeCheckResult, ScopeValidationResponse
-
-BLOCKED_IPV4_NETS = (
-    ipaddress.ip_network("127.0.0.0/8"),
-    ipaddress.ip_network("169.254.0.0/16"),
-    ipaddress.ip_network("0.0.0.0/8"),
-    ipaddress.ip_network("224.0.0.0/4"),
+from app.security.scope_policy import (
+    DNSResolver,
+    classify_ip,
+    classify_network,
+    default_dns_resolver,
+    resolve_targets,
 )
-
-BLOCKED_IPV6_NETS = (
-    ipaddress.ip_network("::1/128"),
-    ipaddress.ip_network("fe80::/10"),
-    ipaddress.ip_network("::/128"),
-    ipaddress.ip_network("ff00::/8"),
-)
-
-PRIVATE_IPV4_NETS = (
-    ipaddress.ip_network("10.0.0.0/8"),
-    ipaddress.ip_network("172.16.0.0/12"),
-    ipaddress.ip_network("192.168.0.0/16"),
-)
-
-PRIVATE_IPV6_NETS = (ipaddress.ip_network("fc00::/7"),)
-
-DNSResolver = Callable[[str], list[str]]
-
-
-def default_dns_resolver(hostname: str) -> list[str]:
-    """Resolve hostname to unique IP strings using system DNS."""
-    infos = socket.getaddrinfo(hostname, None, proto=socket.IPPROTO_TCP)
-    ips: list[str] = []
-    for info in infos:
-        sockaddr = info[4]
-        ip_str = str(sockaddr[0])
-        if ip_str not in ips:
-            ips.append(ip_str)
-    return ips
-
-
-def _is_blocked_network(net: ipaddress.IPv4Network | ipaddress.IPv6Network) -> bool:
-    if isinstance(net, ipaddress.IPv4Network):
-        return any(net.overlaps(blocked) for blocked in BLOCKED_IPV4_NETS)
-    return any(net.overlaps(blocked) for blocked in BLOCKED_IPV6_NETS)
-
-
-def _is_private_network(net: ipaddress.IPv4Network | ipaddress.IPv6Network) -> bool:
-    if isinstance(net, ipaddress.IPv4Network):
-        return any(net.overlaps(priv) for priv in PRIVATE_IPV4_NETS)
-    return any(net.overlaps(priv) for priv in PRIVATE_IPV6_NETS)
-
-
-def _is_blocked_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    if isinstance(ip_obj, ipaddress.IPv4Address):
-        return any(ip_obj in blocked for blocked in BLOCKED_IPV4_NETS)
-    return any(ip_obj in blocked for blocked in BLOCKED_IPV6_NETS)
-
-
-def _is_private_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    if isinstance(ip_obj, ipaddress.IPv4Address):
-        return any(ip_obj in priv for priv in PRIVATE_IPV4_NETS)
-    return any(ip_obj in priv for priv in PRIVATE_IPV6_NETS)
 
 
 class ScopeValidationService:
@@ -107,9 +51,10 @@ class ScopeValidationService:
                 invalid_cidrs.append(cleaned)
                 continue
 
-            if _is_blocked_network(net):
+            net_class = classify_network(net)
+            if net_class == "blocked":
                 blocked_cidr_hits.append(cleaned)
-            elif _is_private_network(net) and not allow_private:
+            elif net_class == "private" and not allow_private:
                 private_cidr_hits.append(cleaned)
 
         if invalid_cidrs:
@@ -162,7 +107,7 @@ class ScopeValidationService:
 
         for domain in target_domains:
             try:
-                resolved_ips = await asyncio.to_thread(self._resolver, domain)
+                resolved_ips = await resolve_targets(domain, self._resolver)
             except OSError:
                 dns_failures.append(domain)
                 continue
@@ -172,10 +117,10 @@ class ScopeValidationService:
                 continue
 
             for ip_str in resolved_ips:
-                ip_obj = ipaddress.ip_address(ip_str)
-                if _is_blocked_ip(ip_obj):
+                ip_class = classify_ip(ipaddress.ip_address(ip_str))
+                if ip_class == "blocked":
                     dns_blocked_ips.append(f"{domain}->{ip_str}")
-                elif _is_private_ip(ip_obj) and not allow_private:
+                elif ip_class == "private" and not allow_private:
                     dns_private_ips.append(f"{domain}->{ip_str}")
 
         if dns_failures:

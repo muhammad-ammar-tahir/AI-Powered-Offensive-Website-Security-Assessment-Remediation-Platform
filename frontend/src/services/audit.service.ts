@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client'
+import { demoArray } from '@/lib/demo'
 import { DEMO_AUDIT_LOGS, isDemo } from '@/mocks/demo-data'
 import type { AuditLog, AuditResult } from '@/types/domain'
 
@@ -18,10 +19,6 @@ interface BackendAuditLog {
   ip: string
   result: AuditResult
   details?: Record<string, unknown> | null
-}
-
-function demoArray<T>(items: T[]): T[] & { _demo: true } {
-  return Object.assign([...items], { _demo: true as const })
 }
 
 export const auditService = {

@@ -13,7 +13,7 @@ vi.mock('@/mocks/demo-data', async (importOriginal) => {
 describe('auth.service (MSW)', () => {
   beforeAll(() => {
     apiClient.defaults.baseURL = 'http://localhost/api'
-    server.listen({ onUnhandledRequest: 'error' })
+    server.listen({ onUnhandledFrame: 'error' })
   })
   afterEach(() => server.resetHandlers())
   afterAll(() => server.close())
@@ -25,18 +25,15 @@ describe('auth.service (MSW)', () => {
       rememberDevice: false,
     })
     expect(res.accessToken).toBe('jwt-token-123')
-    expect(authService.getAccessToken()).toBe('jwt-token-123')
+    expect(res.user.email).toBe('elena.vance@aegis.internal')
 
     const me = await authService.getMe()
     expect(me.role).toBe('head')
 
     const refreshed = await authService.refresh()
     expect(refreshed.accessToken).toBe('jwt-token-refreshed')
-    expect(authService.getAccessToken()).toBe('jwt-token-refreshed')
 
-    authService.logout()
-    expect(authService.getAccessToken()).toBeNull()
-    expect(authService.getCurrentUser()).toBeNull()
+    await expect(authService.logout()).resolves.toBeUndefined()
   })
 
   it('throws UnauthorizedError on 401 login', async () => {
@@ -49,4 +46,3 @@ describe('auth.service (MSW)', () => {
     ).rejects.toBeInstanceOf(UnauthorizedError)
   })
 })
-

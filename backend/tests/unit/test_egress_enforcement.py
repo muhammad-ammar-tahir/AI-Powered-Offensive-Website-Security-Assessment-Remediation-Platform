@@ -1,16 +1,15 @@
 import ipaddress
 import uuid
 from collections.abc import AsyncGenerator
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
 import pytest_asyncio
-from dotenv import dotenv_values
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.core.config import get_settings
 from app.models import Base, Project, ScanArtifact, ScanJob
 from app.models.enums import ProjectStatus, ScanDepth, ScanProfileName, ScanStatus
 from app.services import worker_supervisor
@@ -29,15 +28,6 @@ from app.services.worker_supervisor import (
     SupervisorService,
     supervisor_app,
 )
-
-
-def _get_test_database_url() -> str:
-    env_test_path = Path(__file__).resolve().parent.parent / ".env.test"
-    values = dotenv_values(env_test_path)
-    url = values.get("DATABASE_URL")
-    if not url:
-        raise RuntimeError(f"DATABASE_URL must be set in {env_test_path}")
-    return url
 
 
 def _simulate_curl_against_ruleset(ruleset: str, dest_ip: str, dest_port: int) -> int:
@@ -68,8 +58,10 @@ def _simulate_curl_against_ruleset(ruleset: str, dest_ip: str, dest_port: int) -
 
 
 @pytest_asyncio.fixture
-async def egress_db() -> AsyncGenerator[tuple[AsyncSession, ScanJob], None]:
-    database_url = _get_test_database_url()
+async def egress_db(
+    test_database_url: str,
+) -> AsyncGenerator[tuple[AsyncSession, ScanJob, async_sessionmaker[AsyncSession], str]]:
+    database_url = test_database_url
     test_schema = f"test_egress_{uuid.uuid4().hex[:12]}"
 
     sync_engine = create_engine(database_url)
@@ -111,10 +103,19 @@ async def egress_db() -> AsyncGenerator[tuple[AsyncSession, ScanJob], None]:
             status=ScanStatus.QUEUED,
             stage="queued",
             progress=0,
+            scope_snapshot={
+                "project_url": "https://target.example.com",
+                "domains": ["target.example.com"],
+                "cidrs": [],
+                "ports": [443],
+                "paths": ["/"],
+                "allow_private": False,
+                "approved": True,
+            },
         )
         session.add(job)
-        await session.flush()
-        yield session, job
+        await session.commit()
+        yield session, job, session_factory, test_schema
 
     await async_engine.dispose()
     cleanup_engine = create_engine(database_url)
@@ -161,10 +162,23 @@ async def test_preflight_refuses_out_of_scope_redirect_and_bad_dns() -> None:
 
 @pytest.mark.asyncio
 async def test_egress_enforcement_blocks_loopback_and_unapproved_allows_approved(
-    egress_db: tuple[AsyncSession, ScanJob],
+    egress_db: tuple[AsyncSession, ScanJob, async_sessionmaker[AsyncSession], str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    db, job = egress_db
+    db, job, session_factory, test_schema = egress_db
+
+    class _SchemaSessionCtx:
+        def __init__(self) -> None:
+            self._ctx = session_factory()
+            self._session: AsyncSession | None = None
+
+        async def __aenter__(self) -> AsyncSession:
+            self._session = await self._ctx.__aenter__()
+            await self._session.execute(text(f'SET search_path TO "{test_schema}"'))
+            return self._session
+
+        async def __aexit__(self, *args: object) -> None:
+            await self._ctx.__aexit__(*args)
 
     def ok_dns(_host: str) -> list[str]:
         return ["93.184.216.34"]
@@ -185,26 +199,22 @@ async def test_egress_enforcement_blocks_loopback_and_unapproved_allows_approved
         docker_client=mock_docker,
         egress_enforcer=enforcer,
         firewall_client=mock_fw,
+        session_factory=_SchemaSessionCtx,
     )
     monkeypatch.setattr(worker_supervisor, "get_supervisor_service", lambda: svc)
 
     spec = ContainerSpawnRequest(
-        image="scanner-base:latest",
-        command=["curl", "-sS", "https://93.184.216.34"],
-        network_mode="scanner-egress",
         job_id=str(job.id),
-        scope=ScopeTarget(
-            project_url="https://target.example.com",
-            domains=["target.example.com"],
-            cidrs=[],
-            ports=[443],
-            paths=["/"],
-        ),
+        command=["curl", "-sS", "https://93.184.216.34"],
     )
 
     transport = httpx.ASGITransport(app=supervisor_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://supervisor") as client:
-        resp = await client.post("/containers", json=spec.model_dump())
+        resp = await client.post(
+            "/containers",
+            json=spec.model_dump(),
+            headers={"X-Service-Token": get_settings().SERVICE_AUTH_SECRET},
+        )
 
     assert resp.status_code == 201
     body = resp.json()

@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AuthorizedScope, Project, ScanProfile
+from app.models import AuthorizedScope, Project, ProjectMember, ScanProfile
 from app.models.enums import ProjectStatus, ScanDepth, ScanProfileName
 
 
@@ -20,9 +20,21 @@ class ProjectRepository:
         environment: str | None = None,
         status: ProjectStatus | None = None,
         search: str | None = None,
+        accessible_user_id: uuid.UUID | None = None,
     ) -> tuple[list[Project], int]:
         stmt = select(Project)
         count_stmt = select(func.count()).select_from(Project)
+
+        if accessible_user_id is not None:
+            member_subq = select(ProjectMember.project_id).where(
+                ProjectMember.user_id == accessible_user_id
+            )
+            access_cond = or_(
+                Project.owner_id == accessible_user_id,
+                Project.id.in_(member_subq),
+            )
+            stmt = stmt.where(access_cond)
+            count_stmt = count_stmt.where(access_cond)
 
         if environment:
             stmt = stmt.where(Project.environment == environment)
@@ -89,6 +101,7 @@ class ProjectRepository:
         cidrs: list[str],
         ports: list[int],
         paths: list[str],
+        allow_private: bool = False,
     ) -> AuthorizedScope:
         scope = await ProjectRepository.get_scope(db, project_id)
         if scope is None:
@@ -98,7 +111,10 @@ class ProjectRepository:
                 cidrs=cidrs,
                 ports=ports,
                 paths=paths,
+                allow_private=allow_private,
+                revision=1,
                 approved=False,
+                approved_url_fingerprint=None,
             )
             db.add(scope)
         else:
@@ -106,9 +122,12 @@ class ProjectRepository:
             scope.cidrs = cidrs
             scope.ports = ports
             scope.paths = paths
+            scope.allow_private = allow_private
+            scope.revision += 1
             scope.approved = False
             scope.approved_by = None
             scope.approved_at = None
+            scope.approved_url_fingerprint = None
         await db.flush()
         return scope
 
@@ -119,10 +138,15 @@ class ProjectRepository:
         scope: AuthorizedScope,
         approved_by: uuid.UUID,
         approved_at: datetime,
+        allow_private: bool,
+        approved_url_fingerprint: str,
     ) -> AuthorizedScope:
         scope.approved = True
         scope.approved_by = approved_by
         scope.approved_at = approved_at
+        scope.allow_private = allow_private
+        scope.approved_url_fingerprint = approved_url_fingerprint
+        scope.revision += 1
         await db.flush()
         return scope
 

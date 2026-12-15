@@ -13,7 +13,7 @@ vi.mock('@/mocks/demo-data', async (importOriginal) => {
 describe('findings.service (MSW)', () => {
   beforeAll(() => {
     apiClient.defaults.baseURL = 'http://localhost/api'
-    server.listen({ onUnhandledRequest: 'error' })
+    server.listen({ onUnhandledFrame: 'error' })
   })
   afterEach(() => server.resetHandlers())
   afterAll(() => server.close())

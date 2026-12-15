@@ -2,11 +2,9 @@ import json
 import uuid
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
 import redis
-from dotenv import dotenv_values
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -21,20 +19,12 @@ from app.models.enums import ProjectStatus, ScanDepth, ScanProfileName, ScanStat
 from app.services.scan_state import build_event_envelope, scan_channel
 
 
-def _get_test_database_url() -> str:
-    env_test_path = Path(__file__).resolve().parent.parent / ".env.test"
-    values = dotenv_values(env_test_path)
-    url = values.get("DATABASE_URL")
-    if not url:
-        raise RuntimeError(f"DATABASE_URL must be set in {env_test_path}")
-    return url
-
-
 @pytest.fixture
 def ws_env(
+    test_database_url: str,
     monkeypatch: pytest.MonkeyPatch,
-) -> Generator[dict[str, str], None, None]:
-    database_url = _get_test_database_url()
+) -> Generator[dict[str, str]]:
+    database_url = test_database_url
     test_schema = f"test_ws_{uuid.uuid4().hex[:12]}"
 
     sync_engine = create_engine(database_url)
@@ -149,7 +139,6 @@ def ws_env(
             await self._ctx.__aexit__(*args)
 
     monkeypatch.setattr(ws_router_mod, "AsyncSessionLocal", _SchemaSessionCtx)
-    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:6379/0")
     get_settings.cache_clear()
 
     yield ids
@@ -193,7 +182,7 @@ def test_ws_relays_redis_events_and_heartbeat(
     client = TestClient(app)
     client.cookies.set("session", ws_env["head_token"])
 
-    r_sync = redis.Redis.from_url("redis://127.0.0.1:6379/0", decode_responses=True)
+    r_sync = redis.Redis.from_url(get_settings().REDIS_URL, decode_responses=True)
     try:
         with client.websocket_connect(f"/api/v1/ws/scans/{job_id}") as ws:
             # Wait for ping heartbeat

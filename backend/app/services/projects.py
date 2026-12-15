@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from datetime import UTC, datetime
 
@@ -17,6 +18,11 @@ from app.schemas.projects import (
 )
 from app.services.audit import AuditService
 from app.services.scope_validation import ScopeValidationService
+
+
+def url_fingerprint(url: str) -> str:
+    """Compute canonical SHA-256 fingerprint of a project target URL."""
+    return hashlib.sha256(url.strip().encode("utf-8")).hexdigest()
 
 
 def _to_scan_config_response(cfg: ScanProfile) -> ScanConfigResponse:
@@ -50,6 +56,7 @@ class ProjectService:
         environment: str | None,
         status_filter: ProjectStatus | None,
         search: str | None,
+        accessible_user_id: uuid.UUID | None = None,
     ) -> tuple[list[Project], int]:
         return await ProjectRepository.list_paginated(
             db,
@@ -58,6 +65,7 @@ class ProjectService:
             environment=environment,
             status=status_filter,
             search=search,
+            accessible_user_id=accessible_user_id,
         )
 
     async def get_project_or_404(self, db: AsyncSession, project_id: uuid.UUID) -> Project:
@@ -107,10 +115,14 @@ class ProjectService:
     ) -> Project:
         project = await self.get_project_or_404(db, project_id)
         updates = payload.model_dump(exclude_unset=True)
+        url_changed = False
         if "name" in updates and updates["name"] is not None:
             project.name = str(updates["name"]).strip()
         if "url" in updates and updates["url"] is not None:
-            project.url = str(updates["url"])
+            new_url = str(updates["url"])
+            if new_url != project.url:
+                project.url = new_url
+                url_changed = True
         if "environment" in updates and updates["environment"] is not None:
             project.environment = str(updates["environment"]).strip()
         if "description" in updates:
@@ -119,6 +131,15 @@ class ProjectService:
             project.owner_id = updates["owner_id"]
         if "status" in updates and updates["status"] is not None:
             project.status = updates["status"]
+
+        if url_changed:
+            scope = await ProjectRepository.get_scope(db, project.id)
+            if scope is not None:
+                scope.approved = False
+                scope.approved_by = None
+                scope.approved_at = None
+                scope.approved_url_fingerprint = None
+                scope.revision += 1
 
         await AuditService.record(
             db,
@@ -184,6 +205,7 @@ class ProjectService:
             cidrs=payload.cidrs,
             ports=payload.ports,
             paths=payload.paths,
+            allow_private=payload.allow_private,
         )
         summary_parts = []
         if payload.domains:
@@ -289,6 +311,8 @@ class ProjectService:
             scope=scope,
             approved_by=actor.id,
             approved_at=datetime.now(UTC),
+            allow_private=allow_private,
+            approved_url_fingerprint=url_fingerprint(project.url),
         )
         await AuditService.record(
             db,

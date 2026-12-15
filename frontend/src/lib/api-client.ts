@@ -1,9 +1,20 @@
-import axios, { type AxiosError } from 'axios'
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
-import { authSession } from '@/lib/auth-session'
 import { mapHttpError, ServerError } from '@/lib/errors'
 
 const MUTATING_METHODS = new Set(['post', 'put', 'patch', 'delete'])
+const AUTH_BYPASS_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout']
+
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean
+}
+
+type UnauthorizedHandler = () => void
+let unauthorizedHandler: UnauthorizedHandler | null = null
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler
+}
 
 function readCookie(name: string): string | null {
   if (typeof document === 'undefined') return null
@@ -28,11 +39,6 @@ export const apiClient = axios.create({
 })
 
 apiClient.interceptors.request.use((config) => {
-  const token = authSession.getAccessToken()
-  if (token && token !== 'cookie-session') {
-    config.headers.Authorization = `Bearer ${token}`
-  }
-
   const method = config.method?.toLowerCase() ?? ''
   if (MUTATING_METHODS.has(method)) {
     const csrfToken = readCookie('csrf')
@@ -44,13 +50,42 @@ apiClient.interceptors.request.use((config) => {
   return config
 })
 
+let refreshInFlight: Promise<void> | null = null
+
+async function refreshSessionOnce(): Promise<void> {
+  if (!refreshInFlight) {
+    refreshInFlight = apiClient
+      .post('/auth/refresh')
+      .then(() => undefined)
+      .finally(() => {
+        refreshInFlight = null
+      })
+  }
+  return refreshInFlight
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
-  (error: AxiosError) => {
+  async (error: AxiosError) => {
+    const originalConfig = error.config as RetryableRequestConfig | undefined
     if (error.response) {
       const { status, data } = error.response
+      const requestUrl = originalConfig?.url ?? ''
+      const isAuthPath = AUTH_BYPASS_PATHS.some((p) => requestUrl.includes(p))
+
+      if (status === 401 && originalConfig && !originalConfig._retry && !isAuthPath) {
+        originalConfig._retry = true
+        try {
+          await refreshSessionOnce()
+          return await apiClient(originalConfig)
+        } catch {
+          unauthorizedHandler?.()
+          return Promise.reject(mapHttpError(401, data, error.message))
+        }
+      }
+
       if (status === 401) {
-        authSession.clearSession()
+        unauthorizedHandler?.()
       }
       return Promise.reject(mapHttpError(status, data, error.message))
     }

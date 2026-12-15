@@ -70,3 +70,12 @@ npm run test:e2e     # Run Playwright smoke test
 - Backend REST APIs, authentication/JWT issuer, and PostgreSQL persistence
 - Docker/Kali controller orchestration or scanner execution containers
 - Automated exploitation or autonomous PoC verification
+
+
+## O7 Verification Gates
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and `.github/workflows/ci.yml` for the full CI/local gate commands:
+- Backend unit: `cd backend && uv run pytest tests/unit -v`
+- Backend integration: `cd backend && uv run pytest -m integration -v`
+- Frontend demo E2E: `cd frontend && npx playwright test --project=demo`
+- Frontend real-backend E2E: `cd frontend && E2E_LIVE_URL=http://127.0.0.1:5173 npx playwright test --project=integration`

@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client'
+import { demoArray } from '@/lib/demo'
 import { NotFoundError } from '@/lib/errors'
 import {
   DEMO_AI_ANALYSIS,
@@ -29,10 +30,6 @@ export interface FindingsFilter {
   scanner?: string
   page?: number
   pageSize?: number
-}
-
-function demoArray<T>(items: T[]): T[] & { _demo: true } {
-  return Object.assign([...items], { _demo: true as const })
 }
 
 export const findingsService = {

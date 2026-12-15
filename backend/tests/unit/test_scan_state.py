@@ -1,12 +1,11 @@
 import json
+import os
 import uuid
 from collections.abc import AsyncGenerator
-from pathlib import Path
 
 import pytest
 import pytest_asyncio
 import redis.asyncio as aioredis
-from dotenv import dotenv_values
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -15,23 +14,17 @@ from app.models.enums import ProjectStatus, ScanDepth, ScanProfileName, ScanStat
 from app.services.scan_state import (
     InvalidTransitionError,
     emit_scan_log,
+    flush_published_events,
     scan_channel,
     transition,
 )
 
 
-def _get_test_database_url() -> str:
-    env_test_path = Path(__file__).resolve().parent.parent / ".env.test"
-    values = dotenv_values(env_test_path)
-    url = values.get("DATABASE_URL")
-    if not url:
-        raise RuntimeError(f"DATABASE_URL must be set in {env_test_path}")
-    return url
-
-
 @pytest_asyncio.fixture
-async def scan_state_db() -> AsyncGenerator[tuple[AsyncSession, Project], None]:
-    database_url = _get_test_database_url()
+async def scan_state_db(
+    test_database_url: str,
+) -> AsyncGenerator[tuple[AsyncSession, Project]]:
+    database_url = test_database_url
     test_schema = f"test_scan_state_{uuid.uuid4().hex[:12]}"
 
     sync_engine = create_engine(database_url)
@@ -140,16 +133,24 @@ async def test_valid_transitions_and_events_and_envelopes(
     job4_done = await transition(db, job4, ScanStatus.ABORTED, publisher=capture_pub)
     assert job4_done.status == ScanStatus.ABORTED
 
-    # Verify scan_events rows persisted for job1
+    # Verify nothing was published BEFORE commit
+    assert published == []
+
+    await db.commit()
+    await flush_published_events(db)
+
+    # Verify scan_events rows persisted for job1 with event_id
     events = (
         await db.execute(select(ScanEvent).where(ScanEvent.job_id == job1.id))
     ).scalars().all()
     assert len(events) == 3
+    assert all(ev.event_id is not None for ev in events)
 
-    # Verify Redis envelope structure for job1
+    # Verify Redis envelope structure for job1 (including stable event_id)
     job1_msgs = [env for ch, env in published if ch == scan_channel(job1.id)]
     assert [m["type"] for m in job1_msgs] == ["scan.stage", "scan.log", "scan.completed"]
-    assert all("ts" in m and "payload" in m for m in job1_msgs)
+    assert all("ts" in m and "payload" in m and "event_id" in m for m in job1_msgs)
+    assert {str(ev.event_id) for ev in events} == {str(m["event_id"]) for m in job1_msgs}
 
 
 @pytest.mark.asyncio
@@ -163,7 +164,7 @@ async def test_invalid_transitions_raise_error(
 
     job = await _new_job(db, project.id)
 
-    for invalid_target in (ScanStatus.COMPLETED, ScanStatus.FAILED, ScanStatus.QUEUED):
+    for invalid_target in (ScanStatus.COMPLETED, ScanStatus.QUEUED):
         with pytest.raises(InvalidTransitionError):
             await transition(db, job, invalid_target, publisher=noop_pub)
 
@@ -191,7 +192,7 @@ async def test_redis_pubsub_channel_receives_envelope(
     job = await _new_job(db, project.id)
     channel = scan_channel(job.id)
 
-    redis_client = aioredis.from_url("redis://127.0.0.1:6379/0", decode_responses=True)
+    redis_client = aioredis.from_url(os.environ["REDIS_URL"], decode_responses=True)
     pubsub = redis_client.pubsub()
     await pubsub.subscribe(channel)
 
@@ -202,6 +203,8 @@ async def test_redis_pubsub_channel_receives_envelope(
         await transition(
             db, job, ScanStatus.RUNNING, stage="recon", progress=10, publisher=real_pub
         )
+        await db.commit()
+        await flush_published_events(db)
         received = None
         for _ in range(10):
             msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)

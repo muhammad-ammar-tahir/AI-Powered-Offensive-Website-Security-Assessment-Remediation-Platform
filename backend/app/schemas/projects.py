@@ -63,7 +63,10 @@ class ScopeResponse(BaseModel):
     cidrs: list[str]
     ports: list[int]
     paths: list[str]
+    allow_private: bool
+    revision: int
     approved: bool
+    approved_url_fingerprint: str | None
     approved_by: uuid.UUID | None
     approved_at: datetime | None
     created_at: datetime

@@ -22,6 +22,9 @@ const RegisterProjectWizardPage = lazy(() =>
 const LiveScanPage = lazy(() =>
   import('@/features/assessments').then((m) => ({ default: m.LiveScanPage })),
 )
+const ScansListPage = lazy(() =>
+  import('@/features/assessments').then((m) => ({ default: m.ScansListPage })),
+)
 const FindingsPage = lazy(() =>
   import('@/features/findings').then((m) => ({ default: m.FindingsPage })),
 )
@@ -68,7 +71,7 @@ export function AppRouter() {
               />
               <Route path="/projects/new/:step" element={<RegisterProjectWizardPage />} />
               <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-              <Route path="/scans" element={<Navigate to="/scans/scn-8492" replace />} />
+              <Route path="/scans" element={<ScansListPage />} />
               <Route path="/scans/:jobId" element={<LiveScanPage />} />
               <Route path="/scans/:jobId/retest" element={<RetestPage />} />
               <Route path="/findings" element={<FindingsPage />} />
@@ -76,9 +79,9 @@ export function AppRouter() {
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/retesting" element={<RetestPage />} />
               <Route path="/retest/:projectId" element={<RetestPage />} />
-              <Route path="/audit-logs" element={<AuditLogsPage />} />
 
               <Route element={<ProtectedRoute requiredRole="head" />}>
+                <Route path="/audit-logs" element={<AuditLogsPage />} />
                 <Route path="/ai-settings" element={<AiSettingsPage />} />
               </Route>
 

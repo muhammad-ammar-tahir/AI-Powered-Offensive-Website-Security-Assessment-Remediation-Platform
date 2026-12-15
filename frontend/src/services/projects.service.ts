@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/api-client'
-import { NotFoundError } from '@/lib/errors'
+import { demoArray } from '@/lib/demo'
+import { NotFoundError, NotImplementedError } from '@/lib/errors'
 import type { ProjectFormValues, ScopeFormValues } from '@/lib/zod-schemas'
 import { DEMO_ASSESSMENT_CONFIGS, DEMO_PROJECTS, DEMO_SCOPES, isDemo } from '@/mocks/demo-data'
 import type { AssessmentConfig, AuthorizedScope, Project } from '@/types/domain'
@@ -104,10 +105,6 @@ function mapBackendScope(raw: BackendScope, fallbackProjectId: string): Authoriz
     approvedBy: raw.approvedBy ?? raw.approved_by ?? null,
     approvedAt: raw.approvedAt ?? raw.approved_at ?? null,
   }
-}
-
-function demoArray<T>(items: T[]): T[] & { _demo: true } {
-  return Object.assign([...items], { _demo: true as const })
 }
 
 export const projectsService = {
@@ -216,12 +213,14 @@ export const projectsService = {
         _demo: true,
       } as DnsValidationResult & { _demo: true }
     }
-    return {
-      hostname,
-      resolvedIps: [],
-      reachable: Boolean(hostname),
-      noOutOfScopeRedirects: true,
-      privateRangeDeclared: false,
+    try {
+      const { data } = await apiClient.post<DnsValidationResult>('/projects/validate-dns', { url })
+      return data
+    } catch (err) {
+      if (err instanceof NotFoundError || err instanceof NotImplementedError) {
+        throw new NotImplementedError('DNS validation is not available yet on this server')
+      }
+      throw err
     }
   },
 
@@ -256,14 +255,10 @@ export const projectsService = {
       } as ScopeValidationResult & { _demo: true }
     }
 
-    if (projectId !== 'draft') {
-      await apiClient.put(`/projects/${projectId}/scope`, scope)
-    }
-
     const allowPrivate = hasPrivateCidr(scope.cidrs)
     const { data } = await apiClient.post<BackendScopeValidation>(
       `/projects/${projectId}/scope/validate`,
-      { allow_private: allowPrivate },
+      { ...scope, allow_private: allowPrivate },
     )
 
     if (typeof data.dnsResolves === 'boolean') {

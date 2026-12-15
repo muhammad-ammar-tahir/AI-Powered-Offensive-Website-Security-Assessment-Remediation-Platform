@@ -20,6 +20,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { CopyableId } from '@/components/shared/CopyableId'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorPanel } from '@/components/shared/ErrorPanel'
+import { ExecutionModeBadge } from '@/components/shared/ExecutionModeBadge'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { SeverityBadge } from '@/components/shared/SeverityBadge'
 import { StatusPill } from '@/components/shared/StatusPill'
@@ -27,6 +28,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/features/auth'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { NotFoundError } from '@/lib/errors'
 import { queryKeys } from '@/lib/query-keys'
@@ -66,7 +68,12 @@ function formatElapsed(startedAt: string, finishedAt: string | null, nowMs: numb
 }
 
 export function LiveScanPage() {
-  const { jobId = 'scn-8492' } = useParams<{ jobId: string }>()
+  const { jobId = '' } = useParams<{ jobId: string }>()
+  return <LiveScanView key={jobId} jobId={jobId} />
+}
+
+function LiveScanView({ jobId }: { jobId: string }) {
+  const { currentUser } = useAuth()
   const queryClient = useQueryClient()
 
   const [abortOpen, setAbortOpen] = useState(false)
@@ -109,6 +116,12 @@ export function LiveScanPage() {
   const eventsQuery = useQuery({
     queryKey: queryKeys.scans.events(jobId),
     queryFn: () => scansService.getEvents(jobId),
+    refetchInterval: () => {
+      const st = job?.status
+      const active = st === 'running' || st === 'queued'
+      if (!active) return false
+      return wsStatusRef.current === 'disconnected' || wsStatusRef.current === 'idle' ? 5000 : false
+    },
   })
 
   const initialFindingsQuery = useQuery({
@@ -141,8 +154,16 @@ export function LiveScanPage() {
         toast.info('1 new finding')
       } else if (envelope.type === 'scan.completed') {
         if (envelope.payload.jobId !== jobId) return
+        setStageOverride(null)
         void queryClient.invalidateQueries({ queryKey: queryKeys.scans.detail(jobId) })
-        toast.success('Assessment completed')
+        void queryClient.invalidateQueries({ queryKey: queryKeys.scans.events(jobId) })
+        if (envelope.payload.status === 'failed') {
+          toast.error('Assessment failed')
+        } else if (envelope.payload.status === 'aborted') {
+          toast.warning('Assessment aborted')
+        } else {
+          toast.success('Assessment completed')
+        }
       }
     },
     [jobId, queryClient],
@@ -174,7 +195,18 @@ export function LiveScanPage() {
 
   const allLogs = useMemo(() => {
     const base = eventsQuery.data ?? []
-    return [...base, ...liveLogs]
+    const byKey = new Map<string, ScanEvent>()
+    for (const ev of [...base, ...liveLogs]) {
+      const key = ev.event_id || `${ev.timestamp}:${ev.scanner}:${ev.message}`
+      if (!byKey.has(key)) {
+        byKey.set(key, ev)
+      }
+    }
+    return Array.from(byKey.values()).sort((a, b) => {
+      const ta = new Date(a.created_at ?? a.timestamp).getTime()
+      const tb = new Date(b.created_at ?? b.timestamp).getTime()
+      return ta - tb
+    })
   }, [eventsQuery.data, liveLogs])
 
   const allFindings = useMemo(() => {
@@ -305,11 +337,27 @@ export function LiveScanPage() {
       {job.status === 'completed' ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#34d399]/40 bg-[#34d399]/10 px-4 py-3"
+          className={cn(
+            'flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3',
+            job.execution_mode === 'real'
+              ? 'border-[#34d399]/40 bg-[#34d399]/10'
+              : 'border-[#fbbf24]/40 bg-[#fbbf24]/10',
+          )}
         >
-          <div className="flex items-center gap-2 text-sm font-medium text-[#34d399]">
+          <div
+            className={cn(
+              'flex items-center gap-2 text-sm font-medium',
+              job.execution_mode === 'real' ? 'text-[#34d399]' : 'text-[#fbbf24]',
+            )}
+          >
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Assessment completed. Normalized findings are ready for triage.</span>
+            <span>
+              {job.execution_mode === 'real'
+                ? 'Assessment completed. Normalized findings are ready for triage.'
+                : job.execution_mode === 'orchestration_test'
+                  ? 'Pipeline test completed — not a security assessment (0 findings).'
+                  : 'Simulation completed — no real security testing performed.'}
+            </span>
           </div>
           <Button
             asChild
@@ -344,6 +392,7 @@ export function LiveScanPage() {
             ) : (
               <StatusPill status={job.status} pulse={false} />
             )}
+            <ExecutionModeBadge mode={job.execution_mode} />
           </div>
           <p className="font-mono text-xs text-[#94a3b8]">
             {projectQuery.data?.url ?? '—'} · {job.depth} / {job.profile}
@@ -356,7 +405,7 @@ export function LiveScanPage() {
             <span>{formatElapsed(job.startedAt, job.finishedAt, nowMs)}</span>
           </div>
 
-          {job.status === 'running' || job.status === 'queued' ? (
+          {currentUser?.role === 'head' && (job.status === 'running' || job.status === 'queued') ? (
             <Button
               type="button"
               onClick={() => setAbortOpen(true)}
@@ -371,6 +420,34 @@ export function LiveScanPage() {
 
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-8">
+          {job.result_summary ? (
+            <Card className="border-[#1e293b] bg-[#0f172a]">
+              <CardHeader className="border-b border-[#1e293b] px-5 py-3">
+                <CardTitle className="text-sm font-semibold text-[#f8fafc]">
+                  Result Summary
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3 p-5 text-xs sm:grid-cols-3">
+                <div>
+                  <span className="text-[#94a3b8]">Mode</span>
+                  <p className="mt-1 font-mono text-[#f8fafc]">{job.result_summary.mode}</p>
+                </div>
+                <div>
+                  <span className="text-[#94a3b8]">Findings Count</span>
+                  <p className="mt-1 font-mono text-[#f8fafc]">
+                    {job.result_summary.findings_count}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#94a3b8]">Security Assessment</span>
+                  <p className="mt-1 font-mono text-[#f8fafc]">
+                    {job.result_summary.is_security_assessment ? 'Yes' : 'No (non-assessment)'}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
+
           <Card className="border-[#1e293b] bg-[#0f172a]">
             <CardHeader className="border-b border-[#1e293b] px-5 py-4">
               <div className="flex items-center justify-between">

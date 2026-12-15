@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api-client'
+import { demoArray } from '@/lib/demo'
 import { DEMO_REPORTS, isDemo } from '@/mocks/demo-data'
 import type { Report, ReportFormat, ReportType } from '@/types/domain'
 
@@ -7,10 +8,6 @@ export interface GenerateReportInput {
   type: ReportType
   title: string
   dateRange: string
-}
-
-function demoArray<T>(items: T[]): T[] & { _demo: true } {
-  return Object.assign([...items], { _demo: true as const })
 }
 
 export const reportsService = {

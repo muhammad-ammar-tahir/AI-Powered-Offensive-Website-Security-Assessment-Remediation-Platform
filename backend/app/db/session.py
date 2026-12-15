@@ -24,7 +24,7 @@ AsyncSessionLocal = async_sessionmaker(
 )
 
 
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
+async def get_db() -> AsyncGenerator[AsyncSession]:
     """Yield an async SQLAlchemy database session and ensure closure."""
     async with AsyncSessionLocal() as session:
         yield session

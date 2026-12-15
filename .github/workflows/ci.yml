@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit:
+    name: Unit & Lint Gates
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: aegis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python 3.14
+        run: cd backend && uv python install 3.14 && uv sync --frozen
+
+      - name: Backend lint & typecheck
+        run: cd backend && uv run ruff check app tests && uv run mypy app tests
+
+      - name: Backend unit tests
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/aegis
+          REDIS_URL: redis://127.0.0.1:6379/0
+        run: cd backend && uv run pytest tests/unit -v
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies & Playwright
+        run: cd frontend && npm ci && npx playwright install chromium
+
+      - name: Frontend typecheck, lint, build, and Vitest
+        run: cd frontend && npx tsc --noEmit && npm run lint && npm run build && npm test
+
+      - name: Frontend Playwright demo suite
+        run: cd frontend && npx playwright test --project=demo
+
+  integration:
+    name: O7 Integration Gate (Real Backend + Worker + Firewall + Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv & Node 22
+        uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Start infrastructure & backend stack
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: aegis
+          REDIS_PASSWORD: devredispassword
+          SERVICE_AUTH_SECRET: ci-internal-service-secret
+        run: |
+          docker compose -f compose.infrastructure.yaml -f compose.backend.yaml up -d --build
+          docker compose -f compose.infrastructure.yaml -f compose.backend.yaml exec -T backend uv run alembic upgrade head
+          docker compose -f compose.infrastructure.yaml -f compose.backend.yaml exec -T backend uv run python scripts/seed_dev.py
+
+      - name: Start local HTTP fixture target on infra_net
+        run: |
+          docker run -d --name e2e-fixture-target --network aegis_infra_net python:3.14-alpine python -m http.server 8080
+
+      - name: Run backend integration tests
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/aegis
+          REDIS_URL: redis://:devredispassword@127.0.0.1:6379/0
+        run: cd backend && uv sync --frozen && uv run pytest -m integration -v
+
+      - name: Install & start frontend for integration E2E
+        run: |
+          cd frontend && npm ci && npx playwright install chromium
+          VITE_DEMO_MODE=false VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1 VITE_WS_URL=ws://127.0.0.1:8000/api/v1 npm run preview -- --port 5173 --host 127.0.0.1 &
+          sleep 3
+
+      - name: Run Playwright integration suite
+        env:
+          E2E_LIVE_URL: http://127.0.0.1:5173
+          E2E_API_BASE_URL: http://127.0.0.1:8000/api/v1
+          E2E_TARGET_URL: http://e2e-fixture-target:8080
+          E2E_TARGET_CIDR: 172.16.0.0/12
+        run: cd frontend && npx playwright test --project=integration
+
+      - name: Teardown
+        if: always()
+        run: |
+          docker rm -f e2e-fixture-target || true
+          docker compose -f compose.infrastructure.yaml -f compose.backend.yaml down -v
+

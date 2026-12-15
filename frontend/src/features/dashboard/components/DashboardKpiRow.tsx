@@ -25,6 +25,12 @@ export function DashboardKpiRow({ projects, scans, findings }: DashboardKpiRowPr
 
   const runningScans = scans.filter((s) => s.status === 'running').length
   const queuedScans = scans.filter((s) => s.status === 'queued').length
+  const realCompletedScans = scans.filter(
+    (s) => s.status === 'completed' && s.execution_mode === 'real',
+  ).length
+  const nonRealCompletedScans = scans.filter(
+    (s) => s.status === 'completed' && s.execution_mode !== 'real',
+  ).length
 
   const openFindings = findings.filter((f) => f.status === 'open' || f.status === 'in_remediation')
   const confirmedOpenCount = openFindings.filter((f) => f.confidence === 'confirmed').length
@@ -43,7 +49,7 @@ export function DashboardKpiRow({ projects, scans, findings }: DashboardKpiRowPr
     {
       label: 'Running Scans',
       value: runningScans,
-      subtext: `${queuedScans} queued in controller`,
+      subtext: `${queuedScans} queued · ${realCompletedScans} real completed · ${nonRealCompletedScans} pipeline/sim`,
       icon: Radar,
       accentClass: 'text-[#22d3ee]',
     },

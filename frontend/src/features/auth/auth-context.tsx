@@ -1,5 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
+import { setUnauthorizedHandler } from '@/lib/api-client'
 import type { LoginFormValues } from '@/lib/zod-schemas'
 import { isDemo } from '@/mocks/demo-data'
 import { authService } from '@/services/auth.service'
@@ -11,7 +12,7 @@ export interface AuthContextValue {
   isInitializing: boolean
   isLoggingIn: boolean
   login: (values: LoginFormValues) => Promise<User>
-  logout: () => void
+  logout: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)
@@ -21,9 +22,19 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  const [currentUser, setCurrentUser] = useState<User | null>(() => authService.getCurrentUser())
-  const [isInitializing, setIsInitializing] = useState<boolean>(() => !isDemo && !authService.getCurrentUser())
+  const [currentUser, setCurrentUser] = useState<User | null>(() =>
+    isDemo ? authService.restoreDemoUser() : null,
+  )
+  const [isInitializing, setIsInitializing] = useState<boolean>(() => !isDemo)
   const [isLoggingIn, setIsLoggingIn] = useState(false)
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      authService.clearDemoUser()
+      setCurrentUser(null)
+    })
+    return () => setUnauthorizedHandler(null)
+  }, [])
 
   useEffect(() => {
     if (isDemo || currentUser) {
@@ -57,9 +68,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, [])
 
-  const logout = useCallback(() => {
-    setCurrentUser(null)
-    authService.logout()
+  const logout = useCallback(async () => {
+    try {
+      await authService.logout()
+    } finally {
+      authService.clearDemoUser()
+      setCurrentUser(null)
+    }
   }, [])
 
   const value = useMemo<AuthContextValue>(

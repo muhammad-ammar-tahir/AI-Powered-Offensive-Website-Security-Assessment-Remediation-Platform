@@ -1,13 +1,23 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy import Enum as SAEnum
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, UUIDTimestampMixin
-from app.models.enums import ScanDepth, ScanProfileName, ScanStatus
+from app.models.enums import ScanDepth, ScanExecutionMode, ScanProfileName, ScanStatus
 
 
 class ScanJob(UUIDTimestampMixin, Base):
@@ -61,8 +71,120 @@ class ScanJob(UUIDTimestampMixin, Base):
         nullable=False,
         default=ScanStatus.QUEUED,
     )
+    execution_mode: Mapped[ScanExecutionMode] = mapped_column(
+        SAEnum(
+            ScanExecutionMode,
+            name="scan_execution_mode",
+            values_callable=lambda obj: [e.value for e in obj],
+            create_type=True,
+        ),
+        nullable=False,
+        default=ScanExecutionMode.SIMULATION,
+        server_default="simulation",
+    )
     stage: Mapped[str] = mapped_column(String(120), nullable=False, default="queued")
     progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_heartbeat_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    modules: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
+    concurrency: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    duration_seconds: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=60, server_default="60"
+    )
+    rate_limit: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    acknowledge_risk: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    dispatch_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    last_dispatch_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    worker_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    container_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    scope_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
+    config_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
+    result_summary: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
+
+
+class ScanCleanupTask(Base):
+    """Durable cleanup obligation independent of scan deletion."""
+
+    __tablename__ = "scan_cleanup_tasks"
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('awaiting_terminal', 'pending', 'completed')",
+            name="ck_scan_cleanup_tasks_status",
+        ),
+        CheckConstraint(
+            "attempts >= 0",
+            name="ck_scan_cleanup_tasks_attempts",
+        ),
+        Index(
+            "ix_scan_cleanup_tasks_status_next_attempt",
+            "status",
+            "next_attempt_at",
+        ),
+    )
+
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+    )
+
+    container_id: Mapped[str | None] = mapped_column(
+        String(120),
+        nullable=True,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        default="awaiting_terminal",
+        server_default="awaiting_terminal",
+    )
+
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    next_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    last_error: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
 

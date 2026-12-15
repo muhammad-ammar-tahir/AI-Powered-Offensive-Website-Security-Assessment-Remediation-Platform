@@ -1,15 +1,13 @@
 import uuid
 from collections.abc import AsyncGenerator
-from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from dotenv import dotenv_values
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.core.rate_limit import limiter
+from app.core.rate_limit import reset_rate_limiter
 from app.core.security import password_hash
 from app.db.session import get_db
 from app.main import app
@@ -17,19 +15,12 @@ from app.models import AuditLog, Base, User
 from app.models.enums import AuditResult, UserRole
 
 
-def _get_test_database_url() -> str:
-    env_test_path = Path(__file__).resolve().parent.parent / ".env.test"
-    values = dotenv_values(env_test_path)
-    url = values.get("DATABASE_URL")
-    if not url:
-        raise RuntimeError(f"DATABASE_URL must be set in {env_test_path}")
-    return url
-
-
 @pytest_asyncio.fixture
-async def auth_env() -> AsyncGenerator[tuple[AsyncClient, async_sessionmaker[AsyncSession]], None]:
+async def auth_env(
+    test_database_url: str,
+) -> AsyncGenerator[tuple[AsyncClient, async_sessionmaker[AsyncSession]]]:
     """Provision an isolated Postgres schema, seed head & developer users, and bind app."""
-    database_url = _get_test_database_url()
+    database_url = test_database_url
     test_schema = f"test_auth_{uuid.uuid4().hex[:12]}"
 
     sync_engine = create_engine(database_url)
@@ -76,13 +67,13 @@ async def auth_env() -> AsyncGenerator[tuple[AsyncClient, async_sessionmaker[Asy
         )
         await session.commit()
 
-    async def _override_get_db() -> AsyncGenerator[AsyncSession, None]:
+    async def _override_get_db() -> AsyncGenerator[AsyncSession]:
         async with session_factory() as session:
             await session.execute(text(f'SET search_path TO "{test_schema}"'))
             yield session
 
     app.dependency_overrides[get_db] = _override_get_db
-    limiter.reset()
+    reset_rate_limiter()
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -195,7 +186,10 @@ async def test_refresh_rotates_session_and_csrf(
     assert new_csrf != old_csrf
 
     # Old session token is revoked and must fail /me
-    old_me = await client.get("/api/v1/auth/me", cookies={"session": old_session})
+    old_me = await client.get(
+        "/api/v1/auth/me",
+        headers={"Cookie": f"session={old_session}"},
+    )
     assert old_me.status_code == 401
 
     # New session works on /me

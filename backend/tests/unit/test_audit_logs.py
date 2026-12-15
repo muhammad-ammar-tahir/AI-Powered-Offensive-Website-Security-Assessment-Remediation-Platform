@@ -1,16 +1,14 @@
 import uuid
 from collections.abc import AsyncGenerator
-from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from dotenv import dotenv_values
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.api.v1.routers.projects import get_project_service
-from app.core.rate_limit import limiter
+from app.core.rate_limit import reset_rate_limiter
 from app.core.security import password_hash
 from app.db.session import get_db
 from app.main import app
@@ -20,22 +18,13 @@ from app.services.projects import ProjectService
 from app.services.scope_validation import ScopeValidationService
 
 
-def _get_test_database_url() -> str:
-    env_test_path = Path(__file__).resolve().parent.parent / ".env.test"
-    values = dotenv_values(env_test_path)
-    url = values.get("DATABASE_URL")
-    if not url:
-        raise RuntimeError(f"DATABASE_URL must be set in {env_test_path}")
-    return url
-
-
 def _mock_dns_resolver(hostname: str) -> list[str]:
     return ["93.184.216.34"]
 
 
 @pytest_asyncio.fixture
-async def audit_env() -> AsyncGenerator[AsyncClient, None]:
-    database_url = _get_test_database_url()
+async def audit_env(test_database_url: str) -> AsyncGenerator[AsyncClient]:
+    database_url = test_database_url
     test_schema = f"test_audit_{uuid.uuid4().hex[:12]}"
 
     sync_engine = create_engine(database_url)
@@ -82,7 +71,7 @@ async def audit_env() -> AsyncGenerator[AsyncClient, None]:
         )
         await session.commit()
 
-    async def _override_get_db() -> AsyncGenerator[AsyncSession, None]:
+    async def _override_get_db() -> AsyncGenerator[AsyncSession]:
         async with session_factory() as session:
             await session.execute(text(f'SET search_path TO "{test_schema}"'))
             yield session
@@ -92,7 +81,7 @@ async def audit_env() -> AsyncGenerator[AsyncClient, None]:
 
     app.dependency_overrides[get_db] = _override_get_db
     app.dependency_overrides[get_project_service] = _override_project_service
-    limiter.reset()
+    reset_rate_limiter()
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as client:
