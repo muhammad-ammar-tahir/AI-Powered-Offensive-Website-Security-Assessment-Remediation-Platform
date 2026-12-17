@@ -139,7 +139,11 @@ async def scan_events_ws(websocket: WebSocket, job_id: uuid.UUID) -> None:
                 try:
                     validated = WsEventEnvelope.model_validate_json(raw_data)
                 except ValidationError as exc:
-                    logger.warning("Dropping invalid WS event payload on %s: %s", channel, exc)
+                    logger.warning(
+                        "Dropping invalid WS event on %s (%d validation errors)",
+                        channel,
+                        exc.error_count(),
+                    )
                     continue
                 await websocket.send_text(validated.model_dump_json())
             await asyncio.sleep(0.05)
@@ -197,6 +201,7 @@ async def scan_events_ws(websocket: WebSocket, job_id: uuid.UUID) -> None:
         if pubsub is not None:
             with contextlib.suppress(Exception):
                 await pubsub.unsubscribe(channel)
+            with contextlib.suppress(Exception):
                 await pubsub.aclose()
         if redis_client is not None:
             with contextlib.suppress(Exception):

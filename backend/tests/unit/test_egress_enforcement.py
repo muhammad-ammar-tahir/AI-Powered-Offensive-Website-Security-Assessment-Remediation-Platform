@@ -193,6 +193,9 @@ async def test_egress_enforcement_blocks_loopback_and_unapproved_allows_approved
     mock_container = MagicMock()
     mock_container.id = "ctr-egress-001"
     mock_docker = MagicMock()
+    mock_docker.networks.get.return_value.attrs = {
+        "Labels": {"scan-platform": "offensive-assessment", "scan-job-id": str(job.id)}
+    }
     mock_docker.containers.run.return_value = mock_container
 
     svc = SupervisorService(

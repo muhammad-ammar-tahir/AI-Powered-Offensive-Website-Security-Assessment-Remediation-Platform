@@ -91,7 +91,14 @@ export function useWebSocket({
       setStatus('connecting')
 
       const targetUrl = buildWsUrl(baseWsUrl, path)
-      socket = new WebSocket(targetUrl)
+      const connection = new WebSocket(targetUrl)
+      socket = connection
+      if (import.meta.env.VITE_WS_DEBUG === 'true') {
+        Object.defineProperty(window, '__wsState', {
+          configurable: true,
+          get: () => connection.readyState,
+        })
+      }
 
       socket.onopen = () => {
         if (cancelled) return
@@ -155,6 +162,7 @@ export function useWebSocket({
       cancelled = true
       clearTimer()
       socket?.close()
+      if (import.meta.env.VITE_WS_DEBUG === 'true') delete window.__wsState
     }
   }, [baseWsUrl, enabled, path, connectNonce])
 

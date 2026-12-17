@@ -14,7 +14,6 @@ from app.core.security import password_hash
 from app.db.session import get_db
 from app.main import app
 from app.models import AuthorizedScope, Base, Project, ScanJob, ScanProfile, User
-from app.models.finding import Finding
 from app.models.enums import (
     ProjectStatus,
     ScanDepth,
@@ -23,6 +22,7 @@ from app.models.enums import (
     ScanStatus,
     UserRole,
 )
+from app.models.finding import Finding
 from app.services.projects import url_fingerprint
 from app.services.worker_supervisor import ScanWorker
 from app.workers.tasks import _execute_scan

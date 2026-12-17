@@ -249,10 +249,20 @@ function LiveScanView({ jobId }: { jobId: string }) {
     }
   }
 
+  const socketLogCount = <span data-testid="ws-event-count">{liveLogs.length}</span>
+
   if (jobQuery.isLoading) {
     return (
       <div className="space-y-6">
         <LoadingSkeleton variant="card" count={2} />
+        {liveLogs.length > 0 && (
+          <section aria-label="Live Log Stream">
+            <h2>Live Log Stream ({socketLogCount})</h2>
+            {liveLogs.map((entry, index) => (
+              <p key={entry.event_id ?? index}>{entry.message}</p>
+            ))}
+          </section>
+        )}
         <LoadingSkeleton variant="table-row" count={6} columns={3} />
       </div>
     )
@@ -527,7 +537,7 @@ function LiveScanView({ jobId }: { jobId: string }) {
           <Card className="border-[#1e293b] bg-[#0f172a]">
             <CardHeader className="flex flex-row items-center justify-between border-b border-[#1e293b] px-5 py-3.5">
               <CardTitle className="text-sm font-semibold text-[#f8fafc]">
-                Live Log Stream
+                Live Log Stream ({socketLogCount} live)
               </CardTitle>
               {!autoScroll ? (
                 <Button

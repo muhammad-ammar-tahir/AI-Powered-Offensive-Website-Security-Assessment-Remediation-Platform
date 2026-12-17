@@ -1,9 +1,9 @@
 import uuid
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
-
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
@@ -17,13 +17,13 @@ from app.models import ScanJob
 from app.models.enums import ScanStatus
 from app.models.scan_job import ScanCleanupTask
 from app.services.scan_state import (
-    transition,
     flush_published_events,
+    transition,
 )
 
 
 @pytest_asyncio.fixture
-async def cleanup_db(test_database_url):
+async def cleanup_db(test_database_url: str) -> AsyncIterator[AsyncSession]:
     url = make_url(test_database_url)
 
     if not (
@@ -110,7 +110,7 @@ async def cleanup_db(test_database_url):
         await engine.dispose()
 
 
-async def create_job(db):
+async def create_job(db: AsyncSession) -> ScanJob:
     job = ScanJob(
         id=uuid.uuid4(),
         project_id=uuid.uuid4(),
@@ -123,7 +123,7 @@ async def create_job(db):
     return job
 
 
-async def change_state(db, job, target):
+async def change_state(db: AsyncSession, job: ScanJob, target: ScanStatus) -> None:
     await transition(
         db,
         job,
@@ -132,7 +132,7 @@ async def change_state(db, job, target):
     )
 
 
-async def get_cleanup(db, job_id):
+async def get_cleanup(db: AsyncSession, job_id: uuid.UUID) -> ScanCleanupTask | None:
     return await db.get(
         ScanCleanupTask,
         job_id,
@@ -150,9 +150,9 @@ async def get_cleanup(db, job_id):
     ],
 )
 async def test_terminal_transition_registers_cleanup(
-    cleanup_db,
-    terminal_state,
-):
+    cleanup_db: AsyncSession,
+    terminal_state: ScanStatus,
+) -> None:
     db = cleanup_db
     job = await create_job(db)
 
@@ -173,9 +173,9 @@ async def test_terminal_transition_registers_cleanup(
 
     record = await get_cleanup(db, job.id)
 
-    assert record.status == "pending"
-    assert record.next_attempt_at is not None
-    assert record.completed_at is None
+    assert record.status == "pending"  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert record.next_attempt_at is not None  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert record.completed_at is None  # type: ignore[union-attr]  # Fixture inserted this row.
 
 
 @pytest.mark.asyncio
@@ -184,9 +184,9 @@ async def test_terminal_transition_registers_cleanup(
     [ScanStatus.ABORTED, ScanStatus.FAILED],
 )
 async def test_queued_terminal_transition_registers_cleanup(
-    cleanup_db,
-    terminal_state,
-):
+    cleanup_db: AsyncSession,
+    terminal_state: ScanStatus,
+) -> None:
     db = cleanup_db
     job = await create_job(db)
 
@@ -205,8 +205,8 @@ async def test_queued_terminal_transition_registers_cleanup(
 
 @pytest.mark.asyncio
 async def test_running_transition_cleanup_rolls_back(
-    cleanup_db,
-):
+    cleanup_db: AsyncSession,
+) -> None:
     db = cleanup_db
     job = await create_job(db)
     job_id = job.id
@@ -222,14 +222,14 @@ async def test_running_transition_cleanup_rolls_back(
 
     restored_job = await db.get(ScanJob, job_id)
 
-    assert restored_job.status == ScanStatus.QUEUED
+    assert restored_job.status == ScanStatus.QUEUED  # type: ignore[union-attr]  # Fixture inserted this row.
     assert await get_cleanup(db, job_id) is None
 
 
 @pytest.mark.asyncio
 async def test_terminal_transition_cleanup_rolls_back(
-    cleanup_db,
-):
+    cleanup_db: AsyncSession,
+) -> None:
     db = cleanup_db
     job = await create_job(db)
     job_id = job.id
@@ -241,16 +241,16 @@ async def test_terminal_transition_cleanup_rolls_back(
     await change_state(db, job, ScanStatus.COMPLETED)
 
     record = await get_cleanup(db, job_id)
-    assert record.status == "pending"
+    assert record.status == "pending"  # type: ignore[union-attr]  # Fixture inserted this row.
 
     await db.rollback()
 
     restored_job = await db.get(ScanJob, job_id)
     restored_record = await get_cleanup(db, job_id)
 
-    assert restored_job.status == ScanStatus.RUNNING
-    assert restored_record.status == "awaiting_terminal"
-    assert restored_record.next_attempt_at is None
+    assert restored_job.status == ScanStatus.RUNNING  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert restored_record.status == "awaiting_terminal"  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert restored_record.next_attempt_at is None  # type: ignore[union-attr]  # Fixture inserted this row.
 
 
 @pytest.mark.asyncio
@@ -259,10 +259,11 @@ async def test_terminal_transition_cleanup_rolls_back(
     ["pending", "completed"],
 )
 async def test_duplicate_registration_preserves_cleanup_record(
-    cleanup_db,
-    existing_status,
-):
+    cleanup_db: AsyncSession,
+    existing_status: str,
+) -> None:
     from datetime import UTC, datetime, timedelta
+
     from app.services.scan_state import (
         _register_cleanup_obligation,
     )
@@ -283,20 +284,20 @@ async def test_duplicate_registration_preserves_cleanup_record(
     now = datetime.now(UTC)
     retry_at = now + timedelta(minutes=5)
 
-    record.status = existing_status
-    record.attempts = 3
-    record.container_id = "original-container"
-    record.last_error = (
+    record.status = existing_status  # type: ignore[union-attr]  # Fixture inserted this row.
+    record.attempts = 3  # type: ignore[union-attr]  # Fixture inserted this row.
+    record.container_id = "original-container"  # type: ignore[union-attr]  # Fixture inserted this row.
+    record.last_error = (  # type: ignore[union-attr]  # Fixture inserted this row.
         "Mock cleanup failure"
         if existing_status == "pending"
         else None
     )
-    record.next_attempt_at = (
+    record.next_attempt_at = (  # type: ignore[union-attr]  # Fixture inserted this row.
         retry_at
         if existing_status == "pending"
         else None
     )
-    record.completed_at = (
+    record.completed_at = (  # type: ignore[union-attr]  # Fixture inserted this row.
         now
         if existing_status == "completed"
         else None
@@ -347,10 +348,10 @@ async def test_duplicate_registration_preserves_cleanup_record(
     ],
 )
 async def test_terminal_registration_preserves_container_identity(
-    cleanup_db,
-    reported_container_id,
-    expected_container_id,
-):
+    cleanup_db: AsyncSession,
+    reported_container_id: str | None,
+    expected_container_id: str | None,
+) -> None:
     db = cleanup_db
     job = await create_job(db)
 
@@ -359,7 +360,7 @@ async def test_terminal_registration_preserves_container_identity(
     await flush_published_events(db)
 
     record = await get_cleanup(db, job.id)
-    record.container_id = "original-container"
+    record.container_id = "original-container"  # type: ignore[union-attr]  # Fixture inserted this row.
 
     job.container_id = reported_container_id
 
@@ -371,14 +372,14 @@ async def test_terminal_registration_preserves_container_identity(
 
     record = await get_cleanup(db, job.id)
 
-    assert record.status == "pending"
-    assert record.container_id == expected_container_id
+    assert record.status == "pending"  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert record.container_id == expected_container_id  # type: ignore[union-attr]  # Fixture inserted this row.
 
 
 @pytest.mark.asyncio
 async def test_rejected_transition_preserves_cleanup_record(
-    cleanup_db,
-):
+    cleanup_db: AsyncSession,
+) -> None:
     from app.services.scan_state import (
         InvalidTransitionError,
     )
@@ -406,20 +407,20 @@ async def test_rejected_transition_preserves_cleanup_record(
     restored_job = await db.get(ScanJob, job_id)
     record = await get_cleanup(db, job_id)
 
-    assert restored_job.status == ScanStatus.RUNNING
-    assert record.status == "awaiting_terminal"
-    assert record.attempts == 0
-    assert record.next_attempt_at is None
+    assert restored_job.status == ScanStatus.RUNNING  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert record.status == "awaiting_terminal"  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert record.attempts == 0  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert record.next_attempt_at is None  # type: ignore[union-attr]  # Fixture inserted this row.
 
 
 async def create_cleanup_record(
-    db,
+    db: AsyncSession,
     *,
-    status="pending",
-    container_id="mock-container",
-    attempts=0,
-    future=False,
-):
+    status: str="pending",
+    container_id: str | None="mock-container",
+    attempts: int=0,
+    future: bool=False,
+) -> ScanCleanupTask:
     from datetime import UTC, datetime, timedelta
 
     now = datetime.now(UTC)
@@ -447,7 +448,7 @@ async def create_cleanup_record(
 
 
 @pytest.mark.asyncio
-async def test_cleanup_processor_completes_record(cleanup_db):
+async def test_cleanup_processor_completes_record(cleanup_db: AsyncSession) -> None:
     from app.services.scan_cleanup import process_pending_cleanup
     from app.services.worker_supervisor import ScanWorker
 
@@ -493,11 +494,11 @@ async def test_cleanup_processor_completes_record(cleanup_db):
     ],
 )
 async def test_cleanup_processor_preserves_failed_records(
-    cleanup_db,
-    scenario,
-    expected_error,
-    monkeypatch,
-):
+    cleanup_db: AsyncSession,
+    scenario: str,
+    expected_error: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     import asyncio
     from datetime import timedelta
 
@@ -523,7 +524,7 @@ async def test_cleanup_processor_preserves_failed_records(
         )
 
     elif scenario == "timeout":
-        async def blocked_cleanup(*args, **kwargs):
+        async def blocked_cleanup(*args: object, **kwargs: object) -> None:
             await asyncio.Event().wait()
 
         worker.cleanup_job.side_effect = blocked_cleanup
@@ -579,10 +580,10 @@ async def test_cleanup_processor_preserves_failed_records(
     ],
 )
 async def test_cleanup_processor_skips_ineligible_records(
-    cleanup_db,
-    status,
-    future,
-):
+    cleanup_db: AsyncSession,
+    status: str,
+    future: bool,
+) -> None:
     from app.services.scan_cleanup import process_pending_cleanup
     from app.services.worker_supervisor import ScanWorker
 
@@ -613,8 +614,8 @@ async def test_cleanup_processor_skips_ineligible_records(
 
 @pytest.mark.asyncio
 async def test_cleanup_processor_transaction_rollback(
-    cleanup_db,
-):
+    cleanup_db: AsyncSession,
+) -> None:
     from app.services.scan_cleanup import process_pending_cleanup
     from app.services.worker_supervisor import ScanWorker
 
@@ -640,13 +641,13 @@ async def test_cleanup_processor_transaction_rollback(
 
     restored = await get_cleanup(db, job_id)
 
-    assert restored.status == "pending"
-    assert restored.attempts == 0
-    assert restored.completed_at is None
+    assert restored.status == "pending"  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert restored.attempts == 0  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert restored.completed_at is None  # type: ignore[union-attr]  # Fixture inserted this row.
 
 
 @pytest.mark.asyncio
-async def test_cleanup_processor_successful_retry(cleanup_db):
+async def test_cleanup_processor_successful_retry(cleanup_db: AsyncSession) -> None:
     from datetime import UTC, datetime, timedelta
 
     from app.services.scan_cleanup import process_pending_cleanup

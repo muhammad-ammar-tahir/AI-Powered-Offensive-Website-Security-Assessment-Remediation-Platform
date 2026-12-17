@@ -1,11 +1,12 @@
 import uuid
+from collections.abc import AsyncIterator
 
 import pytest
 import pytest_asyncio
-
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
+    AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
@@ -20,7 +21,9 @@ from app.services.job_lifecycle_lock import (
 
 
 @pytest_asyncio.fixture
-async def lock_session_factory(test_database_url):
+async def lock_session_factory(
+    test_database_url: str,
+) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     url = make_url(test_database_url)
 
     if not (
@@ -65,7 +68,7 @@ async def lock_session_factory(test_database_url):
         await engine.dispose()
 
 
-def test_lifecycle_lock_key_is_deterministic():
+def test_lifecycle_lock_key_is_deterministic() -> None:
     job_id = str(uuid.uuid4())
 
     first = job_lifecycle_lock_key(job_id)
@@ -85,8 +88,8 @@ def test_lifecycle_lock_key_is_deterministic():
     ],
 )
 def test_lifecycle_lock_rejects_invalid_uuid(
-    invalid_job_id,
-):
+    invalid_job_id: str,
+) -> None:
     with pytest.raises(ValueError):
         job_lifecycle_lock_key(invalid_job_id)
 
@@ -97,9 +100,9 @@ def test_lifecycle_lock_rejects_invalid_uuid(
     ["commit", "rollback"],
 )
 async def test_lifecycle_lock_contention_and_release(
-    lock_session_factory,
-    release_method,
-):
+    lock_session_factory: async_sessionmaker[AsyncSession],
+    release_method: str,
+) -> None:
     factory = lock_session_factory
     job_id = str(uuid.uuid4())
 
@@ -129,8 +132,8 @@ async def test_lifecycle_lock_contention_and_release(
 
 @pytest.mark.asyncio
 async def test_independent_job_lifecycle_locks(
-    lock_session_factory,
-):
+    lock_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
     factory = lock_session_factory
 
     first_id = str(uuid.uuid4())

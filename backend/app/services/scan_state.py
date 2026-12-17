@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models import ScanEvent, ScanJob
-from app.models.scan_job import ScanCleanupTask
 from app.models.enums import ScanStatus
+from app.models.scan_job import ScanCleanupTask
 
 logger = logging.getLogger(__name__)
 

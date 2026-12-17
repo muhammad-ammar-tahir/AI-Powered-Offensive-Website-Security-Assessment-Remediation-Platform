@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.scan_job import ScanCleanupTask
 from app.services.worker_supervisor import ScanWorker
 
-
 INITIAL_RETRY_SECONDS = 30
 MAX_RETRY_SECONDS = 900
 CLEANUP_TIMEOUT_SECONDS = 20
@@ -20,7 +19,7 @@ def cleanup_retry_delay(attempts: int) -> int:
         raise ValueError("Attempts must be positive")
 
     return min(
-        INITIAL_RETRY_SECONDS * 2 ** min(attempts - 1, 5),
+        INITIAL_RETRY_SECONDS * (1 << min(attempts - 1, 5)),
         MAX_RETRY_SECONDS,
     )
 

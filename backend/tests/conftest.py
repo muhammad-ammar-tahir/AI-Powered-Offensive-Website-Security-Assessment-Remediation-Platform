@@ -10,7 +10,6 @@ from dotenv import dotenv_values
 from fastapi.testclient import TestClient
 from sqlalchemy.engine import make_url
 
-
 # Load and validate test settings before importing application modules.
 if any(name == "app" or name.startswith("app.") for name in sys.modules):
     raise RuntimeError("Application imported before test configuration")
@@ -20,7 +19,11 @@ env_test_path = Path(__file__).resolve().parent.parent / ".env.test"
 if not env_test_path.is_file():
     raise RuntimeError("Missing .env.test")
 
-test_env = dotenv_values(env_test_path, interpolate=False)
+test_env = {
+    key: value
+    for key, value in dotenv_values(env_test_path, interpolate=False).items()
+    if value is not None
+}
 
 required_keys = (
     "APP_ENV",

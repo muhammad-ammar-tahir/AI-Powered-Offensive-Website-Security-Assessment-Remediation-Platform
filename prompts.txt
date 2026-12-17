@@ -1,5 +1,1293 @@
+# Prompts.txt
+# Production-Grade Build Roadmap
 
+You already have a **working frontend prototype**. The path to production is: **stabilize → backend → orchestration → scanners → findings → AI → reporting → hardening**. Below is the full roadmap broken into **short, gate-controlled phases**.
 
+---
 
+## ⚙️ Global rules (apply to EVERY phase)
 
+1. **Every CLI command in this doc is marked `[YOU RUN]`** — you run it in your terminal, not the AI.
+2. **Before starting any phase**, create a git checkpoint:
+   ```bash
+   # [YOU RUN]
+   git add -A && git commit -m "checkpoint: before phase X" && git tag phase-X-start
+   ```
+3. **After finishing any phase**, create a git checkpoint:
+   ```bash
+   # [YOU RUN]
+   git add -A && git commit -m "phase X complete: <title>"
+   ```
+4. **Gate rule:** if any gate fails (build, test, lint), **do not proceed** to the next phase. Fix the current one first.
+5. **Never paste secrets** in chat. Every credential goes in `.env` only. `.env` is gitignored.
+6. **Demo mode stays on until the backend phase (B6) passes.** Live mode is turned on only after backend auth works.
+7. **AI prompts assume master context is already set** (design system, security rules, tech stack from the earlier "master prompt"). Each prompt below focuses only on the phase's task.
+8. **Two roles only:** `head` and `developer`. Any prompt that touches auth must respect role gating.
+
+---
+
+## 🟢 One-time pre-flight (run once)
+
+Run these once on your Kali machine. Do not paste them into the AI prompt.
+
+```bash
+# [YOU RUN] — verify environment
+node --version      # expect v20+ (v22 ideal)
+python3 --version   # expect 3.11+
+docker --version
+docker compose version
+git --version
+psql --version || echo "psql not installed"
+
+# [YOU RUN] — backend dependencies (will be needed in Phase B1)
+sudo apt update
+sudo apt install -y python3-venv python3-dev build-essential libpq-dev postgresql-client
+
+# [YOU RUN] — install uv (fast Python package manager; used from Phase B1)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source $HOME/.cargo/env 2>/dev/null || source $HOME/.local/bin/env
+
+# [YOU RUN] — install Playwright browsers (needed for e2e tests from Phase F5)
+cd ~/projects/ai-security-platform/frontend
+npx playwright install --with-deps chromium
+
+# [YOU RUN] — install globally useful tools
+sudo apt install -y jq httpie
+```
+
+**Gate:** every command above exits `0`. Record the versions in `docs/environment.md` (create the file).
+
+---
+
+# 📋 Roadmap overview
+
+| # | Phase | Goal | Est. |
+|---|-------|------|------|
+| **F1** | Verify frontend state | Prove the current build actually works | 1h |
+| **F2** | Assessment config persistence | Wizard config is not lost | 2h |
+| **F3** | Auth session management | Refresh restores session, securely | 3h |
+| **F4** | Small fixes | Remember device, demo scan lookup, scope labels | 1h |
+| **F5** | Service layer + tests | Uniform error handling + tests | 3h |
+| **F6** | Frontend gate | All checks pass, demo mode labeled | 1h |
+| **B1** | Backend scaffold | FastAPI + uv + Docker + config | 2h |
+| **B2** | Database + models | Postgres + SQLAlchemy + Alembic | 3h |
+| **B3** | Auth + sessions | Login, cookies, CSRF, roles | 4h |
+| **B4** | Projects + scope API | CRUD + scope approval endpoints | 3h |
+| **B5** | Assessment config + audit log | Persist wizard config, log everything | 3h |
+| **B6** | Backend gate + frontend wiring | Live login works end-to-end | 2h |
+| **O1** | Redis + Celery | Background job infrastructure | 2h |
+| **O2** | Scan state machine | Job lifecycle + statuses | 3h |
+| **O3** | Job submission + cancel API | Launch, cancel, status endpoints | 2h |
+| **O4** | Docker worker isolation | No privileges, resource limits | 4h |
+| **O5** | Egress firewall + scope enforcement | Authoritative network control | 4h |
+| **O6** | WebSocket progress | Live scan events | 3h |
+| **O7** | Orchestration gate | Full end-to-end dry-run | 2h |
+| **S1** | Scanner adapter interface | Common contract for all scanners | 2h |
+| **S2** | Recon suite | Nmap, httpx, WhatWeb | 4h |
+| **S3** | Web security | OWASP ZAP | 6h |
+| **S4** | Web security | Nuclei | 3h |
+| **S5** | Source code | Semgrep, Gitleaks, Bandit | 4h |
+| **S6** | Dependencies | Trivy, Dependency-Check | 3h |
+| **S7** | TLS + Config | testssl.sh, Lynis | 3h |
+| **S8** | Scanner gate | All adapters tested with real targets | 2h |
+| **D1** | Finding schema | Normalized finding model | 2h |
+| **D2** | Dedup + classification | Confidence + severity logic | 4h |
+| **D3** | Evidence + redaction | Store + redact evidence safely | 3h |
+| **D4** | History + regressions | Track finding lifecycle | 3h |
+| **D5** | Findings wiring | Frontend connected to real findings | 2h |
+| **A1** | AI config + encrypted keys | Head's key never leaks | 3h |
+| **A2** | Provider adapters | Gemini, Groq, OpenRouter, Ollama | 4h |
+| **A3** | Redaction + prompts | Send only redacted evidence | 3h |
+| **A4** | Response validation | AI cannot upgrade findings | 2h |
+| **A5** | AI frontend wiring | AI Settings page live | 2h |
+| **R1** | Report templates | HTML + PDF (ReportLab) | 3h |
+| **R2** | Report generation pipeline | Async generation + storage | 3h |
+| **R3** | Remediation tasks | Developer assignment flow | 2h |
+| **R4** | Retest + comparison | Scan comparison engine | 4h |
+| **R5** | Report frontend wiring | Reports page live | 2h |
+| **P1** | Egress firewall finalization | Enforced network policy | 3h |
+| **P2** | Audit integrity | Append-only + hash chain | 3h |
+| **P3** | Backups + monitoring | Recovery + observability | 4h |
+| **P4** | Secrets + rate limits | Production security controls | 3h |
+| **P5** | CI/CD pipeline | Automated tests on push | 3h |
+| **P6** | Self-security test | Pentest your own tool | 4h |
+| **P7** | Docs + runbooks | Handover documentation | 3h |
+
+**Total ≈ 130–150 hours of work.** Do not skip. Do not merge phases.
+
+---
+
+# 🟦 PHASE F1 — Verify frontend state
+
+**Goal:** Confirm the current build actually works before changing anything.
+
+**CLI:**
+```bash
+# [YOU RUN] from project root
+cd ~/projects/ai-security-platform/frontend
+rm -rf node_modules package-lock.json
+npm ci
+npm run build  2>&1 | tee /tmp/build.log
+npm run lint   2>&1 | tee /tmp/lint.log
+npm test -- --run 2>&1 | tee /tmp/test.log
+```
+
+**Prompt (paste to AI):**
+```
+Phase F1 — Verify frontend state only. Do not change code.
+
+1. Read the four log files in /tmp: build.log, lint.log, test.log, and also run `npx tsc --noEmit` and report its output.
+2. If any error mentions "Cannot find type definition file for 'vite/client'" or "'node'", the fix is: add "vite/client" and "node" to compilerOptions.types in tsconfig.app.json, and ensure @types/node is in devDependencies. Show the exact file and diff you propose, but do not apply it yet.
+3. Produce a report table: check | command | result | error (if any).
+4. List every npm error with its likely root cause.
+5. Do not edit any files. Do not install anything. Do not touch node_modules.
+6. Wait for my approval before applying any fix.
+```
+
+**Gate:** You read the report. If there are errors, approve the fix in a follow-up message. Re-run the CLI block. All four commands (`build`, `lint`, `test`, `tsc`) must exit `0`.
+
+---
+
+# 🟦 PHASE F2 — Assessment config persistence
+
+**Goal:** Wizard-selected config flows into scan launch. No silent defaults.
+
+**CLI:**
+```bash
+# [YOU RUN] — none needed; AI works on existing files
+```
+
+**Prompt:**
+```
+Phase F2 — Fix assessment configuration persistence.
+
+Problem: In Step4Review.tsx, project creation saves project + scope but NOT the assessment config. ProjectDetailPage.tsx renders RunScanButton without passing the wizard config, so RunScanButton uses default passive black-box.
+
+Tasks:
+1. In wizard-context.tsx, extend state to store: depth ('blackbox' | 'deep'), profile ('passive' | 'active' | 'custom'), modules: string[], concurrency: number, durationSeconds: number, rateLimit: number.
+2. In Step3Config.tsx, wire all controls to this state (already partially done — complete it).
+3. In Step4Review.tsx, on submit, send the config in the project creation payload as `assessment_config`.
+4. In projects.service.ts, extend CreateProjectInput type to include assessmentConfig and include it in the POST body.
+5. In ProjectDetailPage.tsx, fetch the saved assessment config and pass it as a prop to RunScanButton.
+6. In RunScanButton.tsx, accept an `assessmentConfig` prop. If missing, render a warning toast "Assessment configuration missing — re-run the wizard" and disable the button. Never silently default.
+7. In scans.service.ts, extend CreateScanInput to accept assessmentConfig and include it in the request.
+8. Add Zod schema AssessmentConfigSchema in lib/zod-schemas.ts; use it to validate on both Step4Review submit and RunScanButton click.
+
+Gate: `npm run build`, `npm run lint`, `npx tsc --noEmit` all pass. Add a Vitest test that mocks services and asserts the config reaches the scan launch payload.
+
+Report: files changed, test output, and one screenshot description of RunScanButton in both states (config present / missing).
+```
+
+**Gate:** build + lint + test pass. You manually run the wizard in demo mode and confirm the scan-launch payload contains the selected config (check browser network tab in demo mode — the mock service should log the payload).
+
+---
+
+# 🟦 PHASE F3 — Auth session management
+
+**Goal:** Refresh restores session. Tokens never in localStorage.
+
+**CLI:**
+```bash
+# [YOU RUN] — none; frontend-only refactor
+```
+
+**Prompt:**
+```
+Phase F3 — Auth session management for backend-managed HttpOnly cookie sessions.
+
+Constraints:
+- No token in localStorage, sessionStorage, URL, or cookies written by JS.
+- Backend will use HttpOnly, SameSite=Strict cookies + CSRF token via header `X-CSRF-Token` (double-submit pattern).
+- All requests via the shared axios client in lib/api-client.ts with `withCredentials: true`.
+
+Tasks:
+1. auth.service.ts:
+   - Remove in-memory token storage.
+   - login({email,password,rememberDevice}) → POST /auth/login (body includes rememberDevice).
+   - logout() → POST /auth/logout.
+   - getMe() → GET /auth/me. Returns User | null on 401.
+   - refresh() → POST /auth/refresh (used on 401 retry once).
+2. auth-context.tsx:
+   - Add `status: 'loading' | 'authenticated' | 'anonymous'`.
+   - On mount, call getMe(); set status accordingly. This is the ONLY place status starts.
+   - Expose login(), logout(), user, status.
+3. api-client.ts:
+   - withCredentials: true.
+   - Request interceptor: read csrf token from a readable cookie named `csrf` (set by backend, non-HttpOnly) and attach `X-CSRF-Token`.
+   - Response interceptor: on 401, try refresh() once; if it fails, call logout() and redirect to /login. Do NOT retry loops.
+4. protected-route.tsx: render a full-page skeleton while status === 'loading'; redirect to /login when 'anonymous'; show 403 page when role mismatch.
+5. LoginPage.tsx: pass rememberDevice through to login(). In demo mode, store `demo_user` in sessionStorage so refresh during development keeps the demo session — BUT gate this behind `import.meta.env.VITE_DEMO_MODE === 'true'`. Never in real mode.
+6. Add unit tests (Vitest + MSW):
+   - init: status goes loading → authenticated when /auth/me returns a user.
+   - init: status goes loading → anonymous when /auth/me returns 401.
+   - login success sets status to authenticated.
+   - logout clears status.
+   - 401 on any request triggers one refresh attempt, then logout.
+   - role-gated route redirects to 403 for developer role on /ai-settings.
+
+Gate: build + lint + tests pass. No occurrence of `localStorage.setItem.*token` anywhere.
+
+Report: files changed, test file names, list of grep matches for `localStorage.*token` (must be zero).
+```
+
+**Gate:** build + lint + tests pass. Manual check in demo mode: refresh page → still logged in (sessionStorage-backed) → refresh again in real mode → redirected to login (once backend exists).
+
+---
+
+# 🟦 PHASE F4 — Small fixes
+
+**Goal:** Three small correctness fixes.
+
+**Prompt:**
+```
+Phase F4 — three targeted fixes. Small diff only.
+
+1. Remember device:
+   - If Phase F3 already passes rememberDevice through, this is done.
+   - Otherwise: pass it via auth.service.login() and use it in demo mode as a sessionStorage vs localStorage choice. NEVER store tokens — only the demo user object. Add a comment: "demo-only, removed in real mode".
+
+2. scans.service.ts getById():
+   - Current bug: unknown scan ID falls back to the first demo scan.
+   - Fix: return a rejected promise / typed NotFound error. Define a `NotFoundError` class in lib/errors.ts. Frontend surfaces it as a proper 404 state in the scan detail screen.
+   - Update LiveScanPage to render an EmptyState with "Scan not found" + button to /scans when this error occurs.
+
+3. Scope validation labels:
+   - Find any text in projects/scope UI that implies frontend validation is authoritative.
+   - Rephrase to "Client-side check · server validation is authoritative" (muted, next to the checkmark).
+   - Add a comment in projects.service.ts above the CIDR demo check: "DEMO ONLY. Backend enforces the real scope policy. Never trust this."
+
+Gate: build + lint + tests pass.
+```
+
+---
+
+# 🟦 PHASE F5 — Service layer + tests
+
+**Goal:** Uniform error handling across all services.
+
+**Prompt:**
+```
+Phase F5 — standardize service layer.
+
+1. Create lib/errors.ts with: NotFoundError, UnauthorizedError, ForbiddenError, ValidationError (fields), ServerError. Each extends Error and includes `status`.
+2. Add a response interceptor in api-client.ts that maps HTTP status → typed errors.
+3. Refactor every *.service.ts to throw typed errors. No service should return `undefined` on failure.
+4. In every TanStack Query call site: `onError` handler shows a toast with the mapped message; `<ErrorPanel onRetry={refetch} />` renders in the component for query errors; `<EmptyState>` renders when data is empty.
+5. Add MSW handlers in tests/mocks/handlers.ts for all endpoints. Cover: 200, 401, 403, 404, 422, 500 for at least one endpoint per service.
+6. Tests to add (Vitest):
+   - projects.service: create/list/get/update throw the correct typed error for each status.
+   - auth.service: login, getMe, refresh, logout all covered.
+   - scans.service: launch throws ValidationError if config missing.
+   - findings.service: list paginates correctly; getById 404 throws NotFoundError.
+   - demo mode: every mock service returns data with a `_demo: true` flag on the top-level object (do not change shape elsewhere).
+7. E2E tests (Playwright):
+   - smoke.spec.ts: login (demo mode) → dashboard → projects → open wizard → fill step 1 → lands on step 2.
+   - auth.spec.ts: refresh on protected route (demo mode) keeps session; logout redirects to /login; developer role cannot access /ai-settings.
+
+Gate: build + lint + unit + e2e all pass. Provide exact command output (copy-paste, not summarized).
+```
+
+**Gate:** all four commands from the pre-flight pass. Test coverage on `src/services/*` ≥ 70%.
+
+---
+
+# 🟦 PHASE F6 — Frontend gate
+
+**Goal:** Freeze the frontend. Turn on backend integration next.
+
+**Prompt:**
+```
+Phase F6 — final frontend gate review.
+
+1. Verify every screen listed in the original prompt exists and routes correctly:
+   /login, /dashboard, /projects, /projects/new/:step, /scans/:jobId, /findings, /findings/:id, /reports, /retest/:projectId, /ai-settings, /audit-logs.
+2. Verify DEMO chips appear on every demo-backed surface when VITE_DEMO_MODE=true.
+3. Verify no screen claims "zero false positives", "autonomous verification", or numeric AI confidence.
+4. Verify AI blocks are labeled "AI-assisted · advisory, not authoritative" everywhere.
+5. Verify role gating: developer role cannot see AI Settings or launch scans.
+6. Produce a final report:
+   - Screens check table (✓/✗ per screen)
+   - Security copy audit (grep for forbidden phrases)
+   - Command output of: npm run build, npm run lint, npm test, npm run test:e2e
+   - List of remaining TODOs (short bullets)
+7. Do not fix anything in this phase beyond trivial copy/spacing. Just report.
+```
+
+**Gate:** all screen checks ✓. You confirm the report. Then tell the AI: **"approved, proceed to backend"**.
+
+---
+
+# 🟩 PHASE B1 — Backend scaffold
+
+**Goal:** FastAPI + Docker + config in place, health check works.
+
+**CLI:**
+```bash
+# [YOU RUN] from project root
+mkdir -p backend
+cd backend
+uv init --python 3.11 --name backend . 2>/dev/null || uv init --python 3.11
+uv add fastapi "uvicorn[standard]" pydantic pydantic-settings sqlalchemy "psycopg[binary]" alembic celery redis python-multipart cryptography httpx structlog email-validator bcrypt "python-jose[cryptography]" slowapi
+uv add --dev pytest pytest-asyncio httpx pytest-cov ruff mypy
+uv lock
+uv sync
+```
+
+**Prompt:**
+```
+Phase B1 — scaffold backend. No business logic yet.
+
+1. Create this tree:
+backend/app/{__init__.py,main.py}
+backend/app/core/{__init__.py,config.py,logging.py,security.py}
+backend/app/db/{__init__.py,session.py,base.py}
+backend/app/api/{__init__.py,router.py}
+backend/app/api/v1/{__init__.py,routers/}
+backend/app/models/__init__.py
+backend/app/schemas/__init__.py
+backend/app/services/__init__.py
+backend/app/repositories/__init__.py
+backend/app/workers/__init__.py
+backend/tests/{__init__.py,conftest.py}
+backend/Dockerfile
+backend/alembic.ini (not configured yet)
+
+2. core/config.py: Settings via pydantic-settings reading from .env:
+   APP_NAME, APP_ENV, APP_SECRET_KEY, DATABASE_URL, REDIS_URL,
+   SESSION_COOKIE_NAME=session, SESSION_MAX_AGE_SECONDS,
+   CSRF_COOKIE_NAME=csrf, CSRF_HEADER_NAME=X-CSRF-Token,
+   CORS_ORIGINS (comma-separated), AI_PROVIDER, AI_API_KEY.
+
+3. main.py: FastAPI app; include CORS middleware (allowed from CORS_ORIGINS, credentials=True); /health returns {"status":"ok","version":...,"env":...}; /api/v1 router mount with empty subrouter.
+
+4. core/logging.py: structlog JSON output in production, pretty in development.
+
+5. core/security.py: password_hash(password) → str, password_verify(password, hash) → bool using bcrypt. Stub token helpers for now (used in B3).
+
+6. Dockerfile: python:3.11-slim, uv install, run uvicorn on 0.0.0.0:8000.
+
+7. Add a root-level compose.backend.yaml (separate from the existing frontend/db compose) with just the backend service. Do not modify the existing compose.yaml.
+
+8. Add .env.example (backend-scope) matching Settings fields with placeholder values.
+
+9. Health check endpoint must work:
+   uvicorn app.main:app --host 127.0.0.1 --port 8000
+   curl http://127.0.0.1:8000/health
+
+Gate: backend container builds, /health returns ok, ruff and mypy pass on the scaffold.
+```
+
+**Gate:** `[YOU RUN]` `uv run uvicorn app.main:app --port 8000` in one terminal, `curl http://127.0.0.1:8000/health` in another returns 200.
+
+---
+
+# 🟩 PHASE B2 — Database + models
+
+**Goal:** Postgres schema deployed via Alembic.
+
+**CLI:**
+```bash
+# [YOU RUN] — start postgres if not running
+cd ~/projects/ai-security-platform
+docker compose up -d postgres redis
+docker compose ps
+```
+
+**Prompt:**
+```
+Phase B2 — database + models + first migration.
+
+1. Define SQLAlchemy models in app/models/ (each in its own file):
+   user, role, project, project_member, asset, authorized_scope,
+   scan_profile, scan_job, scan_event, scan_artifact,
+   finding, finding_evidence, ai_provider_config,
+   report, remediation_task, audit_log.
+   Use UUID primary keys, created_at/updated_at with server_default=now().
+   Use Postgres enums for: user_role(head|developer), project_status(active|paused|archived),
+   scan_status(queued|running|completed|failed|aborted), scan_depth(blackbox|deep),
+   scan_profile_name(passive|active|custom), severity(critical|high|medium|low|info),
+   confidence(confirmed|potential|informational), finding_status(open|fixed|accepted_risk|regressed),
+   report_type(executive|technical), audit_result(success|failure).
+
+2. Indexes: findings(project_id, status, severity), scan_jobs(project_id, status), audit_logs(timestamp desc).
+
+3. Constraints: authorized_scopes.project_id unique; ai_provider_configs has a single row (id=1 enforced by check constraint).
+
+4. db/session.py: SQLAlchemy async engine + sessionmaker. db/base.py: Base declarative.
+
+5. Configure Alembic:
+   alembic init migrations
+   Point env.py at Base.metadata, use async engine.
+   Generate the first migration for all models.
+
+6. Provide the CLI:
+   [YOU RUN] cd backend && uv run alembic upgrade head
+   [YOU RUN] uv run alembic current
+   Both must succeed against the running Postgres.
+
+7. Add tests/test_db_smoke.py: create tables in a test schema, insert + read a project, drop schema. Uses a test DATABASE_URL from .env.test.
+
+8. Seed script (backend/scripts/seed_dev.py): creates two users (head@local / dev@local, both password "devpassword" — clearly labeled DEV ONLY in the script header) and one demo project. Never run in production. Guarded by APP_ENV != 'production'.
+
+Gate: alembic upgrade head succeeds, test_db_smoke.py passes.
+```
+
+**Gate:** `[YOU RUN]` `cd backend && uv run alembic upgrade head` succeeds. `uv run pytest tests/test_db_smoke.py -q` passes.
+
+---
+
+# 🟩 PHASE B3 — Auth + sessions
+
+**Goal:** Real login with HttpOnly cookies + CSRF + roles.
+
+**Prompt:**
+```
+Phase B3 — authentication, sessions, CSRF, roles.
+
+1. Endpoints under /api/v1/auth:
+   POST /login {email,password,rememberDevice} → sets `session` HttpOnly cookie (SameSite=Lax, Secure in prod, max_age from rememberDevice logic), sets readable `csrf` cookie (random token, SameSite=Lax, NOT HttpOnly), returns User.
+   POST /logout → clears both cookies.
+   GET /me → returns current User or 401.
+   POST /refresh → rotates session + csrf, returns User or 401.
+
+2. Sessions stored in Postgres table `sessions` (id, user_id, token_hash, expires_at, remember, created_at, revoked_at). Cookie contains the raw token; DB stores hash. Include session table in a small follow-up Alembic migration.
+
+3. CSRF middleware: any POST/PUT/PATCH/DELETE on /api/v1/* requires header X-CSRF-Token matching the `csrf` cookie. Exempt /auth/login (bootstrap).
+
+4. Password hashing: bcrypt with cost 12.
+
+5. Role dependency: get_current_user, require_role('head'). Protect /api/v1/admin/*.
+
+6. Rate limit login attempts per IP+email using slowapi: 5 failures per 15 min → 429.
+
+7. Audit each login/logout in audit_logs (action: auth.login / auth.logout; result success/failure; include IP + user-agent).
+
+8. Tests:
+   - login success sets cookie; /me returns user.
+   - login with wrong password → 401, increments failure counter, 6th attempt → 429.
+   - CSRF missing on POST /projects → 403.
+   - /me without cookie → 401.
+   - refresh rotates session.
+   - developer role cannot access /admin routes.
+
+Gate: all tests pass. Also provide a manual curl recipe in docs/api-auth.md:
+   curl -i -X POST localhost:8000/api/v1/auth/login -H 'content-type: application/json' -d '{"email":"head@local","password":"devpassword","rememberDevice":false}' -c cookies.txt
+   curl -i localhost:8000/api/v1/auth/me -b cookies.txt
+Both must work.
+```
+
+**Gate:** tests pass. Manual curl returns valid user object.
+
+---
+
+# 🟩 PHASE B4 — Projects + scope API
+
+**Goal:** Full CRUD for projects + scope approval.
+
+**Prompt:**
+```
+Phase B4 — projects, assets, authorized scope endpoints.
+
+Endpoints under /api/v1:
+- GET /projects (list, paginated, filters: environment, status, search)
+- POST /projects {name, url, environment, description, owner_id}
+- GET /projects/:id
+- PATCH /projects/:id
+- DELETE /projects/:id (soft delete: status=archived)
+- GET /projects/:id/scope
+- PUT /projects/:id/scope {domains[], cidrs[], ports[], paths[]}
+- POST /projects/:id/scope/validate (returns validation result WITHOUT approving)
+- POST /projects/:id/scope/approve (head only; sets approved_by, approved_at; validates one final time)
+- GET /projects/:id/scan-config
+- PUT /projects/:id/scan-config {depth, profile, modules[], concurrency, durationSeconds, rateLimit}
+
+Rules:
+- POST /projects/:id/scope/approve: server MUST re-run scope validation (DNS resolve, block loopback/link-local/metadata, block CIDR overlap with private unless explicitly allowed).
+- scan_jobs cannot be created unless project.scope.approved == true AND scan_config exists. Enforced at B/O boundary; do not skip.
+- Every endpoint enforces role: only head can approve scope, only head can edit scan_config.
+- Every mutation writes to audit_logs with actor, action, target, IP.
+
+Add Pydantic schemas in app/schemas/*.py, service layer in app/services/*.py, repository layer in app/repositories/*.py.
+
+Tests: full CRUD happy path + 401 + 403 (developer role on approve) + 422 (bad payload) + scope validation edge cases (loopback CIDR rejected, DNS failure rejected).
+```
+
+**Gate:** pytest all green. Provide `tests/test_projects.py` summary.
+
+---
+
+# 🟩 PHASE B5 — Assessment config + audit log API
+
+**Goal:** Config persistence endpoint is live + audit log read API.
+
+**Prompt:**
+```
+Phase B5 — assessment config storage + audit log read API.
+
+1. Confirm B4 already stores scan_config. If not, complete it.
+2. GET /api/v1/audit-logs?project_id=&actor_id=&action=&from=&to=&cursor= → paginated, head-only.
+3. Add audit_log middleware: any state change to projects/scope/config/scan triggers a log entry automatically via a helper in services/audit.py.
+4. Add a `hash_chain` column to audit_logs now (populate in B5; you'll finalize integrity rules in P2). Chain: each row's hash = sha256(prev_hash + this_row_content).
+5. Tests: audit logs populate on project creation + scope approval; read API enforces head role.
+```
+
+**Gate:** tests pass. Frontend now has a real `/api/v1/*` to talk to.
+
+---
+
+# 🟩 PHASE B6 — Backend gate + frontend wiring
+
+**Goal:** Demo mode OFF, real login works end-to-end.
+
+**CLI:**
+```bash
+# [YOU RUN] — create frontend .env
+cd ~/projects/ai-security-platform/frontend
+cat > .env <<'EOF'
+VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1
+VITE_WS_URL=
+VITE_DEMO_MODE=false
+EOF
+```
+
+**Prompt:**
+```
+Phase B6 — switch frontend from demo to real backend.
+
+1. Start backend + frontend in two terminals.
+2. Run seed script (docs must show how): uv run python scripts/seed_dev.py
+3. Login page: use credentials head@local / devpassword. Should redirect to /dashboard with real data (empty).
+4. Fix any mismatch between frontend service endpoints and backend routes:
+   - Compare services/*.service.ts routes vs backend FastAPI route definitions.
+   - Fix the frontend to match backend. Do NOT change backend to match frontend unless backend has an obvious bug.
+5. Ensure CSRF header is attached on every mutating request (already in F3, verify).
+6. Ensure cookies flow works: browser tab to http://127.0.0.1:5173, login, refresh → still logged in.
+7. Register a project with scope + config. Confirm data appears in DB:
+   [YOU RUN] docker compose exec postgres psql -U security_app -d security_platform -c "select id,name,url from projects;"
+8. Do not implement scans yet. RunScanButton stays disabled with "Scanner engine not yet online".
+
+Gate: full manual flow works. Report the psql query output.
+```
+
+**Gate:** you see your project in Postgres. Demo mode OFF. No 4xx errors in the browser network tab during the flow.
+
+---
+
+# 🟪 PHASE O1 — Redis + Celery
+
+**Goal:** Background job infra running.
+
+**CLI:**
+```bash
+# [YOU RUN]
+cd ~/projects/ai-security-platform
+docker compose up -d redis
+docker compose ps redis
+```
+
+**Prompt:**
+```
+Phase O1 — Celery worker with Redis broker.
+
+1. workers/celery_app.py: Celery('security_platform', broker=REDIS_URL, backend=REDIS_URL). Config: task_serializer=json, task_acks_late=True, worker_prefetch_multiplier=1, timezone=UTC, task_track_started=True.
+2. workers/tasks.py: add @task health_check that returns {"status":"worker_ready"}.
+3. docker-compose: add a `worker` service running `celery -A app.workers.celery_app:celery_app worker --loglevel=INFO`. Mount same code volume.
+4. Test: from a REPL or a script, call health_check.delay() and assert result.
+
+Gate: `[YOU RUN]` `docker compose exec worker celery -A app.workers.celery_app:celery_app inspect ping` returns pong.
+```
+
+**Gate:** worker pings OK.
+
+---
+
+# 🟪 PHASE O2 — Scan state machine
+
+**Goal:** Deterministic job lifecycle.
+
+**Prompt:**
+```
+Phase O2 — scan job state machine.
+
+States: queued → running → completed | failed | aborted.
+Transitions enforced by a service function `transition(job, to_state)`:
+- queued → running (worker starts)
+- running → completed | failed
+- running → aborted (user requested)
+- queued → aborted (user requested before start)
+No other transitions allowed; raise InvalidTransitionError otherwise.
+
+1. Implement services/scan_state.py with allowed transitions map + transition() function.
+2. Emit scan_events rows on each transition and on each log line the worker produces.
+3. Publish progress events on Redis channel `scan:{job_id}` in JSON envelopes:
+   {type: 'scan.stage'|'scan.log'|'scan.finding'|'scan.completed', payload:{...}, ts}
+   (Envelope matches frontend types/domain.ts; do not deviate.)
+4. Tests for all transitions + invalid transitions.
+```
+
+**Gate:** tests pass.
+
+---
+
+# 🟪 PHASE O3 — Job submission + cancel API
+
+**Goal:** Launch a scan job from API (not yet executing real scanners).
+
+**Prompt:**
+```
+Phase O3 — scan launch/cancel/status endpoints.
+
+- POST /api/v1/projects/:id/scans
+  Body: {depth, profile, modules[], concurrency, durationSeconds, rateLimit}
+  Guard: project.scope.approved == true; scan_config must exist; depth=deep OR profile=active → require request header `X-Confirm-Risky: yes` AND body {acknowledgeRisk: true}. Otherwise 422.
+  Returns: {job_id, status:'queued'}.
+- POST /api/v1/scans/:jobId/cancel → transitions to aborted via O2.
+- GET /api/v1/scans/:jobId → job status + events page.
+- GET /api/v1/projects/:id/scans → list.
+
+Queue: enqueue a placeholder Celery task (workers/tasks.py::run_scan) that transitions queued→running, sleeps 3 seconds, emits a few fake `scan.log` events (clearly labeled "placeholder" in payload), then transitions running→completed. This is scaffolding; real scanners come in Phase S*.
+
+Tests: launch without scope approval → 403; launch without config → 422; launch with risky + no confirm → 422; cancel transitions correctly.
+```
+
+**Gate:** tests pass. You can launch a placeholder scan from the frontend; live monitoring shows a fake progress then completes.
+
+---
+
+# 🟪 PHASE O4 — Docker worker isolation
+
+**Goal:** Scanners run in sandboxed containers.
+
+**Prompt:**
+```
+Phase O4 — Docker worker container design (no real scanner yet).
+
+1. scanner_workers/base/Dockerfile: minimal Debian-slim image with common tools (curl, dig, jq). This is the base for all scanner-specific images.
+2. Design a `ScanWorker` service (backend/app/services/worker_supervisor.py) that:
+   - Spawns scanner containers via Docker SDK for Python (`docker` package) using the host Docker socket.
+   - BUT: The API/Celery containers must NOT mount /var/run/docker.sock directly. Instead, deploy a "supervisor" sidecar service in the compose stack that does have the socket. The API talks to it via localhost HTTP on an internal network.
+   - This supervisor enforces container creation rules: no --privileged, no host mounts, --read-only filesystem, --memory=512m, --cpus=1, --pids-limit=100, --network=none by default (network policy set in O5), --cap-drop=ALL, --security-opt=no-new-privileges.
+3. Any container creation attempt that violates these rules must be rejected by the supervisor.
+4. Tests: supervisor rejects privileged container; accepts well-configured one (use a tiny busybox:latest image for the acceptance test).
+
+Gate: pytest passes; manual test shows supervisor rejects a malicious request.
+```
+
+**Gate:** tests pass. `docker ps -a --filter label=security-platform=true` shows no privileged containers.
+
+---
+
+# 🟪 PHASE O5 — Egress firewall + scope enforcement
+
+**Goal:** Workers cannot scan outside approved scope even if they try.
+
+**Prompt:**
+```
+Phase O5 — egress enforcement. This is the security boundary; take it seriously.
+
+1. Create a dedicated Docker network `scanner-egress` with a custom bridge. Attach scanner containers to it.
+2. In the supervisor, before starting a scanner container:
+   a. Resolve the target scope to a concrete allowlist (IPs, ports, paths).
+   b. Re-resolve DNS at scan start. If any resolved IP is outside scope, refuse to launch.
+   c. Resolve EVERY redirect destination in a HEAD request pre-flight. If any redirect lands outside scope, refuse.
+   d. Compute an iptables/nftables ruleset that allows ONLY those IPs+ports. Apply to the scanner network via a short-lived privileged `firewall-init` container that applies rules then exits. Never leave privileged long-running containers.
+3. Add a `firewall` service in compose (image: alpine with nftables) that exposes an internal API to the supervisor for adding/removing per-scan rules. The supervisor calls it. The API never calls it directly.
+4. Every scan's effective ruleset is logged to scan_artifacts with hash for audit.
+5. Tests:
+   - Simulated scanner trying to reach 127.0.0.1 → connection refused.
+   - Simulated scanner trying to reach an unapproved IP → blocked.
+   - Simulated scanner reaching an approved IP → allowed.
+   Use a tiny test container that runs curl and reports exit codes.
+
+Gate: all three tests pass. Report firewall rules snapshot for one test scan.
+```
+
+**Gate:** tests pass. `docs/security/egress-policy.md` documents the enforcement.
+
+---
+
+# 🟪 PHASE O6 — WebSocket progress
+
+**Goal:** Live scan events reach the frontend.
+
+**Prompt:**
+```
+Phase O6 — WebSocket endpoint.
+
+1. /api/v1/ws/scans/:jobId (auth cookie-based). On connect: verify user has access to the project. Subscribe to Redis pubsub channel scan:{job_id}. Relay events to client.
+2. On disconnect: cleanup subscription. No memory leaks.
+3. Heartbeat: server sends {"type":"ping"} every 20s; client responds pong; 60s silence → close.
+4. Frontend useWebSocket hook (already scaffolded in F5) points at VITE_WS_URL + /api/v1/ws/scans/:jobId. Falls back to polling GET /scans/:jobId every 5s if WS fails to connect after 3 attempts.
+5. Reconnection: exponential backoff (1s, 2s, 4s, 8s, cap 30s). On reconnect: fetch latest job state via GET /scans/:jobId.
+6. Test: launch placeholder scan via API, open frontend /scans/:jobId, verify events appear without refresh.
+
+Gate: end-to-end test passes in Playwright.
+```
+
+**Gate:** Playwright test passes. Manual smoke: live events appear.
+
+---
+
+# 🟪 PHASE O7 — Orchestration gate
+
+**Goal:** Prove the whole pipeline works with a placeholder scan.
+
+**Prompt:**
+```
+Phase O7 — orchestration end-to-end verification.
+
+1. Write a Playwright test: login → register project → approve scope → configure assessment (deep + active with confirm) → launch scan → live monitoring shows events → scan completes → findings page (empty, expected).
+2. Verify audit logs show: project.create, scope.approve, scan.create, scan.completed.
+3. Report full command output of:
+   - uv run pytest
+   - npm run test:e2e
+   - One manual psql query showing the scan_jobs row for the test scan.
+```
+
+**Gate:** all three outputs verified. Do NOT proceed to scanners until this gate passes.
+
+---
+
+# 🟧 PHASE S1 — Scanner adapter interface
+
+**Goal:** A single shape every scanner must follow.
+
+**Prompt:**
+```
+Phase S1 — scanner adapter interface.
+
+Define abstract class ScannerAdapter (backend/app/services/scanners/base.py):
+- name: str
+- supported_target_kinds: set[Literal['url','ip','cidr','repo','container_image']]
+- async def run(target: ScanTarget, profile: ScanProfile, workdir: Path, emit: Callable) -> list[RawFinding]
+- def parse_output(stdout: str, artifacts: dict) -> list[RawFinding]
+- def redact(evidence: str) -> str
+- def validate_target(target: ScanTarget) -> None (raises InvalidTargetError)
+
+RawFinding is a dataclass with: scanner, title, severity_hint, endpoint, evidence_raw, references[]. Nothing more.
+
+Register adapters in a registry `SCANNER_REGISTRY: dict[str, ScannerAdapter]`.
+
+The orchestration worker looks up adapters by name from the scan config modules. Unknown module → reject at scan creation time (422).
+
+Tests: registry rejects unknown modules; abstract class cannot be instantiated; a FakeAdapter runs and produces a RawFinding.
+```
+
+---
+
+# 🟧 PHASE S2 — Recon suite (Nmap, httpx, WhatWeb)
+
+**Goal:** Three working scanners with parsers.
+
+**Prompt:**
+```
+Phase S2 — Nmap, httpx, WhatWeb adapters.
+
+For each scanner:
+1. Build a small Docker image based on scanner_workers/base.
+2. Adapter runs the scanner inside the worker (already sandboxed by O5).
+3. Parse output:
+   - nmap: XML output (-oX) → map open ports to findings with severity info unless a known CVEs match.
+   - httpx: JSON output (-json) → endpoints discovered; severity: info.
+   - whatweb: JSON output (--log-json) → technology fingerprinting; severity: info.
+4. Tests: each scanner against a local target (127.0.0.1:8000 backend or a throwaway http server). Use testcontainers or a compose-managed fixture target.
+5. Add docs: docs/scanners/nmap.md, httpx.md, whatweb.md explaining output format + parsing rules.
+```
+
+**Gate:** integration tests pass. Real scan against a local HTTP server produces info findings.
+
+---
+
+# 🟧 PHASE S3 — OWASP ZAP
+
+**Goal:** Full web app scanner integrated.
+
+**Prompt:**
+```
+Phase S3 — OWASP ZAP adapter.
+
+1. Build a ZAP worker image (zaproxy/zap-stable base).
+2. Adapter uses ZAP's automation framework:
+   - Baseline scan for passive profile.
+   - Full active scan for active profile.
+3. Emit progress events (ZAP progress → scan.log events).
+4. Parse the JSON report → RawFinding per alert.
+5. Handle auth: if scan_config includes test accounts, use ZAP context to log in. Otherwise no auth (documented).
+6. Rate limiting: honor scan_config.rateLimit (ZAP -config api.disablekey=false + attack strength).
+7. Tests: baseline scan against a deliberately vulnerable test app (OWASP Juice Shop or DVWA in a compose fixture). Assert ≥ 3 findings.
+8. Docs: docs/scanners/zap.md.
+```
+
+**Gate:** integration test produces real findings from Juice Shop.
+
+---
+
+# 🟧 PHASE S4 — Nuclei
+
+**Prompt:**
+```
+Phase S4 — Nuclei adapter.
+
+1. Nuclei worker image with templates pinned to a specific version (projectdiscovery/nuclei).
+2. Adapter: run nuclei with -jsonl, respect rate limit from scan_config.
+3. Parse each line → RawFinding. Include template-id in references.
+4. Filter by severity from template metadata.
+5. Tests: scan a fixture with known vulnerabilities (e.g., a synthetic vulnerable app).
+```
+
+---
+
+# 🟧 PHASE S5 — Source code scanners
+
+**Prompt:**
+```
+Phase S5 — Semgrep, Gitleaks, Bandit adapters.
+
+1. Each adapter accepts a source archive or git URL (deep assessment only).
+2. Semgrep: run with --json on the extracted source. Map rule.severity → RawFinding severity_hint.
+3. Gitleaks: run detect --report-format json. Each secret finding gets severity=high and evidence_raw includes ONLY the match context with the actual secret value replaced by [REDACTED].
+4. Bandit: run -f json on Python source. Map issue_severity to RawFinding.
+5. Tests: fixtures with known issues (a known XSS pattern for Semgrep, a fake AWS key for Gitleaks, an eval() for Bandit).
+```
+
+---
+
+# 🟧 PHASE S6 — Dependency scanners
+
+**Prompt:**
+```
+Phase S6 — Trivy and OWASP Dependency-Check adapters.
+
+1. Trivy: filesystem scan (fs) and image scan (image). Parse --format json → RawFinding with CVE id in references.
+2. Dependency-Check: run against project manifest. Parse JSON report.
+3. Both must map CVE → severity per CVSS.
+4. Tests: fixture project with a known vulnerable dependency.
+```
+
+---
+
+# 🟧 PHASE S7 — TLS and config scanners
+
+**Prompt:**
+```
+Phase S7 — testssl.sh and Lynis adapters.
+
+1. testssl.sh: parse --jsonfile output. TLS 1.0/1.1 enabled → high. Weak cipher → medium. Missing HSTS → low.
+2. Lynis: local configuration audit. Only runs against an authorized Linux target via an agent the user manually installs (document this).
+3. Tests: local testssl against a deliberately weak TLS server fixture.
+```
+
+---
+
+# 🟧 PHASE S8 — Scanner gate
+
+**Goal:** Prove all scanners work together.
+
+**Prompt:**
+```
+Phase S8 — full scanner gate.
+
+1. Deploy a fixture target stack in compose: a small app with known issues (Juice Shop, a vulnerable python app with a hardcoded fake secret, and a weak TLS endpoint).
+2. Run the platform's full "deep active" scan against it.
+3. Verify each expected scanner produced findings: nmap, httpx, whatweb, zap, nuclei, semgrep, gitleaks, bandit, trivy, testssl.
+4. Verify scope enforcement: attempt a scan against an unapproved IP and confirm refusal.
+5. Provide the complete scan report JSON as an artifact.
+
+Gate: all 10 scanners produce ≥ 1 finding each. Scope refusal test passes.
+```
+
+**Gate:** verified. Do not proceed until this passes.
+
+---
+
+# 🟨 PHASE D1 — Finding schema
+
+**Prompt:**
+```
+Phase D1 — finding normalization schema.
+
+1. Confirm models/finding.py has: id (uuid), fingerprint (deterministic hash of scanner+endpoint+title+evidence_signature), project_id, title, severity, confidence, status, component, scanner, first_seen, last_seen, evidence_ids[].
+2. Define Normalizer (services/normalization.py) that maps RawFinding → Finding row:
+   - fingerprint = sha256(scanner|endpoint|normalized_title|evidence_signature).
+   - Map severity_hint → severity with a documented mapping table.
+   - confidence defaults to 'potential'. Never set 'confirmed' from the scanner hint alone.
+3. Save evidence separately in finding_evidence table with redacted_content + hash.
+4. Tests: same RawFinding twice → same fingerprint. Different scanner on same endpoint → different fingerprint (unless dedupe rule below).
+```
+
+---
+
+# 🟨 PHASE D2 — Dedup + classification
+
+**Prompt:**
+```
+Phase D2 — deduplication and confidence classification.
+
+1. Dedup pass (services/dedup.py):
+   - Same project + same fingerprint → merge (keep earliest first_seen, latest last_seen).
+   - Cross-scanner: if two scanners report the same endpoint+title with similarity > 0.9 → link as "related", keep separate findings, add cross-reference. Do NOT collapse into one.
+2. Confidence rules:
+   - 'confirmed' ONLY IF scanner evidence contains an explicit success signal (e.g., ZAP marks an alert as `state=confirmed`, or the request/response diff is present and parsed successfully).
+   - 'potential' otherwise.
+   - 'informational' only for info-severity findings from recon tools.
+3. AI is NEVER consulted in this phase. Confidence is purely evidence-driven.
+4. Tests: a ZAP alert with state=confirmed becomes 'confirmed'. A nuclei match without response diff stays 'potential'. Info findings stay informational.
+```
+
+---
+
+# 🟨 PHASE D3 — Evidence + redaction
+
+**Prompt:**
+```
+Phase D3 — evidence storage and redaction.
+
+1. Before storing evidence (request/response, screenshot, raw logs), run through a redaction pipeline (services/redaction.py):
+   - Regex redact: Authorization, Cookie, Set-Cookie headers; API keys matching common patterns (sk-, ghp_, AIza, xoxb-, AKIA); password fields in JSON bodies; email addresses in query params; Bearer tokens.
+   - Store both the redacted version (in DB) and a hash of the redacted version.
+   - Store the raw version encrypted at rest in a separate file system path (evidence-raw/), encrypted with a per-project key from APP_SECRET_KEY. Never expose raw via API.
+2. Add a "Redacted fields" list to each finding_evidence row so the frontend can display which fields were redacted.
+3. Tests: sample HTTP with Authorization header → confirmed redacted in DB; raw file exists only in encrypted form.
+```
+
+---
+
+# 🟨 PHASE D4 — History + regressions
+
+**Prompt:**
+```
+Phase D4 — finding lifecycle and regressions.
+
+1. On each new scan of the same project:
+   - Match findings by fingerprint against previous scan's open findings.
+   - Matched + still open → update last_seen.
+   - Matched + previously 'fixed' → status='regressed'.
+   - Not matched + previously open → status='fixed' (or 'no_longer_detected' if you prefer — pick one and document).
+2. Emit finding_history rows on each state change (from, to, actor, reason, at).
+3. Tests: three-scan sequence: open → fixed → regressed works correctly.
+```
+
+---
+
+# 🟨 PHASE D5 — Findings wiring
+
+**Prompt:**
+```
+Phase D5 — wire frontend findings to real backend.
+
+1. Remove findings mock usage when VITE_DEMO_MODE=false.
+2. Findings list loads from GET /api/v1/findings (implement this endpoint with filters + pagination).
+3. Finding detail loads from GET /api/v1/findings/:id.
+4. Assign action → POST /findings/:id/assign {assignee_id}.
+5. Mark Accepted Risk → POST /findings/:id/accept-risk {reason}. Requires head role.
+6. Regressed rows visually distinct (already designed).
+7. ConfidenceBadge reads from finding.confidence (backend-driven). Never infer client-side.
+
+Gate: run a real scan; findings appear; assign works; regression shows correctly after re-scan.
+```
+
+---
+
+# 🟪 PHASE A1 — AI config + encrypted keys
+
+**Prompt:**
+```
+Phase A1 — AI provider config storage.
+
+1. ai_provider_configs: single row. Fields: provider, encrypted_api_key (Fernet encrypted using APP_SECRET_KEY), base_url (for ollama), enabled, redaction_policy_json, updated_by, updated_at.
+2. POST /api/v1/ai/config (head only):
+   - Accepts {provider, apiKey?, baseUrl?, enabled}.
+   - Encrypts apiKey with Fernet. NEVER returns it in any response.
+   - Writes audit log entry ai_key.updated WITHOUT the key value.
+3. GET /api/v1/ai/config → returns {provider, maskedKey: "sk-••••••••", baseUrl, enabled, updatedAt}. Never the plaintext.
+4. POST /api/v1/ai/config/test → calls the provider's health endpoint with a tiny prompt. Never logs the response content. Returns {ok: bool, error_code?}.
+5. Tests: submitted key is encrypted in DB; GET never leaks it; audit log never contains the key; test endpoint works for each provider mock.
+```
+
+---
+
+# 🟪 PHASE A2 — Provider adapters
+
+**Prompt:**
+```
+Phase A2 — AI provider adapters.
+
+1. app/services/ai/{base.py,gemini.py,groq.py,openrouter.py,ollama.py}.
+2. Base interface: async def analyze(prompt: str, max_tokens: int) -> AiResponse {text, model, tokens_used}.
+3. Each adapter handles its provider's HTTP API, timeouts (30s), retries (2 with backoff), error mapping.
+4. Do NOT log request or response bodies. Log only token counts and error codes.
+5. Tests: mocked HTTP responses for each provider. Provider failure → raises AiProviderError with a safe message.
+```
+
+---
+
+# 🟪 PHASE A3 — Redaction + prompts
+
+**Prompt:**
+```
+Phase A3 — AI analysis prompt + evidence redaction for AI.
+
+1. When AI analysis runs on a finding, compose the prompt from: normalized title, severity, confidence, affected component, REDACTED evidence excerpt (max 4000 chars), scanner name.
+2. Re-run redaction pipeline on evidence before sending. Add a final "AI-safety" pass: strip emails, IPs outside scope, session IDs.
+3. Prompt template (services/ai/prompts.py):
+   - System: "You are a security analyst. Explain impact, priority rationale, and remediation steps. Do not claim confirmation — confirmation comes from scanner evidence. If unsure, say so."
+   - User: redacted finding context + "Return JSON: {impact, priority_rationale, remediation_steps[], verification_instructions}".
+4. Store AI response in ai_analyses table linked to finding_id. Never overwrite finding.confidence.
+5. Add label to every response row: `advisory=true`.
+6. Tests: prompt does not contain the word "confirm" (except in system instruction). AI response is JSON-validated against a schema; invalid JSON rejected + logged.
+```
+
+---
+
+# 🟪 PHASE A4 — Response validation
+
+**Prompt:**
+```
+Phase A4 — AI response validation.
+
+1. ai_analyses schema: {finding_id, model, impact, priority_rationale, remediation_steps, verification_instructions, generated_at, advisory: true}.
+2. Never allow AI to set severity, confidence, or status. Those are frozen from D2.
+3. Reject AI responses that mention "confirmed" as a claim about the finding itself. Reject with 422 and log the violation.
+4. Add a visible banner in the UI when viewing AI analysis: "AI-assisted · advisory, not authoritative. Confirmation is based on scanner evidence."
+5. Tests: AI response attempting to alter severity → rejected + logged.
+```
+
+---
+
+# 🟪 PHASE A5 — AI frontend wiring
+
+**Prompt:**
+```
+Phase A5 — AI Settings page + AI Analysis panel wired to real backend.
+
+1. AI Settings page: submit key once (masked after). Rotate key flow. Provider selector. Test connection button.
+2. Finding detail: AI Analysis card loads from GET /findings/:id/ai-analysis. If none exists, show "Run AI analysis" button (head only). Loading state. Error state.
+3. Never display the key anywhere. Grep the frontend for `apiKey` — must be 0 matches in any rendered component.
+```
+
+---
+
+# 🟦 PHASE R1 — Report templates
+
+**Prompt:**
+```
+Phase R1 — report templates.
+
+1. HTML template (Jinja2): executive and technical variants.
+2. PDF via ReportLab (backend): mirror the HTML layout. Use JetBrains Mono for IDs.
+3. Both include: cover page, exec summary, severity breakdown (chart image via matplotlib), findings list, remediation section, appendix (methodology, scope).
+4. Save template files in backend/app/services/reports/templates/.
+5. Tests: render both templates with sample data; PDF produces > 0 bytes.
+```
+
+---
+
+# 🟦 PHASE R2 — Report generation pipeline
+
+**Prompt:**
+```
+Phase R2 — report generation pipeline.
+
+1. POST /api/v1/projects/:id/reports {type: executive|technical, formats:[html,pdf]} → creates report row status=generating, enqueues Celery task.
+2. Celery task generates files into reports/ with UUID filenames. Writes hash + path to report_artifacts.
+3. Status transitions generating → ready | failed. Emits WS event report.ready.
+4. Download: GET /api/v1/reports/:id/download?format=pdf → streams file (auth required).
+5. Tests: generate both types, download both, verify content hash matches.
+```
+
+---
+
+# 🟦 PHASE R3 — Remediation tasks
+
+**Prompt:**
+```
+Phase R3 — remediation tasks.
+
+1. remediation_tasks: {id, finding_id, assignee_id, status, due_date, note}.
+2. POST /findings/:id/assign → creates or updates remediation task.
+3. PATCH /remediation-tasks/:id → status update (open/in_progress/fixed/wont_fix).
+4. GET /remediation-tasks?assignee=me (developer role) → their queue.
+5. On finding status change to fixed → remediation task auto-closes.
+6. Every change audits.
+```
+
+---
+
+# 🟦 PHASE R4 — Retest + comparison
+
+**Prompt:**
+```
+Phase R4 — retest comparison engine.
+
+1. POST /api/v1/projects/:id/retest → creates a new scan job linked to the previous scan_id as baseline.
+2. When completed, run comparison (services/comparison.py):
+   - For each baseline finding: if present in new scan → same; if not → fixed; if previously fixed but now present → regressed.
+   - New findings not in baseline → new.
+3. Emits comparison report: {fixed:[], regressed:[], unresolved:[], new:[]}.
+4. Frontend retest page loads comparison data (already designed).
+5. Tests: three-scan sequence (baseline, retest-with-fixes, retest-with-regression) produces correct buckets.
+```
+
+---
+
+# 🟦 PHASE R5 — Report frontend wiring
+
+**Prompt:**
+```
+Phase R5 — reports + retest frontend wiring.
+
+1. Reports page: real data, real download links, real generating status via WS.
+2. Retest page: real comparison data.
+3. Confirm-fix action requires head role; uses ConfirmDialog.
+```
+
+---
+
+# 🟥 PHASE P1 — Egress firewall finalization
+
+**Prompt:**
+```
+Phase P1 — finalize egress firewall.
+
+1. Enforce: no outbound traffic from the backend/worker containers except to Postgres, Redis, and the supervisor. Document in docs/security/network-map.md.
+2. Enforce: scanner network egress ONLY to per-scan-approved IPs (already in O5).
+3. Enforce: metadata service (169.254.169.254) blocked at every container.
+4. Enforce: Docker socket mounted ONLY in the supervisor container.
+5. Add a startup self-check (main.py) that verifies these rules at boot. Fail fast if violated.
+6. Add docs/security/threat-model.md covering: unauthorized scan, key exfiltration, evidence tampering, container escape.
+```
+
+---
+
+# 🟥 PHASE P2 — Audit integrity
+
+**Prompt:**
+```
+Phase P2 — audit log integrity.
+
+1. Every audit_logs row: `hash` column = sha256(prev_hash | this_row_content). Genesis prev_hash = '0'*64.
+2. Add GET /api/v1/audit-logs/verify → walks the chain; returns {valid: bool, broken_at_id?}.
+3. Add tamper-detection test: modify one row → verify returns broken_at_id.
+4. Audit log table has DELETE/UPDATE revoked for the application DB role. Only INSERT/SELECT. Enforce via migration grants.
+```
+
+---
+
+# 🟥 PHASE P3 — Backups + monitoring
+
+**CLI:**
+```bash
+# [YOU RUN]
+sudo apt install -y prometheus-node-exporter
+mkdir -p ~/backups
+```
+
+**Prompt:**
+```
+Phase P3 — backups + monitoring.
+
+1. Backup script (scripts/backup.sh): pg_dump + reports + evidence-raw encrypted archive. Rotate 7 daily / 4 weekly.
+2. Restore script (scripts/restore.sh): restores from latest verified backup. Document the runbook.
+3. Prometheus /metrics endpoint on backend: request count, latency histogram, scan_jobs by status, findings by severity. No PII.
+4. Health endpoint /readyz: verifies DB + Redis + worker ping.
+5. Document alert thresholds in docs/runbooks/monitoring.md.
+```
+
+**Gate:** `[YOU RUN]` `scripts/backup.sh && scripts/restore.sh` in a throwaway DB, all green.
+
+---
+
+# 🟥 PHASE P4 — Secrets + rate limits
+
+**Prompt:**
+```
+Phase P4 — production security controls.
+
+1. Rate limit all API endpoints via slowapi (defaults: 100 req/min per user, 20 req/min for /auth/login, 5 req/min for /ai/config/test).
+2. Ensure APP_SECRET_KEY is 32+ bytes; startup fails if too short.
+3. Ensure DATABASE_URL uses a non-superuser DB role. Migration grants superuser only to a separate migration role.
+4. Cookie flags: Secure, HttpOnly, SameSite=Lax in production. `Secure` set only when APP_ENV=production.
+5. CSRF enforced on all mutating routes.
+6. Content-Security-Policy header on all responses.
+```
+
+---
+
+# 🟥 PHASE P5 — CI/CD pipeline
+
+**CLI:**
+```bash
+# [YOU RUN]
+mkdir -p .github/workflows
+```
+
+**Prompt:**
+```
+Phase P5 — CI pipeline (GitHub Actions or GitLab CI; pick one).
+
+1. Workflow on push to main + PR:
+   - Frontend: install, tsc, lint, unit, e2e.
+   - Backend: install, ruff, mypy, pytest with coverage > 70%.
+   - Docker build both images; run trivy scan on both images; fail on HIGH/CRITICAL.
+2. Branch protection: require all checks before merge.
+3. Secrets in CI come from repo secrets, never committed.
+4. Add a release workflow: tag → build + push images → create changelog.
+```
+
+**Gate:** pipeline is green on a test PR.
+
+---
+
+# 🟥 PHASE P6 — Self-security test
+
+**Prompt:**
+```
+Phase P6 — self-security test.
+
+1. Run the platform against its OWN staging deployment as an authorized target:
+   - Register the platform URL as a project.
+   - Approve scope for the staging IP only.
+   - Run a full active scan.
+2. Address all Critical/High findings raised against the platform itself.
+3. Document remaining accepted risks in docs/security/accepted-risks.md.
+4. Verify: no scan can be launched without scope approval. Attempt one — must fail with 403.
+5. Verify: AI key never appears in logs, evidence, or reports. Grep the entire reports/ and evidence-raw/ for the pattern of your configured key.
+```
+
+**Gate:** zero Critical/High against the platform. Accepted risks documented.
+
+---
+
+# 🟥 PHASE P7 — Docs + runbooks
+
+**Prompt:**
+```
+Phase P7 — documentation.
+
+Produce in docs/:
+- README.md — overview, architecture diagram (mermaid), how to run locally, how to deploy.
+- API.md — every endpoint, request/response schemas, auth requirements.
+- ARCHITECTURE.md — component diagram, data flow, security boundaries.
+- SCANNERS.md — each adapter, target types, limitations.
+- AI.md — provider config, redaction policy, prompt rules.
+- RUNBOOK.md — start/stop, backup/restore, rotate keys, upgrade procedure.
+- SECURITY.md — threat model, egress policy, scope enforcement, audit integrity.
+- CONTRIBUTING.md — dev workflow, phase gates.
+- CHANGELOG.md — versioned entries per phase.
+```
+
+---
+
+# 🎯 How to run this roadmap without spiraling
+
+1. **Do one phase at a time.** Never merge two.
+2. **Run the CLI yourself.** The AI edits files; you execute.
+3. **Enforce the gate.** If build/lint/tests fail, do not proceed. Fix. Then commit.
+4. **Tag each phase** in git (`git tag phase-F2-complete`). If a phase goes wrong, you can reset.
+5. **Keep demo mode OFF** from Phase B6 onwards. Real data only.
+6. **Never let AI invent test output.** If it says "tests pass" without showing output, demand the exact `pytest` or `npm test` output block.
+7. **Do not add new screens.** You have enough UI. Build the engine behind it.
+8. **Do not skip Phase P6.** Your own tool is the target — scan it. Fix what it finds.
+
+You now have a **production roadmap of 40+ phases**, each with a goal, CLI, prompt, and gate. Start with **Phase F1** — verify your current build. Then move phase by phase.
 

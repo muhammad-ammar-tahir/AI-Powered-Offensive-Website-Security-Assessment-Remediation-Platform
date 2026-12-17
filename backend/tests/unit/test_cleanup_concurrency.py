@@ -1,14 +1,15 @@
 import asyncio
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
-
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
+    AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
@@ -22,7 +23,9 @@ from app.services.worker_supervisor import ScanWorker
 
 
 @pytest_asyncio.fixture
-async def cleanup_session_factory(test_database_url):
+async def cleanup_session_factory(
+    test_database_url: str,
+) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     url = make_url(test_database_url)
 
     if not (
@@ -82,7 +85,7 @@ async def cleanup_session_factory(test_database_url):
 
         async with isolated_engine.begin() as conn:
             await conn.run_sync(
-                ScanCleanupTask.__table__.create
+                ScanCleanupTask.__table__.create  # type: ignore[attr-defined]  # Declarative model uses a concrete Table.
             )
 
         yield async_sessionmaker(
@@ -111,9 +114,9 @@ async def cleanup_session_factory(test_database_url):
     ],
 )
 async def test_concurrent_cleanup_claims(
-    cleanup_session_factory,
-    scenario,
-):
+    cleanup_session_factory: async_sessionmaker[AsyncSession],
+    scenario: str,
+) -> None:
     factory = cleanup_session_factory
 
     first_id = uuid.uuid4()
@@ -155,7 +158,7 @@ async def test_concurrent_cleanup_claims(
     worker_a = AsyncMock(spec=ScanWorker)
     worker_b = AsyncMock(spec=ScanWorker)
 
-    async def blocked_cleanup(*args, **kwargs):
+    async def blocked_cleanup(*args: object, **kwargs: object) -> dict[str, str]:
         entered.set()
         await release.wait()
 
@@ -243,8 +246,8 @@ async def test_concurrent_cleanup_claims(
         )
 
         if scenario == "rollback_reclaim":
-            assert first.status == "pending"
-            assert first.attempts == 0
+            assert first.status == "pending"  # type: ignore[union-attr]  # Fixture inserted this row.
+            assert first.attempts == 0  # type: ignore[union-attr]  # Fixture inserted this row.
 
             outcome = await process_pending_cleanup(
                 db,
@@ -261,8 +264,8 @@ async def test_concurrent_cleanup_claims(
                 container_id="mock-container-a",
             )
 
-        assert first.status == "completed"
-        assert first.attempts == 1
+        assert first.status == "completed"  # type: ignore[union-attr]  # Fixture inserted this row.
+        assert first.attempts == 1  # type: ignore[union-attr]  # Fixture inserted this row.
 
         if scenario == "different_record":
             second = await db.get(
@@ -270,5 +273,5 @@ async def test_concurrent_cleanup_claims(
                 second_id,
             )
 
-            assert second.status == "completed"
-            assert second.attempts == 1
+            assert second.status == "completed"  # type: ignore[union-attr]  # Fixture inserted this row.
+            assert second.attempts == 1  # type: ignore[union-attr]  # Fixture inserted this row.

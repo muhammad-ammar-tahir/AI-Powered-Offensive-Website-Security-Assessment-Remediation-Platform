@@ -15,6 +15,10 @@ export default defineConfig({
   },
   projects: [
     {
+      name: 'ws-delivery',
+      testMatch: 'ws-delivery.spec.ts',
+    },
+    {
       name: 'demo',
       testDir: './tests/e2e/demo',
     },

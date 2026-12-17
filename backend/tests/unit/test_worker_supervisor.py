@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
+from docker.errors import NotFound as DockerNotFound
 from pydantic import ValidationError
 
 from app.core.config import get_settings
@@ -107,7 +108,7 @@ async def test_supervisor_http_sidecar_rejects_malicious_and_accepts_valid(
     }
 
     svc = SupervisorService(docker_client=mock_docker, firewall_client=mock_fw)
-    svc._egress_enforcer.resolve_and_validate = AsyncMock(  # type: ignore[method-assign]
+    svc._egress_enforcer.resolve_and_validate = AsyncMock(  # type: ignore[method-assign]  # Instance-local mock.  # type: ignore[method-assign]
         return_value=MagicMock(
             ips=["93.184.216.34"],
             cidrs=[],
@@ -117,7 +118,7 @@ async def test_supervisor_http_sidecar_rejects_malicious_and_accepts_valid(
             pinned_ips={"example.com": "93.184.216.34"},
         )
     )
-    svc._load_authoritative_job_and_scope = AsyncMock(  # type: ignore[method-assign]
+    svc._load_authoritative_job_and_scope = AsyncMock(  # type: ignore[method-assign]  # Instance-local mock.  # type: ignore[method-assign]
         return_value=(
             ScopeTarget(
                 project_url="https://example.com",
@@ -194,7 +195,7 @@ async def test_scan_worker_client_calls_supervisor(
     }
 
     svc = SupervisorService(docker_client=mock_docker, firewall_client=mock_fw)
-    svc._egress_enforcer.resolve_and_validate = AsyncMock(  # type: ignore[method-assign]
+    svc._egress_enforcer.resolve_and_validate = AsyncMock(  # type: ignore[method-assign]  # Instance-local mock.  # type: ignore[method-assign]
         return_value=MagicMock(
             ips=["93.184.216.34"],
             cidrs=[],
@@ -204,7 +205,7 @@ async def test_scan_worker_client_calls_supervisor(
             pinned_ips={"example.com": "93.184.216.34"},
         )
     )
-    svc._load_authoritative_job_and_scope = AsyncMock(  # type: ignore[method-assign]
+    svc._load_authoritative_job_and_scope = AsyncMock(  # type: ignore[method-assign]  # Instance-local mock.  # type: ignore[method-assign]
         return_value=(
             ScopeTarget(
                 project_url="https://example.com",
@@ -485,7 +486,7 @@ async def test_spawn_network_ownership_policy(
 
     if network_case == "new_network":
         mock_docker.networks.get.side_effect = (
-            worker_supervisor.DockerNotFound(
+            DockerNotFound(
                 "Mock network absent"
             )
         )
@@ -513,7 +514,7 @@ async def test_spawn_network_ownership_policy(
         firewall_client=mock_fw,
     )
 
-    svc._load_authoritative_job_and_scope = AsyncMock(
+    svc._load_authoritative_job_and_scope = AsyncMock(  # type: ignore[method-assign]  # Instance-local mock.
         return_value=(
             ScopeTarget(
                 project_url="https://example.com",
@@ -524,7 +525,7 @@ async def test_spawn_network_ownership_policy(
         )
     )
 
-    svc._egress_enforcer.resolve_and_validate = AsyncMock(
+    svc._egress_enforcer.resolve_and_validate = AsyncMock(  # type: ignore[method-assign]  # Instance-local mock.
         return_value=MagicMock()
     )
 
@@ -709,14 +710,14 @@ async def test_cleanup_handles_already_removed_resources(
 
     if missing_resource in {"container", "both"}:
         mock_docker.containers.get.side_effect = (
-            worker_supervisor.DockerNotFound(
+            DockerNotFound(
                 "Mock container already removed"
             )
         )
 
     if missing_resource in {"network", "both"}:
         mock_docker.networks.get.side_effect = (
-            worker_supervisor.DockerNotFound(
+            DockerNotFound(
                 "Mock network already removed"
             )
         )
@@ -769,14 +770,14 @@ async def test_cleanup_retry_after_firewall_failure() -> None:
 
     mock_docker.containers.get.side_effect = [
         container,
-        worker_supervisor.DockerNotFound(
+        DockerNotFound(
             "Mock container already removed"
         ),
     ]
 
     mock_docker.networks.get.side_effect = [
         network,
-        worker_supervisor.DockerNotFound(
+        DockerNotFound(
             "Mock network already removed"
         ),
     ]
@@ -864,8 +865,8 @@ async def test_cleanup_without_container_id_preserves_rules_on_failure() -> None
     ],
 )
 async def test_job_level_container_discovery(
-    scenario,
-):
+    scenario: str,
+) -> None:
     job_id = str(uuid.uuid4())
 
     mock_docker = MagicMock()
@@ -894,7 +895,7 @@ async def test_job_level_container_discovery(
         container_id = "stale-container"
 
         mock_docker.containers.get.side_effect = (
-            worker_supervisor.DockerNotFound(
+            DockerNotFound(
                 "Mock container absent"
             )
         )
