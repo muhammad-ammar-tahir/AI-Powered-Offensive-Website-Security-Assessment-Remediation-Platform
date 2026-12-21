@@ -28,11 +28,25 @@ import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 import { isDemo } from '@/mocks/demo-data'
 import { findingsService } from '@/services/findings.service'
+import { projectsService } from '@/services/projects.service'
+import { scansService } from '@/services/scans.service'
 import { reportsService } from '@/services/reports.service'
 import type { RetestDiffItem } from '@/types/domain'
 
 export function RetestPage() {
-  const { projectId } = useParams<{ projectId?: string }>()
+  const { projectId: requested, jobId } = useParams()
+  const projects = useQuery({
+    queryKey: queryKeys.projects.list(),
+    queryFn: () => projectsService.list(),
+  })
+  const job = useQuery({
+    queryKey: queryKeys.scans.detail(jobId ?? ''),
+    queryFn: () => scansService.getById(jobId ?? ''),
+    enabled: Boolean(jobId),
+  })
+  const id = jobId ? job.data?.projectId : requested
+  const projectId = projects.data?.find((p) => p.id === id)?.id
+  const invalid = Boolean((jobId || requested) && !projectId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
@@ -44,9 +58,20 @@ export function RetestPage() {
   const diffQuery = useQuery({
     queryKey: queryKeys.findings.retestDiff(projectId),
     queryFn: () => findingsService.getRetestDiff(projectId),
+    enabled: !invalid && projects.isSuccess && Boolean(projects.data.length),
   })
 
-  const diffs = useMemo(() => diffQuery.data ?? [], [diffQuery.data])
+  const diffs = useMemo(
+    () =>
+      diffQuery.data?.filter((item) =>
+        projectId
+          ? item.projectId === projectId
+          : projects.data?.some((p) => p.id === item.projectId),
+      ) ?? [],
+    [diffQuery.data, projects.data, projectId],
+  )
+
+  const reportProject = projectId ?? (projects.data?.length === 1 ? projects.data[0].id : undefined)
 
   const visibleDiffs = useMemo(
     () => (onlyChanges ? diffs.filter((d) => d.changed) : diffs),
@@ -67,14 +92,10 @@ export function RetestPage() {
     if (!confirmTarget) return
     setConfirming(true)
     try {
-      await findingsService.updateStatus(confirmTarget.findingId, 'fixed')
-      queryClient.setQueryData<RetestDiffItem[]>(queryKeys.findings.retestDiff(projectId), (prev) =>
-        prev?.map((item) =>
-          item.findingId === confirmTarget.findingId
-            ? { ...item, currentStatus: 'Fixed', diffState: 'fixed', changed: true }
-            : item,
-        ),
-      )
+      const updated = await findingsService.updateStatus(confirmTarget.findingId, 'fixed')
+      if (updated.id !== confirmTarget.findingId || updated.status !== 'fixed') {
+        throw new Error('Fix was not confirmed')
+      }
       await queryClient.invalidateQueries({ queryKey: queryKeys.findings.all })
       toast.success(`Confirmed fix for ${confirmTarget.findingId}`)
       setConfirmTarget(null)
@@ -86,21 +107,49 @@ export function RetestPage() {
   }
 
   const handleGenerateVerificationReport = async () => {
+    if (!reportProject || !diffs.length) return
     setGeneratingReport(true)
     try {
-      await reportsService.generate({
-        projectId: projectId ?? diffs[0]?.projectId ?? 'prj-auth-gw',
+      const report = await reportsService.generate({
+        projectId: reportProject,
         type: 'technical',
         title: 'Verification & Retest Summary Report',
         dateRange: new Date().toISOString().slice(0, 10),
       })
-      toast.success('Verification report queued')
+      toast.success(
+        report.status === 'ready' ? 'Verification report ready' : 'Verification report queued',
+      )
       navigate('/reports')
     } catch {
       toast.error('Failed to generate verification report')
     } finally {
       setGeneratingReport(false)
     }
+  }
+
+  if (projects.isLoading || job.isLoading) return <LoadingSkeleton variant="card" count={2} />
+  if (jobId && (job.error || job.data?.id !== jobId)) {
+    return (
+      <ErrorPanel title="Scan unavailable" error={job.error} onRetry={() => void job.refetch()} />
+    )
+  }
+  if (projects.error || invalid) {
+    return (
+      <ErrorPanel
+        title="Project unavailable"
+        error={projects.error}
+        onRetry={() => void projects.refetch()}
+      />
+    )
+  }
+  if (!projects.data?.length) {
+    return (
+      <EmptyState
+        icon={RefreshCw}
+        title="No authorized projects"
+        description="Retesting requires an authorized project."
+      />
+    )
   }
 
   const tiles = [
@@ -163,10 +212,16 @@ export function RetestPage() {
         </div>
       ) : diffQuery.error ? (
         <ErrorPanel
-          title="Unable to load retest comparison"
+          title="Retesting unavailable"
           code="RETEST_DIFF_FETCH_FAILED"
           error={diffQuery.error}
           onRetry={() => void diffQuery.refetch()}
+        />
+      ) : !diffs.length ? (
+        <EmptyState
+          icon={RefreshCw}
+          title="No comparison available"
+          description="A baseline and a verification result are required."
         />
       ) : (
         <>
@@ -357,12 +412,16 @@ export function RetestPage() {
 
                 <Button
                   type="button"
-                  disabled={generatingReport}
+                  disabled={generatingReport || !reportProject}
                   onClick={() => void handleGenerateVerificationReport()}
                   className="w-full bg-[#22d3ee] text-xs font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
                 >
                   <FilePlus2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                  {generatingReport ? 'Queueing...' : 'Generate verification report'}
+                  {!reportProject
+                    ? 'Open a single project to generate a report'
+                    : generatingReport
+                      ? 'Queueing...'
+                      : 'Generate verification report'}
                 </Button>
               </CardContent>
             </Card>

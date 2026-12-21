@@ -72,8 +72,12 @@ export function Step1Details({ onValidityChange, registerSubmitHandler }: Step1D
       let accepted = false
       await handleSubmit(async (values) => {
         try {
-          const created = await projectsService.create(values)
-          setProjectId(created.id)
+          if (state.projectId) {
+            await projectsService.update(state.projectId, values)
+          } else {
+            const created = await projectsService.create(values)
+            setProjectId(created.id)
+          }
           setDetails(values)
           accepted = true
         } catch {
@@ -83,7 +87,7 @@ export function Step1Details({ onValidityChange, registerSubmitHandler }: Step1D
       })()
       return accepted
     })
-  }, [handleSubmit, registerSubmitHandler, setDetails, setProjectId])
+  }, [handleSubmit, registerSubmitHandler, setDetails, setProjectId, state.projectId])
 
   const handleValidateDns = async () => {
     const url = getValues('url')

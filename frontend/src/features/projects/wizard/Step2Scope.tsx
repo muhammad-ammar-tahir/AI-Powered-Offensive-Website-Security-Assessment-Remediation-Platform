@@ -70,6 +70,10 @@ export function Step2Scope({ onValidityChange, registerSubmitHandler }: Step2Sco
   }, [watch, setScope])
 
   useEffect(() => {
+    if (!isDemo) {
+      setScopeValidation(null)
+      return
+    }
     const projectId = state.projectId ?? 'draft'
     let cancelled = false
     const runValidation = async () => {
@@ -95,12 +99,36 @@ export function Step2Scope({ onValidityChange, registerSubmitHandler }: Step2Sco
     registerSubmitHandler(async () => {
       let ok = false
       await handleSubmit(async (values) => {
+        if (!isDemo) {
+          const id = state.projectId
+          if (!id) {
+            toast.error('Complete project details before saving scope')
+            return
+          }
+          try {
+            const { revision } = await projectsService.saveScope(id, values)
+            const result = await projectsService.validateScope(id, values)
+            setScopeValidation({ ...result, revision })
+            if (
+              !result.dnsResolves ||
+              !result.noOutOfScopeRedirects ||
+              !result.privateRangeDeclared ||
+              !result.noBlockedDestinations
+            ) {
+              toast.error('Scope validation failed. Review the domains and ranges.')
+              return
+            }
+          } catch {
+            toast.error('Could not save and validate scope. Please retry.')
+            return
+          }
+        }
         setScope(values)
         ok = true
       })()
       return ok
     })
-  }, [handleSubmit, registerSubmitHandler, setScope])
+  }, [handleSubmit, registerSubmitHandler, setScope, setScopeValidation, state.projectId])
 
   const addDomain = () => {
     const val = domainInput.trim()
@@ -175,7 +203,7 @@ export function Step2Scope({ onValidityChange, registerSubmitHandler }: Step2Sco
     { label: 'Private range declared', ok: state.scopeValidation?.privateRangeDeclared ?? false },
     {
       label: 'No blocked destinations',
-      ok: state.scopeValidation?.noBlockedDestinations ?? true,
+      ok: state.scopeValidation?.noBlockedDestinations ?? isDemo,
     },
   ]
 
@@ -444,6 +472,9 @@ export function Step2Scope({ onValidityChange, registerSubmitHandler }: Step2Sco
             ) : null}
           </CardHeader>
           <CardContent className="space-y-3 p-5">
+            {!isDemo && !state.scopeValidation && (
+              <p className="text-xs text-[#94a3b8]">Continue to save and validate this scope.</p>
+            )}
             {validationRows.map((row) => (
               <div
                 key={row.label}
@@ -455,7 +486,9 @@ export function Step2Scope({ onValidityChange, registerSubmitHandler }: Step2Sco
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>✓</span>
                     <span className="text-[11px] font-normal text-[#94a3b8]">
-                      Client-side check · server validation is authoritative
+                      {isDemo
+                        ? 'Client-side check · server validation is authoritative'
+                        : 'Server check passed'}
                     </span>
                   </span>
                 ) : (

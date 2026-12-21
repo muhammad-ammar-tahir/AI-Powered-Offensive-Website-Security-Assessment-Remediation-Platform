@@ -29,7 +29,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Findings', to: '/findings', icon: ShieldAlert },
   { label: 'Reports', to: '/reports', icon: FileText },
   { label: 'AI Settings', to: '/ai-settings', icon: Sparkles, headOnly: true },
-  { label: 'Audit Logs', to: '/audit-logs', icon: History },
+  { label: 'Audit Logs', to: '/audit-logs', icon: History, headOnly: true },
 ]
 
 interface SidebarProps {

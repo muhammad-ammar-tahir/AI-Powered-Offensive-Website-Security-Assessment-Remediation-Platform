@@ -4,6 +4,7 @@ test('login (demo mode) -> dashboard -> projects -> open wizard -> fill step 1 -
   page,
 }) => {
   await page.goto('/login')
+  await expect(page.getByText('DEMO', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
 
   await page.getByLabel('Work Email').fill('elena.vance@aegis.internal')
@@ -12,6 +13,7 @@ test('login (demo mode) -> dashboard -> projects -> open wizard -> fill step 1 -
 
   await expect(page).toHaveURL(/\/dashboard/)
   await expect(page.getByRole('heading', { name: 'Security Operations Overview' })).toBeVisible()
+  await expect(page.getByText('DEMO', { exact: true }).first()).toBeVisible()
 
   await page.getByRole('link', { name: 'Projects', exact: true }).click()
   await expect(page).toHaveURL(/\/projects$/)
@@ -27,4 +29,5 @@ test('login (demo mode) -> dashboard -> projects -> open wizard -> fill step 1 -
   await expect(page).toHaveURL(/\/projects\/new\/scope/)
   await expect(page.getByText('Scope Validation')).toBeVisible()
   await expect(page.getByText('DNS resolves')).toBeVisible()
+  await expect(page.getByText('DEMO', { exact: true }).first()).toBeVisible()
 })

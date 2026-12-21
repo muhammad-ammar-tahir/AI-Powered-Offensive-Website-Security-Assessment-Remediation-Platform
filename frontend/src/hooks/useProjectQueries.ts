@@ -21,26 +21,12 @@ export function useProjectQueries({
 
   const scansQuery = useQuery({
     queryKey: queryKeys.scans.list(),
-    queryFn: async () => {
-      try {
-        return await scansService.list()
-      } catch (err) {
-        if (err instanceof NotFoundError) return []
-        throw err
-      }
-    },
+    queryFn: () => scansService.list(),
   })
 
   const findingsQuery = useQuery({
     queryKey: queryKeys.findings.list(),
-    queryFn: async () => {
-      try {
-        return await findingsService.list()
-      } catch (err) {
-        if (err instanceof NotFoundError) return []
-        throw err
-      }
-    },
+    queryFn: () => findingsService.list(),
   })
 
   const projects = projectsQuery.data ?? []
@@ -64,14 +50,7 @@ export function useProjectQueries({
     queries: includeAssessmentConfigs
       ? projects.map((project) => ({
           queryKey: queryKeys.projects.assessmentConfig(project.id),
-          queryFn: async () => {
-            try {
-              return await projectsService.getAssessmentConfig(project.id)
-            } catch (err) {
-              if (err instanceof NotFoundError) return null
-              throw err
-            }
-          },
+          queryFn: () => projectsService.getAssessmentConfig(project.id),
           enabled: projects.length > 0,
         }))
       : [],
@@ -93,7 +72,7 @@ export function useProjectQueries({
   })
 
   const isLoading = projectsQuery.isLoading || scansQuery.isLoading || findingsQuery.isLoading
-  const error = projectsQuery.error ?? scansQuery.error ?? findingsQuery.error ?? null
+  const error = projectsQuery.error ?? scansQuery.error ?? null
 
   const refetchAll = () => {
     void projectsQuery.refetch()
@@ -108,7 +87,7 @@ export function useProjectQueries({
   return {
     projects,
     scans: scansQuery.data ?? [],
-    findings: findingsQuery.data ?? [],
+    findings: findingsQuery.isSuccess ? findingsQuery.data : null,
     scopeByProjectId,
     configByProjectId,
     isLoading,
@@ -116,4 +95,3 @@ export function useProjectQueries({
     refetchAll,
   }
 }
-

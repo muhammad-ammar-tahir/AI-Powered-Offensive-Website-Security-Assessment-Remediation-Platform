@@ -13,7 +13,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar user={currentUser} />
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">
-          <Outlet />
+          <Outlet key={`${currentUser?.id}:${currentUser?.role}`} />
         </main>
       </div>
     </div>

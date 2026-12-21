@@ -103,7 +103,9 @@ export function TopBar({ user }: TopBarProps) {
           type="button"
           variant="ghost"
           size="icon"
-          aria-label="Notifications"
+          aria-label="Notifications unavailable"
+          disabled
+          title="Notifications unavailable"
           className="h-9 w-9 rounded-lg border border-[#1e293b] bg-[#090d16] text-[#94a3b8] hover:bg-[#162033] hover:text-[#f8fafc]"
         >
           <Bell className="h-4 w-4" aria-hidden="true" />

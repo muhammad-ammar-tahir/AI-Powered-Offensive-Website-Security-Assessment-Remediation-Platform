@@ -13,7 +13,7 @@ export interface ProjectRow {
   scope: AuthorizedScope | undefined
   assessmentConfig: AssessmentConfig | null
   lastScanDepth: ScanDepth | null
-  severityCounts: Record<FindingSeverity, number>
+  severityCounts: Record<FindingSeverity, number> | null
 }
 
 export function useProjectsData() {
@@ -42,7 +42,7 @@ export function useProjectsData() {
       low: 0,
       info: 0,
     }
-    for (const f of findings) {
+    for (const f of findings ?? []) {
       if (f.projectId === project.id && (f.status === 'open' || f.status === 'in_remediation')) {
         severityCounts[f.severity] += 1
       }
@@ -54,12 +54,13 @@ export function useProjectsData() {
       scope,
       assessmentConfig,
       lastScanDepth: projectScans[0]?.depth ?? null,
-      severityCounts,
+      severityCounts: findings ? severityCounts : null,
     }
   })
 
   return {
     rows,
+    hasFindingsData: findings !== null,
     isLoading,
     error,
     refetchAll,

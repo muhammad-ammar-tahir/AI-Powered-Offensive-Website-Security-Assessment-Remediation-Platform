@@ -12,4 +12,4 @@ playwright-report
 coverage
 dist
 build
-
+scripts/seed_dev.py

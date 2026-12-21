@@ -1,12 +1,14 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from app.models.enums import ProjectStatus, ScanDepth, ScanProfileName
 
 
 class ProjectCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=2, max_length=200)
     url: HttpUrl
     environment: str = Field(min_length=2, max_length=64)
@@ -15,6 +17,8 @@ class ProjectCreate(BaseModel):
 
 
 class ProjectUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(default=None, min_length=2, max_length=200)
     url: HttpUrl | None = None
     environment: str | None = Field(default=None, min_length=2, max_length=64)
@@ -47,6 +51,8 @@ class PaginatedProjectsResponse(BaseModel):
 
 
 class ScopeUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     domains: list[str] = Field(default_factory=list)
     cidrs: list[str] = Field(default_factory=list)
     ports: list[int] = Field(default_factory=list)
@@ -85,13 +91,44 @@ class ScopeValidationResponse(BaseModel):
     errors: list[str]
 
 
+# Keep identifiers aligned with the wizard's scanner-modules.ts.
+CONFIG_MODULES = frozenset(
+    {
+        "nmap",
+        "httpx",
+        "whatweb",
+        "zap",
+        "nuclei",
+        "semgrep",
+        "gitleaks",
+        "bandit",
+        "trivy",
+        "dependency-check",
+        "testssl",
+        "lynis",
+        "zap-api",
+        "openapi-tests",
+    }
+)
+
+
 class ScanConfigUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     depth: ScanDepth
     profile: ScanProfileName
-    modules: list[str] = Field(min_length=1)
-    concurrency: int = Field(ge=1, le=64)
-    durationSeconds: int = Field(ge=60, le=86400)
-    rateLimit: int = Field(ge=1, le=1000)
+    modules: list[str] = Field(min_length=1, max_length=len(CONFIG_MODULES))
+    concurrency: int = Field(strict=True, ge=1, le=20)
+    durationSeconds: int = Field(strict=True, ge=300, le=28800)
+    rateLimit: int = Field(strict=True, ge=1, le=200)
+
+    @field_validator("modules")
+    @classmethod
+    def validate_modules(cls, modules: list[str]) -> list[str]:
+        unique = set(modules)
+        if len(unique) != len(modules) or not unique <= CONFIG_MODULES:
+            raise ValueError("Select supported modules without duplicates")
+        return modules
 
 
 class ScanConfigResponse(BaseModel):
@@ -105,4 +142,3 @@ class ScanConfigResponse(BaseModel):
     rateLimit: int
     created_at: datetime
     updated_at: datetime
-

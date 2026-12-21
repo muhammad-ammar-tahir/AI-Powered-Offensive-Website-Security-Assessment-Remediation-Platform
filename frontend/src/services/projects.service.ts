@@ -1,7 +1,7 @@
 import { apiClient } from '@/lib/api-client'
 import { demoArray } from '@/lib/demo'
-import { NotFoundError, NotImplementedError } from '@/lib/errors'
-import type { ProjectFormValues, ScopeFormValues } from '@/lib/zod-schemas'
+import { NotFoundError, NotImplementedError, requireResponse, ServerError } from '@/lib/errors'
+import { StoredConfigSchema, type ProjectFormValues, type ScopeFormValues } from '@/lib/zod-schemas'
 import { DEMO_ASSESSMENT_CONFIGS, DEMO_PROJECTS, DEMO_SCOPES, isDemo } from '@/mocks/demo-data'
 import type { AssessmentConfig, AuthorizedScope, Project } from '@/types/domain'
 
@@ -20,6 +20,7 @@ export interface DnsValidationResult {
 }
 
 export interface ScopeValidationResult {
+  revision?: number
   dnsResolves: boolean
   noOutOfScopeRedirects: boolean
   privateRangeDeclared: boolean
@@ -44,6 +45,7 @@ interface BackendProject {
 }
 
 interface BackendScope {
+  revision?: number
   id?: string
   projectId?: string
   project_id?: string
@@ -73,35 +75,69 @@ const BLOCKED_CIDR_PREFIXES = ['127.', '169.254.', '0.']
 
 function hasPrivateCidr(cidrs: string[]): boolean {
   return cidrs.some(
-    (c) =>
-      c.startsWith('10.') ||
-      c.startsWith('192.168.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(c),
+    (c) => c.startsWith('10.') || c.startsWith('192.168.') || /^172\.(1[6-9]|2\d|3[0-1])\./.test(c),
   )
 }
 
-function mapBackendProject(raw: BackendProject): Project {
+type SavedConfig = AssessmentConfig & { updatedAt?: string }
+type ConfigResponse = AssessmentConfig & { project_id?: string; updated_at?: string }
+
+function savedConfig(raw: ConfigResponse, id: string): SavedConfig {
+  const config = readConfig(raw, id)
+  return typeof raw.updated_at === 'string' ? { ...config, updatedAt: raw.updated_at } : config
+}
+
+function readConfig(raw: AssessmentConfig & { project_id?: string }, id: string) {
+  const parsed = StoredConfigSchema.safeParse(raw)
+  requireResponse(parsed.success && (raw.project_id === undefined || raw.project_id === id))
+  return parsed.data
+}
+
+function mapBackendProject(raw: BackendProject, expectedId?: string): Project {
+  const createdAt = raw?.createdAt ?? raw?.created_at
+  requireResponse(
+    typeof raw?.id === 'string' &&
+      raw.id &&
+      (!expectedId || expectedId === raw.id) &&
+      typeof raw.name === 'string' &&
+      typeof raw.url === 'string' &&
+      URL.canParse(raw.url) &&
+      typeof raw.environment === 'string' &&
+      ['active', 'paused', 'pending_scope', 'archived'].includes(raw.status) &&
+      typeof createdAt === 'string' &&
+      Number.isFinite(Date.parse(createdAt)),
+  )
   return {
     id: raw.id,
     name: raw.name,
     url: raw.url,
     environment: raw.environment,
-    owner: raw.owner ?? (raw.owner_id ? 'Security Head' : 'Unassigned'),
+    owner: raw.owner ?? raw.owner_id ?? 'Unassigned',
     status: raw.status,
     scopeSummary: raw.scopeSummary ?? raw.scope_summary ?? new URL(raw.url).hostname,
-    createdAt: raw.createdAt ?? raw.created_at ?? new Date().toISOString(),
+    createdAt,
     lastScanAt: raw.lastScanAt ?? raw.last_scan_at ?? null,
   }
 }
 
 function mapBackendScope(raw: BackendScope, fallbackProjectId: string): AuthorizedScope {
+  const projectId = raw?.projectId ?? raw?.project_id ?? fallbackProjectId
+  requireResponse(
+    projectId === fallbackProjectId &&
+      typeof raw?.approved === 'boolean' &&
+      [raw.domains, raw.cidrs, raw.paths].every(
+        (values) => Array.isArray(values) && values.every((v) => typeof v === 'string'),
+      ) &&
+      Array.isArray(raw.ports) &&
+      raw.ports.every(Number.isInteger),
+  )
   return {
-    projectId: raw.projectId ?? raw.project_id ?? fallbackProjectId,
+    projectId,
     domains: raw.domains ?? [],
     cidrs: raw.cidrs ?? [],
     ports: raw.ports ?? [],
     paths: raw.paths ?? [],
-    approved: Boolean(raw.approved),
+    approved: raw.approved,
     approvedBy: raw.approvedBy ?? raw.approved_by ?? null,
     approvedAt: raw.approvedAt ?? raw.approved_at ?? null,
   }
@@ -110,11 +146,43 @@ function mapBackendScope(raw: BackendScope, fallbackProjectId: string): Authoriz
 export const projectsService = {
   async list(): Promise<Project[]> {
     if (isDemo) return demoArray(DEMO_PROJECTS)
-    const { data } = await apiClient.get<BackendProject[] | { items: BackendProject[] }>(
-      '/projects',
-    )
-    const items = Array.isArray(data) ? data : data.items
-    return items.map(mapBackendProject)
+    const projects: Project[] = []
+    const ids = new Set<string>()
+    let pageSize = 100
+    for (let page = 1; page <= 1000; page++) {
+      const { data } = await apiClient.get<
+        | BackendProject[]
+        | {
+            items: BackendProject[]
+            total: number
+            page: number
+            page_size: number
+          }
+      >('/projects', { params: { page, page_size: pageSize } })
+      if (Array.isArray(data)) {
+        requireResponse(page === 1)
+        return data.map((item) => mapBackendProject(item))
+      }
+      requireResponse(
+        Array.isArray(data?.items) &&
+          Number.isInteger(data.total) &&
+          data.total >= 0 &&
+          (data.page === page ||
+            (data.page === undefined && data.items.length === data.total && page === 1)),
+      )
+      for (const item of data.items) {
+        const project = mapBackendProject(item)
+        requireResponse(!ids.has(project.id))
+        ids.add(project.id)
+        projects.push(project)
+      }
+      if (projects.length === data.total) return projects
+      requireResponse(
+        projects.length < data.total && data.items.length === data.page_size && data.page_size > 0,
+      )
+      pageSize = data.page_size
+    }
+    throw new ServerError(502, 'Project pagination exceeded limit')
   },
 
   async getById(projectId: string): Promise<Project> {
@@ -124,7 +192,7 @@ export const projectsService = {
       return { ...found, _demo: true } as Project & { _demo: true }
     }
     const { data } = await apiClient.get<BackendProject>(`/projects/${projectId}`)
-    return mapBackendProject(data)
+    return mapBackendProject(data, projectId)
   },
 
   async create(payload: CreateProjectInput): Promise<Project> {
@@ -164,36 +232,51 @@ export const projectsService = {
       DEMO_PROJECTS[idx] = updated
       return { ...updated, _demo: true } as Project & { _demo: true }
     }
-    const { data } = await apiClient.patch<BackendProject>(`/projects/${projectId}`, payload)
-    return mapBackendProject(data)
+    const { name, url, environment, description } = payload
+    const { data } = await apiClient.patch<BackendProject>(`/projects/${projectId}`, {
+      name,
+      url,
+      environment,
+      description,
+    })
+    return mapBackendProject(data, projectId)
   },
 
-  async getAssessmentConfig(projectId: string): Promise<AssessmentConfig | null> {
+  async getAssessmentConfig(projectId: string): Promise<SavedConfig | null> {
     if (isDemo) {
       const cfg = DEMO_ASSESSMENT_CONFIGS[projectId]
       return cfg ? ({ ...cfg, _demo: true } as AssessmentConfig & { _demo: true }) : null
     }
     try {
-      const { data } = await apiClient.get<AssessmentConfig | null>(
-        `/projects/${projectId}/scan-config`,
-      )
-      return data
+      const { data } = await apiClient.get<ConfigResponse>(`/projects/${projectId}/scan-config`)
+      return savedConfig(data, projectId)
     } catch (err) {
-      if (err instanceof NotFoundError) return null
+      if (
+        err instanceof NotFoundError &&
+        err.message === 'Scan configuration not found for project'
+      )
+        return null
       throw err
     }
   },
 
-  async saveScanConfig(projectId: string, config: AssessmentConfig): Promise<AssessmentConfig> {
+  async saveScanConfig(
+    projectId: string,
+    config: SavedConfig,
+    expectedUpdatedAt: string | null = config.updatedAt ?? null,
+  ): Promise<SavedConfig> {
     if (isDemo) {
       DEMO_ASSESSMENT_CONFIGS[projectId] = config
       return config
     }
-    const { data } = await apiClient.put<AssessmentConfig>(
-      `/projects/${projectId}/scan-config`,
-      config,
-    )
-    return data
+    const path = `/projects/${projectId}/scan-config`
+    const body = readConfig(config, projectId)
+    const { data } = expectedUpdatedAt
+      ? await apiClient.put<ConfigResponse>(path, body, {
+          params: { expected_updated_at: expectedUpdatedAt },
+        })
+      : await apiClient.put<ConfigResponse>(path, body)
+    return savedConfig(data, projectId)
   },
 
   async remove(projectId: string): Promise<void> {
@@ -224,7 +307,10 @@ export const projectsService = {
     }
   },
 
-  async saveScope(projectId: string, scope: ScopeFormValues): Promise<AuthorizedScope> {
+  async saveScope(
+    projectId: string,
+    scope: ScopeFormValues,
+  ): Promise<AuthorizedScope & { revision?: number }> {
     if (isDemo) {
       const saved: AuthorizedScope = {
         projectId,
@@ -237,7 +323,15 @@ export const projectsService = {
       return saved
     }
     const { data } = await apiClient.put<BackendScope>(`/projects/${projectId}/scope`, scope)
-    return mapBackendScope(data, projectId)
+    const revision = data?.revision
+    requireResponse(
+      data?.project_id === projectId &&
+        data.approved === false &&
+        typeof revision === 'number' &&
+        Number.isSafeInteger(revision) &&
+        revision > 0,
+    )
+    return { ...mapBackendScope(data, projectId), revision }
   },
 
   async validateScope(projectId: string, scope: ScopeFormValues): Promise<ScopeValidationResult> {
@@ -258,10 +352,16 @@ export const projectsService = {
     const allowPrivate = hasPrivateCidr(scope.cidrs)
     const { data } = await apiClient.post<BackendScopeValidation>(
       `/projects/${projectId}/scope/validate`,
-      { ...scope, allow_private: allowPrivate },
+      { allow_private: allowPrivate },
     )
 
+    requireResponse(data && typeof data === 'object')
     if (typeof data.dnsResolves === 'boolean') {
+      requireResponse(
+        [data.noOutOfScopeRedirects, data.privateRangeDeclared, data.noBlockedDestinations].every(
+          (v) => typeof v === 'boolean',
+        ),
+      )
       return {
         dnsResolves: data.dnsResolves,
         noOutOfScopeRedirects: Boolean(data.noOutOfScopeRedirects),
@@ -271,7 +371,14 @@ export const projectsService = {
       }
     }
 
-    const byName = new Map((data.checks ?? []).map((c) => [c.name, c.passed]))
+    requireResponse(
+      typeof data.valid === 'boolean' &&
+        Array.isArray(data.checks) &&
+        data.checks.every((c) => typeof c?.passed === 'boolean' && typeof c.name === 'string') &&
+        Array.isArray(data.errors) &&
+        data.errors.every((e) => typeof e === 'string'),
+    )
+    const byName = new Map(data.checks.map((c) => [c.name, c.passed]))
     return {
       dnsResolves: byName.get('dns_resolves') ?? false,
       noOutOfScopeRedirects: Boolean(data.valid),
@@ -299,7 +406,11 @@ export const projectsService = {
     return mapBackendScope(data, projectId)
   },
 
-  async approveScope(projectId: string, scope: ScopeFormValues): Promise<AuthorizedScope> {
+  async approveScope(
+    projectId: string,
+    scope: ScopeFormValues,
+    validatedRevision?: number,
+  ): Promise<AuthorizedScope> {
     if (isDemo) {
       const approvedScope: AuthorizedScope = {
         projectId,
@@ -315,11 +426,14 @@ export const projectsService = {
       }
       return { ...approvedScope, _demo: true } as AuthorizedScope & { _demo: true }
     }
-    await apiClient.put(`/projects/${projectId}/scope`, scope)
-    const { data } = await apiClient.post<BackendScope>(
-      `/projects/${projectId}/scope/approve`,
-      { allow_private: hasPrivateCidr(scope.cidrs) },
-    )
+    const revision =
+      validatedRevision ?? (await projectsService.saveScope(projectId, scope)).revision
+    requireResponse(typeof revision === 'number' && Number.isSafeInteger(revision) && revision > 0)
+    const { data } = await apiClient.post<BackendScope>(`/projects/${projectId}/scope/approve`, {
+      allow_private: hasPrivateCidr(scope.cidrs),
+      expected_revision: revision,
+    })
+    requireResponse(data?.approved === true && data.revision === revision + 1)
     return mapBackendScope(data, projectId)
   },
 }

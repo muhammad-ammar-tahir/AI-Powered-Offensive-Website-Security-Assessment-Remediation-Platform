@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/api-client'
 import { demoArray } from '@/lib/demo'
+import { requireResponse } from '@/lib/errors'
 import { DEMO_AUDIT_LOGS, isDemo } from '@/mocks/demo-data'
 import type { AuditLog, AuditResult } from '@/types/domain'
 
@@ -34,25 +35,48 @@ export const auditService = {
       })
       return demoArray(filtered)
     }
-    const { data } = await apiClient.get<AuditLog[] | { items: BackendAuditLog[] }>(
-      '/audit-logs',
-      { params: filters },
-    )
-    if (Array.isArray(data)) return data
-    return data.items.map((item) => ({
-      id: item.id,
-      timestamp: item.timestamp,
-      actor: {
-        id: item.actor_id ?? 'system',
-        name: item.actor_email,
-        email: item.actor_email,
-        role: 'head',
-      },
-      action: item.action,
-      target: item.target,
-      ip: item.ip,
-      result: item.result,
-      details: item.details ?? undefined,
-    }))
+    const logs: AuditLog[] = []
+    const seen = new Set<string>()
+    let cursor: string | undefined
+    do {
+      const { data } = await apiClient.get<{
+        items: BackendAuditLog[]
+        next_cursor: string | null
+      }>('/audit-logs', { params: { action: filters?.action, cursor, limit: 100 } })
+      requireResponse(Array.isArray(data?.items))
+      for (const item of data.items) {
+        requireResponse(
+          typeof item?.id === 'string' &&
+            typeof item.actor_email === 'string' &&
+            typeof item.timestamp === 'string' &&
+            typeof item.action === 'string' &&
+            typeof item.target === 'string' &&
+            typeof item.ip === 'string' &&
+            (item.result === 'success' || item.result === 'failure'),
+        )
+        if (filters?.actor && !item.actor_email.toLowerCase().includes(filters.actor.toLowerCase()))
+          continue
+        if (filters?.result && item.result !== filters.result) continue
+        logs.push({
+          id: item.id,
+          timestamp: item.timestamp,
+          actor: { id: item.actor_id ?? 'system', name: item.actor_email, email: item.actor_email },
+          action: item.action,
+          target: item.target,
+          ip: item.ip,
+          result: item.result,
+        })
+      }
+      if (data.next_cursor === null) break
+      requireResponse(
+        typeof data.next_cursor === 'string' &&
+          data.next_cursor &&
+          !seen.has(data.next_cursor) &&
+          seen.size < 999,
+      )
+      cursor = data.next_cursor
+      seen.add(cursor)
+    } while (cursor)
+    return logs
   },
 }

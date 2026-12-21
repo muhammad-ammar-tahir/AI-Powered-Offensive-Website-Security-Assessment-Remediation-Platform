@@ -8,12 +8,12 @@ import type { Finding, Project, ScanJob } from '@/types/domain'
 interface DashboardKpiRowProps {
   projects: Project[]
   scans: ScanJob[]
-  findings: Finding[]
+  findings: Finding[] | null
 }
 
 interface KpiItem {
   label: string
-  value: number
+  value: number | string
   subtext: string
   icon: LucideIcon
   accentClass: string
@@ -29,10 +29,14 @@ export function DashboardKpiRow({ projects, scans, findings }: DashboardKpiRowPr
     (s) => s.status === 'completed' && s.execution_mode === 'real',
   ).length
   const nonRealCompletedScans = scans.filter(
-    (s) => s.status === 'completed' && s.execution_mode !== 'real',
+    (s) =>
+      s.status === 'completed' &&
+      (s.execution_mode === 'simulation' || s.execution_mode === 'orchestration_test'),
   ).length
 
-  const openFindings = findings.filter((f) => f.status === 'open' || f.status === 'in_remediation')
+  const openFindings = (findings ?? []).filter(
+    (f) => f.status === 'open' || f.status === 'in_remediation',
+  )
   const confirmedOpenCount = openFindings.filter((f) => f.confidence === 'confirmed').length
 
   const criticalOpen = openFindings.filter((f) => f.severity === 'critical')
@@ -55,15 +59,15 @@ export function DashboardKpiRow({ projects, scans, findings }: DashboardKpiRowPr
     },
     {
       label: 'Open Findings',
-      value: openFindings.length,
-      subtext: `${confirmedOpenCount} confirmed by scanner`,
+      value: findings ? openFindings.length : '—',
+      subtext: findings ? `${confirmedOpenCount} confirmed by scanner` : 'Unavailable',
       icon: ShieldAlert,
       accentClass: 'text-[#fbbf24]',
     },
     {
       label: 'Critical Findings',
-      value: criticalOpen.length,
-      subtext: `${regressedCriticalCount} regressed after fix`,
+      value: findings ? criticalOpen.length : '—',
+      subtext: findings ? `${regressedCriticalCount} regressed after fix` : 'Unavailable',
       icon: AlertOctagon,
       accentClass: 'text-[#ef4444]',
     },

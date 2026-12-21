@@ -1,15 +1,39 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
-import { mapHttpError, ServerError } from '@/lib/errors'
+import { HttpError, mapHttpError, ServerError, UnauthorizedError } from '@/lib/errors'
+import type { User } from '@/types/domain'
 
 const MUTATING_METHODS = new Set(['post', 'put', 'patch', 'delete'])
-const AUTH_BYPASS_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout']
+const AUTH_PATHS = new Set(['/auth/me', '/auth/login', '/auth/refresh', '/auth/logout'])
+
+// Requests sent with the same cookies share the outcome even if a 401 arrives late.
+interface RequestBatch {
+  refresh?: Promise<void>
+}
+
+let batch: RequestBatch = {}
+let session = 0
+
+export function resetSessionRequests() {
+  const pending = batch.refresh
+  session++
+  batch = {}
+  return pending
+}
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean
+  _batch?: RequestBatch
+  _session?: number
 }
 
 type UnauthorizedHandler = () => void
+let refreshHandler: ((user: User) => void) | null = null
+
+export function setRefreshHandler(handler: typeof refreshHandler) {
+  refreshHandler = handler
+}
+
 let unauthorizedHandler: UnauthorizedHandler | null = null
 
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
@@ -30,7 +54,7 @@ function readCookie(name: string): string | null {
 }
 
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
   timeout: 30_000,
   withCredentials: true,
   headers: {
@@ -38,7 +62,9 @@ export const apiClient = axios.create({
   },
 })
 
-apiClient.interceptors.request.use((config) => {
+apiClient.interceptors.request.use((config: RetryableRequestConfig) => {
+  config._session = session
+  config._batch = batch
   const method = config.method?.toLowerCase() ?? ''
   if (MUTATING_METHODS.has(method)) {
     const csrfToken = readCookie('csrf')
@@ -50,45 +76,55 @@ apiClient.interceptors.request.use((config) => {
   return config
 })
 
-let refreshInFlight: Promise<void> | null = null
+function expireSession(version: number) {
+  if (version !== session) return
+  resetSessionRequests()
+  unauthorizedHandler?.()
+}
 
-async function refreshSessionOnce(): Promise<void> {
-  if (!refreshInFlight) {
-    refreshInFlight = apiClient
-      .post('/auth/refresh')
-      .then(() => undefined)
-      .finally(() => {
-        refreshInFlight = null
-      })
-  }
-  return refreshInFlight
+function refreshSessionOnce(group: RequestBatch, version: number) {
+  group.refresh ??= apiClient
+    .post<User>('/auth/refresh')
+    .then(({ data }) => {
+      if (version === session) refreshHandler?.(data)
+    })
+    .catch((error: unknown) => {
+      if (error instanceof UnauthorizedError) expireSession(version)
+      if (error instanceof HttpError) error.refreshFailed = true
+      throw error
+    })
+    .finally(() => {
+      if (batch === group) batch = {}
+    })
+  return group.refresh
 }
 
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalConfig = error.config as RetryableRequestConfig | undefined
-    if (error.response) {
-      const { status, data } = error.response
-      const requestUrl = originalConfig?.url ?? ''
-      const isAuthPath = AUTH_BYPASS_PATHS.some((p) => requestUrl.includes(p))
-
-      if (status === 401 && originalConfig && !originalConfig._retry && !isAuthPath) {
-        originalConfig._retry = true
-        try {
-          await refreshSessionOnce()
-          return await apiClient(originalConfig)
-        } catch {
-          unauthorizedHandler?.()
-          return Promise.reject(mapHttpError(401, data, error.message))
-        }
-      }
-
-      if (status === 401) {
-        unauthorizedHandler?.()
-      }
-      return Promise.reject(mapHttpError(status, data, error.message))
+    if (!error.response) {
+      throw new ServerError(503, 'Cannot reach the server. Check your connection and retry.')
     }
-    return Promise.reject(new ServerError(503, error.message || 'Network error'))
+    const { status, data } = error.response
+    const failure = mapHttpError(status, data, error.message)
+    const request = error.config as RetryableRequestConfig | undefined
+    if (
+      status !== 401 ||
+      !request?._batch ||
+      request._session !== session ||
+      AUTH_PATHS.has(request.url ?? '')
+    ) {
+      throw failure
+    }
+
+    if (request._retry) {
+      expireSession(request._session)
+      throw failure
+    }
+
+    request._retry = true
+    await refreshSessionOnce(request._batch, request._session)
+    if (request._session !== session) throw failure
+    return apiClient(request)
   },
 )

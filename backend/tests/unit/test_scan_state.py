@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import uuid
@@ -10,7 +11,13 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.models import Base, Project, ScanEvent, ScanJob
-from app.models.enums import ProjectStatus, ScanDepth, ScanProfileName, ScanStatus
+from app.models.enums import (
+    ProjectStatus,
+    ScanDepth,
+    ScanExecutionMode,
+    ScanProfileName,
+    ScanStatus,
+)
 from app.services.scan_state import (
     InvalidTransitionError,
     emit_scan_log,
@@ -70,6 +77,7 @@ async def scan_state_db(
 async def _new_job(db: AsyncSession, project_id: uuid.UUID) -> ScanJob:
     job = ScanJob(
         project_id=project_id,
+        execution_mode=ScanExecutionMode.SIMULATION,
         depth=ScanDepth.BLACKBOX,
         profile=ScanProfileName.PASSIVE,
         status=ScanStatus.QUEUED,
@@ -219,3 +227,136 @@ async def test_redis_pubsub_channel_receives_envelope(
         await pubsub.unsubscribe(channel)
         await pubsub.aclose()
         await redis_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_racing_claims_and_terminal_writes(scan_state_db: tuple[AsyncSession, Project]) -> None:
+    db, project = scan_state_db
+    job = await _new_job(db, project.id)
+    schema = await db.scalar(text("SELECT current_schema()"))
+    assert isinstance(schema, str) and schema.startswith("test_scan_state_")
+    await db.commit()
+    factory = async_sessionmaker(db.bind, expire_on_commit=False)
+    published: list[str] = []
+
+    async def capture(channel: str, message: str) -> None:
+        assert channel == scan_channel(job.id)
+        published.append(json.loads(message)["event_id"])
+
+    async def race(a: ScanStatus, b: ScanStatus) -> None:
+        barrier = asyncio.Barrier(2)
+
+        async def attempt(target: ScanStatus, claimant: str) -> bool:
+            async with factory() as session:
+                await session.execute(text(f'SET search_path TO "{schema}"'))
+                row = await session.get(ScanJob, job.id)
+                assert row
+                await barrier.wait()
+                try:
+                    await transition(
+                        session, row, target, expected_state=row.status,
+                        worker_id=row.worker_id or claimant, publisher=capture,
+                    )
+                except InvalidTransitionError:
+                    await session.rollback()
+                    return False
+                await session.commit()
+                await flush_published_events(session)
+                return True
+
+        async with asyncio.timeout(10):
+            winners = await asyncio.gather(attempt(a, "one"), attempt(b, "two"))
+        assert sorted(winners) == [False, True]
+        await db.refresh(job)
+
+    await race(ScanStatus.RUNNING, ScanStatus.RUNNING)
+    assert job.worker_id in {"one", "two"}
+    owner, started = job.worker_id, job.started_at
+    assert started and job.created_at <= started == job.last_heartbeat_at
+    assert job.finished_at is None and len(published) == 1
+    await race(ScanStatus.COMPLETED, ScanStatus.FAILED)
+    assert job.status in {ScanStatus.COMPLETED, ScanStatus.FAILED}
+    assert job.started_at == started and job.worker_id == owner
+    assert job.finished_at and job.finished_at >= started
+    assert job.progress == (100 if job.status == ScanStatus.COMPLETED else 0)
+    snapshot = (job.status, job.finished_at, job.updated_at, job.progress, job.worker_id)
+    for target in ScanStatus:
+        with pytest.raises(InvalidTransitionError):
+            await transition(db, job, target, expected_state=ScanStatus.RUNNING, publisher=capture)
+    await db.refresh(job)
+    assert snapshot == (job.status, job.finished_at, job.updated_at, job.progress, job.worker_id)
+    ids = await db.scalars(select(ScanEvent.event_id).where(ScanEvent.job_id == job.id))
+    assert len(set(published)) == len(published) == 2
+    assert set(published) == {str(key) for key in ids}
+    assert job.execution_mode == ScanExecutionMode.SIMULATION
+
+
+@pytest.mark.asyncio
+async def test_savepoints_and_outer_rollback(scan_state_db: tuple[AsyncSession, Project]) -> None:
+    db, project = scan_state_db
+    job = await _new_job(db, project.id)
+    key = job.id
+    await db.commit()
+    sent: list[str] = []
+
+    async def capture(_channel: str, message: str) -> None:
+        sent.append(json.loads(message)["event_id"])
+
+    async with db.begin_nested():
+        await transition(db, job, ScanStatus.RUNNING, publisher=capture)
+    await flush_published_events(db)
+    assert not sent
+    await db.rollback()
+    await db.commit()
+    await flush_published_events(db)
+    assert not sent
+    await db.refresh(job)
+    assert job.status == ScanStatus.QUEUED
+    assert await db.scalar(select(ScanEvent.id).where(ScanEvent.job_id == key)) is None
+    await transition(db, job, ScanStatus.RUNNING, publisher=capture)
+    nested = await db.begin_nested()
+    await emit_scan_log(db, key, scanner="fixture", level="info", message="discard", publisher=capture)
+    await nested.rollback()
+    async with db.begin_nested():
+        kept = await emit_scan_log(
+            db, key, scanner="fixture", level="info", message="keep", publisher=capture
+        )
+    await flush_published_events(db)
+    assert not sent
+    await db.commit()
+    await flush_published_events(db)
+    ids = await db.scalars(select(ScanEvent.event_id).where(ScanEvent.job_id == key))
+    assert len(sent) == 2 and sent[-1] == str(kept.event_id)
+    assert set(sent) == {str(key) for key in ids}
+
+
+@pytest.mark.asyncio
+async def test_progress_and_claim_owner(scan_state_db: tuple[AsyncSession, Project]) -> None:
+    db, project = scan_state_db
+    job = await _new_job(db, project.id)
+    for value in (-1, 101, 100, True):
+        with pytest.raises(InvalidTransitionError):
+            await transition(db, job, ScanStatus.RUNNING, progress=value)
+    await transition(db, job, ScanStatus.RUNNING, progress=30, worker_id="owner")
+    for worker in ("other", None):
+        with pytest.raises(InvalidTransitionError):
+            await transition(db, job, ScanStatus.COMPLETED, worker_id=worker)
+    with pytest.raises(InvalidTransitionError):
+        await transition(db, job, ScanStatus.FAILED, worker_id="owner", progress=29)
+    with pytest.raises(InvalidTransitionError):
+        await transition(db, job, ScanStatus.COMPLETED, worker_id="owner", progress=90)
+    await transition(db, job, ScanStatus.ABORTED)
+    assert job.worker_id == "owner" and job.progress == 30
+
+
+@pytest.mark.asyncio
+async def test_immutable_mode(scan_state_db: tuple[AsyncSession, Project]) -> None:
+    db, project = scan_state_db
+    job = await _new_job(db, project.id)
+    await db.commit()
+    with pytest.raises(ValueError, match="execution_mode"):
+        job.execution_mode = ScanExecutionMode.ORCHESTRATION_TEST
+        await db.flush()
+    await db.rollback()
+    await db.refresh(job)
+    assert job.execution_mode == ScanExecutionMode.SIMULATION

@@ -1,13 +1,21 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 
+import { useQueryClient } from '@tanstack/react-query'
+
+import { useAuth } from '@/features/auth'
+import { HttpError } from '@/lib/errors'
+import { queryKeys } from '@/lib/query-keys'
+import { isDemo } from '@/mocks/demo-data'
+import { projectsService } from '@/services/projects.service'
 import type { AssessmentConfigValues, ProjectFormValues, ScopeFormValues } from '@/lib/zod-schemas'
 import type { DnsValidationResult, ScopeValidationResult } from '@/services/projects.service'
 
-const WIZARD_STORAGE_KEY = 'aegis_register_project_wizard_v1'
+const PREFIX = isDemo ? 'aegis:demo:wizard:v2' : 'aegis:api:wizard:v2'
 
 export type WizardStepSlug = 'details' | 'scope' | 'config' | 'review'
 
 export interface WizardState {
+  baseUpdatedAt: string | null
   projectId: string | null
   details: ProjectFormValues
   scope: ScopeFormValues
@@ -18,6 +26,7 @@ export interface WizardState {
 }
 
 const DEFAULT_STATE: WizardState = {
+  baseUpdatedAt: null,
   projectId: null,
   details: {
     name: '',
@@ -45,21 +54,23 @@ const DEFAULT_STATE: WizardState = {
   scopeValidation: null,
 }
 
-function loadInitialState(): WizardState {
-  if (typeof window === 'undefined') return DEFAULT_STATE
+function loadInitialState(prefix: string, key: string, initial: WizardState): WizardState {
   try {
-    const raw = window.sessionStorage.getItem(WIZARD_STORAGE_KEY)
-    if (!raw) return DEFAULT_STATE
-    const parsed = JSON.parse(raw) as Partial<WizardState>
+    // A history entry identifies a registration before Step 1 assigns a project.
+    const projectId = initial.projectId ?? sessionStorage.getItem(key + ':project')
+    const raw = sessionStorage.getItem(projectId ? prefix + projectId : key)
+    if (!raw) return initial
+    const draft = JSON.parse(raw) as WizardState
+    if (projectId && draft.projectId !== projectId) return initial
+    // Never rebase unsaved edits onto a newer server version after reload.
     return {
-      ...DEFAULT_STATE,
-      ...parsed,
-      details: { ...DEFAULT_STATE.details, ...parsed.details },
-      scope: { ...DEFAULT_STATE.scope, ...parsed.scope },
-      config: { ...DEFAULT_STATE.config, ...parsed.config },
+      ...initial,
+      ...draft,
+      baseUpdatedAt: draft.baseUpdatedAt ?? null,
+      config: { ...initial.config, ...draft.config },
     }
   } catch {
-    return DEFAULT_STATE
+    return initial
   }
 }
 
@@ -72,21 +83,56 @@ interface WizardContextValue {
   setImpactAcknowledged: (acknowledged: boolean) => void
   setDnsValidation: (result: DnsValidationResult | null) => void
   setScopeValidation: (result: ScopeValidationResult | null) => void
-  resetWizard: () => void
+  discardDraft: () => void
+  saveConfig: (id: string, config: AssessmentConfigValues) => Promise<void>
 }
 
 const WizardContext = createContext<WizardContextValue | null>(null)
 
-export function WizardProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<WizardState>(loadInitialState)
+interface WizardProps {
+  children: ReactNode
+  draftId?: string
+  projectId?: string
+  saved?: (AssessmentConfigValues & { updatedAt?: string }) | null
+}
+
+export function WizardProvider(props: WizardProps) {
+  const { currentUser } = useAuth()
+  if (!currentUser) return null
+  const prefix = JSON.stringify([PREFIX, currentUser.id]) + ':'
+  const storageKey = prefix + (props.projectId ?? props.draftId)
+  return <DraftProvider key={storageKey} prefix={prefix} storageKey={storageKey} {...props} />
+}
+
+function DraftProvider({
+  children,
+  storageKey,
+  prefix,
+  projectId,
+  saved,
+}: WizardProps & { storageKey: string; prefix: string }) {
+  const client = useQueryClient()
+  const [initial] = useState(() => ({
+    ...DEFAULT_STATE,
+    projectId: projectId ?? null,
+    baseUpdatedAt: saved?.updatedAt ?? null,
+    config: saved ?? DEFAULT_STATE.config,
+  }))
+  const [state, setState] = useState(() => loadInitialState(prefix, storageKey, initial))
 
   useEffect(() => {
+    if (state === initial) return
     try {
-      window.sessionStorage.setItem(WIZARD_STORAGE_KEY, JSON.stringify(state))
+      const key = state.projectId ? prefix + state.projectId : storageKey
+      sessionStorage.setItem(key, JSON.stringify(state))
+      if (!projectId && state.projectId) {
+        sessionStorage.setItem(storageKey + ':project', state.projectId)
+        sessionStorage.removeItem(storageKey)
+      }
     } catch {
-      // Ignore storage quota errors
+      // The form remains usable when session storage is unavailable.
     }
-  }, [state])
+  }, [state, initial, storageKey, prefix, projectId])
 
   const setProjectId = useCallback((projectId: string) => {
     setState((prev) => ({ ...prev, projectId }))
@@ -116,10 +162,20 @@ export function WizardProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, scopeValidation }))
   }, [])
 
-  const resetWizard = useCallback(() => {
-    setState(DEFAULT_STATE)
-    window.sessionStorage.removeItem(WIZARD_STORAGE_KEY)
-  }, [])
+  const saveConfig = async (id: string, config: AssessmentConfigValues) => {
+    const savedConfig = await projectsService.saveScanConfig(id, config, state.baseUpdatedAt)
+    const queryKey = queryKeys.projects.assessmentConfig(id)
+    // A GET started before this PUT must never replace the acknowledged values.
+    await client.cancelQueries({ queryKey, exact: true })
+    client.setQueryData(queryKey, savedConfig)
+    try {
+      sessionStorage.removeItem(prefix + id)
+      sessionStorage.removeItem(storageKey + ':project')
+      sessionStorage.removeItem(storageKey)
+    } catch {
+      // A storage failure must not turn a successful PUT into a failed save.
+    }
+  }
 
   return (
     <WizardContext.Provider
@@ -132,7 +188,13 @@ export function WizardProvider({ children }: { children: ReactNode }) {
         setImpactAcknowledged,
         setDnsValidation,
         setScopeValidation,
-        resetWizard,
+        saveConfig,
+        discardDraft: () => {
+          if (!state.projectId) return
+          sessionStorage.removeItem(prefix + state.projectId)
+          sessionStorage.removeItem(storageKey + ':project')
+          window.location.assign('/projects/' + state.projectId + '?edit=settings')
+        },
       }}
     >
       {children}
@@ -146,4 +208,12 @@ export function useWizard(): WizardContextValue {
     throw new Error('useWizard must be used within a WizardProvider')
   }
   return ctx
+}
+
+export function configSaveError(error: unknown) {
+  if (error instanceof HttpError && error.status === 409)
+    return { conflict: true, message: 'Settings changed elsewhere. Your draft was not saved.' }
+  if (error instanceof HttpError && error.status === 422)
+    return { conflict: false, message: 'Invalid settings. Check the selected modules and limits.' }
+  return { conflict: false, message: 'Could not save assessment settings. Your draft is retained.' }
 }

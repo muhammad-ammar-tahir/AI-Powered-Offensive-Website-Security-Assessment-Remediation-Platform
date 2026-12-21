@@ -1,10 +1,10 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, Query, Request, status
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_current_user, require_role
+from app.api.dependencies import get_current_user
 from app.core.rate_limit import get_client_ip
 from app.db.session import get_db
 from app.models import Project, User
@@ -25,13 +25,16 @@ from app.security import (
     get_readable_project,
     get_writable_project,
 )
+from app.security.project_access import require_project_head
 from app.services.projects import ProjectService
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
 class ScopeValidateOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     allow_private: bool = False
+    expected_revision: int | None = Field(default=None, ge=1)
 
 
 def get_project_service() -> ProjectService:
@@ -182,7 +185,7 @@ async def validate_project_scope(
 async def approve_project_scope(
     project_and_user: Annotated[tuple[Project, User], Depends(get_writable_project)],
     request: Request,
-    head_user: Annotated[User, Depends(require_role(UserRole.HEAD))],
+    head_user: Annotated[User, Depends(require_project_head)],
     db: Annotated[AsyncSession, Depends(get_db)],
     service: Annotated[ProjectService, Depends(get_project_service)],
     options: Annotated[ScopeValidateOptions | None, Body()] = None,
@@ -195,6 +198,7 @@ async def approve_project_scope(
         allow_private=allow_private,
         actor=head_user,
         client_ip=get_client_ip(request),
+        expected_revision=options.expected_revision if options else None,
     )
     return ScopeResponse.model_validate(scope)
 
@@ -214,15 +218,17 @@ async def update_project_scan_config(
     project_and_user: Annotated[tuple[Project, User], Depends(get_writable_project)],
     payload: ScanConfigUpdate,
     request: Request,
-    head_user: Annotated[User, Depends(require_role(UserRole.HEAD))],
+    head_user: Annotated[User, Depends(require_project_head)],
     db: Annotated[AsyncSession, Depends(get_db)],
     service: Annotated[ProjectService, Depends(get_project_service)],
+    expected_updated_at: Annotated[AwareDatetime | None, Query()] = None,
 ) -> ScanConfigResponse:
     project, _ = project_and_user
     return await service.update_scan_config(
         db,
         project_id=project.id,
         payload=payload,
+        expected_updated_at=expected_updated_at,
         actor=head_user,
         client_ip=get_client_ip(request),
     )

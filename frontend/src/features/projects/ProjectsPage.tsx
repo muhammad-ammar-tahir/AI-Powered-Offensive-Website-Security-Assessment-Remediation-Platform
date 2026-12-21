@@ -33,7 +33,7 @@ const SEVERITY_FILTERS: Array<{ value: 'all' | FindingSeverity; label: string }>
 ]
 
 export function ProjectsPage() {
-  const { rows, isLoading, error, refetchAll } = useProjectsData()
+  const { rows, hasFindingsData, isLoading, error, refetchAll } = useProjectsData()
   const [search, setSearch] = useState('')
   const [envFilter, setEnvFilter] = useState<'all' | ProjectEnvironment>('all')
   const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all')
@@ -52,7 +52,12 @@ export function ProjectsPage() {
       }
       if (envFilter !== 'all' && row.project.environment !== envFilter) return false
       if (statusFilter !== 'all' && row.project.status !== statusFilter) return false
-      if (severityFilter !== 'all' && row.severityCounts[severityFilter] === 0) return false
+      if (
+        severityFilter !== 'all' &&
+        row.severityCounts &&
+        row.severityCounts[severityFilter] === 0
+      )
+        return false
       return true
     })
   }, [rows, debouncedSearch, envFilter, statusFilter, severityFilter])
@@ -129,6 +134,7 @@ export function ProjectsPage() {
             <SelectContent className="border-[#1e293b] bg-[#0f172a] text-[#f8fafc]">
               <SelectItem value="all">All Statuses</SelectItem>
               <SelectItem value="active">Approved</SelectItem>
+              <SelectItem value="paused">Paused</SelectItem>
               <SelectItem value="pending_scope">Pending Scope</SelectItem>
               <SelectItem value="archived">Archived</SelectItem>
             </SelectContent>
@@ -140,9 +146,13 @@ export function ProjectsPage() {
           role="group"
           aria-label="Severity filter"
         >
+          {!hasFindingsData && !isLoading && (
+            <span className="text-xs text-[#94a3b8]">Findings unavailable</span>
+          )}
           {SEVERITY_FILTERS.map((chip) => (
             <button
               key={chip.value}
+              disabled={!hasFindingsData}
               type="button"
               onClick={() => setSeverityFilter(chip.value)}
               className={cn(

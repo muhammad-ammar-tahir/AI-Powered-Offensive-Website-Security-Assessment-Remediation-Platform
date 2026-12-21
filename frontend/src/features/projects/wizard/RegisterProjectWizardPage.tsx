@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { Step1Details } from '@/features/projects/wizard/Step1Details'
 import { Step2Scope } from '@/features/projects/wizard/Step2Scope'
@@ -12,6 +12,9 @@ const VALID_STEPS: WizardStepSlug[] = ['details', 'scope', 'config', 'review']
 
 function WizardContent({ currentStep }: { currentStep: WizardStepSlug }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const draftId = location.state?.draftId ?? location.key
+  const go = (step: WizardStepSlug) => navigate(`/projects/new/${step}`, { state: { draftId } })
   const [canContinue, setCanContinue] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const submitHandlerRef = useRef<(() => Promise<boolean>) | null>(null)
@@ -22,9 +25,9 @@ function WizardContent({ currentStep }: { currentStep: WizardStepSlug }) {
 
   const handleBack = () => {
     if (currentStep === 'details') navigate('/projects')
-    else if (currentStep === 'scope') navigate('/projects/new/details')
-    else if (currentStep === 'config') navigate('/projects/new/scope')
-    else navigate('/projects/new/config')
+    else if (currentStep === 'scope') go('details')
+    else if (currentStep === 'config') go('scope')
+    else go('config')
   }
 
   const handleContinue = async () => {
@@ -34,9 +37,9 @@ function WizardContent({ currentStep }: { currentStep: WizardStepSlug }) {
       try {
         const accepted = await submitHandlerRef.current()
         if (!accepted) return
-        if (currentStep === 'details') navigate('/projects/new/scope')
-        else if (currentStep === 'scope') navigate('/projects/new/config')
-        else navigate('/projects/new/review')
+        if (currentStep === 'details') go('scope')
+        else if (currentStep === 'scope') go('config')
+        else go('review')
       } finally {
         setIsSubmitting(false)
       }
@@ -75,13 +78,14 @@ function WizardContent({ currentStep }: { currentStep: WizardStepSlug }) {
 }
 
 export function RegisterProjectWizardPage() {
+  const location = useLocation()
   const { step } = useParams<{ step: string }>()
   if (!step || !VALID_STEPS.includes(step as WizardStepSlug)) {
     return <Navigate to="/projects/new/details" replace />
   }
 
   return (
-    <WizardProvider>
+    <WizardProvider draftId={`new:${location.state?.draftId ?? location.key}`}>
       <WizardContent currentStep={step as WizardStepSlug} />
     </WizardProvider>
   )

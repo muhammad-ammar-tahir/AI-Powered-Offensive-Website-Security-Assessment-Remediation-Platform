@@ -156,6 +156,7 @@ export function ProjectsTable({ rows }: ProjectsTableProps) {
         header: 'Severities',
         cell: ({ row }) => {
           const counts = row.original.severityCounts
+          if (!counts) return <span>Unavailable</span>
           const hasAny = SEVERITY_PILLS.some((p) => counts[p.key] > 0)
           if (!hasAny) {
             return <span className="text-xs text-[#94a3b8]">—</span>

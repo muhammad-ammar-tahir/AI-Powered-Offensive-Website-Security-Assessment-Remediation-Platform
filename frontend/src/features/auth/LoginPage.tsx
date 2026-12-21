@@ -10,11 +10,12 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/features/auth/useAuth'
+import { isDemoMode } from '@/lib/demo'
 import { LoginFormSchema, type LoginFormValues } from '@/lib/zod-schemas'
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { isAuthenticated, isLoggingIn, login } = useAuth()
+  const { isAuthenticated, isInitializing, isLoggingIn, login } = useAuth()
   const [showPassword, setShowPassword] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -31,6 +32,8 @@ export function LoginPage() {
       rememberDevice: false,
     },
   })
+
+  if (isInitializing) return null
 
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />
@@ -67,6 +70,7 @@ export function LoginPage() {
           <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#22d3ee]/30 bg-[#22d3ee]/10 text-[#22d3ee]">
             <Shield className="h-5 w-5" aria-hidden="true" />
           </div>
+          {isDemoMode && <span className="mt-3 text-xs font-semibold text-red-400">DEMO</span>}
           <h1 className="mt-4 text-xl font-bold tracking-tight text-[#f8fafc]">
             Sign in to your workspace
           </h1>

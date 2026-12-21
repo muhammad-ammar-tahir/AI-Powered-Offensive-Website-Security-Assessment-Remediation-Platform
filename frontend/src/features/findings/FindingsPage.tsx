@@ -5,7 +5,6 @@ import { useSearchParams } from 'react-router-dom'
 
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorPanel } from '@/components/shared/ErrorPanel'
-import { NotFoundError } from '@/lib/errors'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge } from '@/components/ui/badge'
@@ -37,13 +36,18 @@ const SEVERITY_OPTIONS: Array<{ value: FindingSeverity; label: string }> = [
 ]
 
 export function FindingsPage() {
-  const [searchParams] = useSearchParams()
-  const initialProject = searchParams.get('projectId') ?? 'all'
+  const [searchParams, setSearchParams] = useSearchParams()
+  const projectFilter = searchParams.get('projectId') ?? 'all'
+  const setProjectFilter = (id: string) => {
+    const params = new URLSearchParams(searchParams)
+    if (id === 'all') params.delete('projectId')
+    else params.set('projectId', id)
+    setSearchParams(params, { replace: true })
+  }
 
   const [search, setSearch] = useState('')
   const [selectedSeverities, setSelectedSeverities] = useState<FindingSeverity[]>([])
   const [statusFilter, setStatusFilter] = useState<string>('all')
-  const [projectFilter, setProjectFilter] = useState<string>(initialProject)
   const [scannerFilter, setScannerFilter] = useState<string>('all')
   const [assignTarget, setAssignTarget] = useState<Finding | null>(null)
 
@@ -51,14 +55,7 @@ export function FindingsPage() {
 
   const findingsQuery = useQuery({
     queryKey: queryKeys.findings.list(),
-    queryFn: async () => {
-      try {
-        return await findingsService.list()
-      } catch (err) {
-        if (err instanceof NotFoundError) return []
-        throw err
-      }
-    },
+    queryFn: () => findingsService.list(),
   })
 
   const projectsQuery = useQuery({
@@ -122,6 +119,32 @@ export function FindingsPage() {
   const toggleSeverity = (sev: FindingSeverity) => {
     setSelectedSeverities((prev) =>
       prev.includes(sev) ? prev.filter((s) => s !== sev) : [...prev, sev],
+    )
+  }
+
+  if (projectsQuery.isLoading || findingsQuery.isLoading) {
+    return <LoadingSkeleton variant="table-row" count={6} columns={7} />
+  }
+  if (projectsQuery.error || (projectFilter !== 'all' && !projectNames.has(projectFilter))) {
+    return (
+      <ErrorPanel
+        title="Project unavailable"
+        error={projectsQuery.error}
+        onRetry={() => {
+          setProjectFilter('all')
+          void projectsQuery.refetch()
+        }}
+      />
+    )
+  }
+  if (!findingsQuery.isSuccess) {
+    return (
+      <ErrorPanel
+        title="Findings unavailable"
+        code="FINDINGS_FETCH_FAILED"
+        error={findingsQuery.error}
+        onRetry={() => void findingsQuery.refetch()}
+      />
     )
   }
 
@@ -252,16 +275,7 @@ export function FindingsPage() {
         <span className="text-[#34d399]">{summaryCounts.low} Low</span>
       </div>
 
-      {findingsQuery.isLoading ? (
-        <LoadingSkeleton variant="table-row" count={6} columns={7} />
-      ) : findingsQuery.error ? (
-        <ErrorPanel
-          title="Failed to load findings"
-          code="FINDINGS_FETCH_FAILED"
-          error={findingsQuery.error}
-          onRetry={() => void findingsQuery.refetch()}
-        />
-      ) : filteredFindings.length === 0 ? (
+      {filteredFindings.length === 0 ? (
         <EmptyState
           icon={ShieldAlert}
           title="No findings match current filters"

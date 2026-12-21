@@ -113,7 +113,7 @@ export function AuditLogsPage() {
     const rows = filteredLogs.map((l) => [
       l.timestamp,
       l.actor.name,
-      l.actor.role,
+      l.actor.role ?? '',
       l.action,
       l.target,
       l.ip,
@@ -312,7 +312,7 @@ export function AuditLogsPage() {
                         variant="outline"
                         className="border-[#334155] bg-[#090d16] text-[10px] uppercase text-[#94a3b8]"
                       >
-                        {log.actor.role}
+                        {log.actor.role ?? 'Unknown'}
                       </Badge>
                     </div>
                   </TableCell>

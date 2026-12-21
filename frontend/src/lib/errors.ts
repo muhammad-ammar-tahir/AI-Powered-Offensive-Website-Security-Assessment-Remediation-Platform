@@ -1,5 +1,6 @@
 export class HttpError extends Error {
   public readonly status: number
+  refreshFailed = false
 
   constructor(status: number, message: string) {
     super(message)
@@ -53,13 +54,52 @@ export class NotImplementedError extends HttpError {
   }
 }
 
+export function requireResponse(condition: unknown): asserts condition {
+  if (!condition) throw new ServerError(502, 'Invalid response from server')
+}
+
 export function mapHttpError(status: number, data?: unknown, fallbackMessage?: string): HttpError {
   const payload = (data && typeof data === 'object' ? data : {}) as {
     message?: string
-    detail?: string
+    detail?: unknown
     fields?: Record<string, string[]>
   }
-  const msg = payload.message || payload.detail || fallbackMessage
+  const msg =
+    (typeof payload.message === 'string' && payload.message) ||
+    (typeof payload.detail === 'string' && payload.detail) ||
+    fallbackMessage
+
+  if (
+    status === 422 &&
+    payload.detail &&
+    typeof payload.detail === 'object' &&
+    'message' in payload.detail &&
+    typeof payload.detail.message === 'string'
+  ) {
+    const errors =
+      'errors' in payload.detail && Array.isArray(payload.detail.errors)
+        ? payload.detail.errors.filter((item): item is string => typeof item === 'string')
+        : []
+    return new ValidationError(payload.detail.message, { _root: errors })
+  }
+  if (status === 422 && Array.isArray(payload.detail)) {
+    const fields: Record<string, string[]> = Object.create(null)
+    const messages: string[] = []
+    for (const issue of payload.detail) {
+      if (!issue || typeof issue.msg !== 'string' || !Array.isArray(issue.loc)) continue
+      const loc = issue.loc.filter(
+        (part: unknown) => typeof part === 'string' || typeof part === 'number',
+      )
+      const path = ['body', 'path', 'query', 'header', 'cookie'].includes(loc[0])
+        ? loc.slice(1)
+        : loc
+      const field = path.join('.') || '_root'
+      fields[field] ??= []
+      fields[field].push(issue.msg)
+      messages.push(issue.msg)
+    }
+    return new ValidationError(messages.join('; ') || 'Validation failed', fields)
+  }
 
   if (status === 401) return new UnauthorizedError(msg)
   if (status === 403) return new ForbiddenError(msg)

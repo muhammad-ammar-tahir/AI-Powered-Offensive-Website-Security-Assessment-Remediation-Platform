@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, CheckCircle2 } from 'lucide-react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { CopyableId } from '@/components/shared/CopyableId'
 import { ErrorPanel } from '@/components/shared/ErrorPanel'
@@ -9,6 +9,9 @@ import { PageHeader } from '@/components/shared/PageHeader'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { useAuth } from '@/features/auth'
+import { Step3Config } from '@/features/projects/wizard/Step3Config'
+import { WizardProvider } from '@/features/projects/wizard/wizard-context'
 import { RunScanButton } from '@/features/projects/components/RunScanButton'
 import { formatDate } from '@/lib/formatters'
 import { queryKeys } from '@/lib/query-keys'
@@ -17,6 +20,10 @@ import { projectsService } from '@/services/projects.service'
 export function ProjectDetailPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
   const location = useLocation()
+  const navigate = useNavigate()
+  const { currentUser } = useAuth()
+  const canEdit = currentUser?.role === 'head'
+  const editing = canEdit && new URLSearchParams(location.search).get('edit') === 'settings'
   const showApprovedBanner = Boolean(
     (location.state as { scopeApprovedBanner?: boolean } | null)?.scopeApprovedBanner,
   )
@@ -59,6 +66,17 @@ export function ProjectDetailPage() {
     )
   }
 
+  if (configQuery.error) {
+    return (
+      <ErrorPanel
+        title="Could not load assessment settings"
+        code="PROJECT_CONFIG_FETCH_FAILED"
+        error={configQuery.error}
+        onRetry={() => void configQuery.refetch()}
+      />
+    )
+  }
+
   const project = projectQuery.data
   const scope = scopeQuery.data
   const assessmentConfig = configQuery.data ?? null
@@ -90,6 +108,34 @@ export function ProjectDetailPage() {
           </>
         }
       />
+
+      <Card className="border-[#1e293b] bg-[#0f172a]">
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="text-base text-[#f8fafc]">Assessment settings</CardTitle>
+          {canEdit && (
+            <Button asChild variant="outline" size="sm">
+              <Link to={editing ? location.pathname : '?edit=settings'}>
+                {editing ? 'Back to project' : 'Edit assessment settings'}
+              </Link>
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent className="text-sm text-[#94a3b8]">
+          {editing ? (
+            <WizardProvider projectId={projectId} saved={assessmentConfig}>
+              <Step3Config onSaved={() => navigate(location.pathname, { replace: true })} />
+            </WizardProvider>
+          ) : assessmentConfig ? (
+            <p>
+              {assessmentConfig.depth} · {assessmentConfig.profile} ·{' '}
+              {assessmentConfig.modules.join(', ')} · {assessmentConfig.concurrency} workers ·{' '}
+              {assessmentConfig.durationSeconds} s · {assessmentConfig.rateLimit} req/s
+            </p>
+          ) : (
+            'No assessment settings saved.'
+          )}
+        </CardContent>
+      </Card>
 
       {showApprovedBanner ? (
         <div

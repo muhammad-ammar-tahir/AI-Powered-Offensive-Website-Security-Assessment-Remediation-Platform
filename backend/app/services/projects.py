@@ -16,6 +16,11 @@ from app.schemas.projects import (
     ScopeUpdate,
     ScopeValidationResponse,
 )
+from app.security.project_access import (
+    require_project_head,
+    require_project_owner,
+    require_project_write,
+)
 from app.services.audit import AuditService
 from app.services.scope_validation import ScopeValidationService
 
@@ -68,11 +73,22 @@ class ProjectService:
             accessible_user_id=accessible_user_id,
         )
 
-    async def get_project_or_404(self, db: AsyncSession, project_id: uuid.UUID) -> Project:
-        project = await ProjectRepository.get_by_id(db, project_id)
+    async def get_project_or_404(
+        self, db: AsyncSession, project_id: uuid.UUID, *, for_update: bool = False
+    ) -> Project:
+        project = await ProjectRepository.get_by_id(db, project_id, for_update=for_update)
         if project is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
         return project
+
+    async def _check_assignment(
+        self, db: AsyncSession, actor: User, owner_id: uuid.UUID | None
+    ) -> None:
+        await require_project_head(actor)
+        if owner_id is not None:
+            owner = await db.get(User, owner_id)
+            if owner is None or not owner.is_active:
+                raise HTTPException(status_code=422, detail="Invalid project owner")
 
     async def create_project(
         self,
@@ -82,6 +98,8 @@ class ProjectService:
         actor: User,
         client_ip: str,
     ) -> Project:
+        if payload.owner_id is not None and payload.owner_id != actor.id:
+            await self._check_assignment(db, actor, payload.owner_id)
         project = await ProjectRepository.create(
             db,
             name=payload.name.strip(),
@@ -113,16 +131,20 @@ class ProjectService:
         actor: User,
         client_ip: str,
     ) -> Project:
-        project = await self.get_project_or_404(db, project_id)
+        project = await self.get_project_or_404(db, project_id, for_update=True)
+        await require_project_write(db, actor, project)
         updates = payload.model_dump(exclude_unset=True)
-        url_changed = False
+        if "owner_id" in updates:
+            await self._check_assignment(db, actor, payload.owner_id)
+        if "url" in updates or "status" in updates:
+            require_project_owner(actor, project)
+        previous = (project.url, project.owner_id, project.status)
         if "name" in updates and updates["name"] is not None:
             project.name = str(updates["name"]).strip()
         if "url" in updates and updates["url"] is not None:
             new_url = str(updates["url"])
             if new_url != project.url:
                 project.url = new_url
-                url_changed = True
         if "environment" in updates and updates["environment"] is not None:
             project.environment = str(updates["environment"]).strip()
         if "description" in updates:
@@ -132,14 +154,10 @@ class ProjectService:
         if "status" in updates and updates["status"] is not None:
             project.status = updates["status"]
 
-        if url_changed:
-            scope = await ProjectRepository.get_scope(db, project.id)
+        if previous != (project.url, project.owner_id, project.status):
+            scope = await ProjectRepository.get_scope(db, project.id, for_update=True)
             if scope is not None:
-                scope.approved = False
-                scope.approved_by = None
-                scope.approved_at = None
-                scope.approved_url_fingerprint = None
-                scope.revision += 1
+                ProjectRepository.invalidate_approval(scope)
 
         await AuditService.record(
             db,
@@ -163,8 +181,13 @@ class ProjectService:
         actor: User,
         client_ip: str,
     ) -> Project:
-        project = await self.get_project_or_404(db, project_id)
-        project.status = ProjectStatus.ARCHIVED
+        project = await self.get_project_or_404(db, project_id, for_update=True)
+        require_project_owner(actor, project)
+        if project.status != ProjectStatus.ARCHIVED:
+            project.status = ProjectStatus.ARCHIVED
+            scope = await ProjectRepository.get_scope(db, project.id, for_update=True)
+            if scope is not None:
+                ProjectRepository.invalidate_approval(scope)
         await AuditService.record(
             db,
             actor_id=actor.id,
@@ -197,7 +220,10 @@ class ProjectService:
         actor: User,
         client_ip: str,
     ) -> AuthorizedScope:
-        project = await self.get_project_or_404(db, project_id)
+        project = await self.get_project_or_404(db, project_id, for_update=True)
+        require_project_owner(actor, project)
+        if payload.allow_private:
+            await require_project_head(actor)
         scope = await ProjectRepository.upsert_scope(
             db,
             project_id=project.id,
@@ -224,8 +250,8 @@ class ProjectService:
             result=AuditResult.SUCCESS,
             details={"domains": len(payload.domains), "cidrs": len(payload.cidrs)},
         )
-        await db.commit()
         await db.refresh(scope)
+        await db.commit()
         return scope
 
     async def validate_scope(
@@ -245,6 +271,9 @@ class ProjectService:
                 detail="Authorized scope not configured for project",
             )
 
+        await require_project_write(db, actor, project)
+        if allow_private:
+            await require_project_head(actor)
         result = await self._validator.validate(
             project_url=project.url,
             domains=scope.domains,
@@ -273,7 +302,9 @@ class ProjectService:
         allow_private: bool,
         actor: User,
         client_ip: str,
+        expected_revision: int | None = None,
     ) -> AuthorizedScope:
+        await require_project_head(actor)
         project = await self.get_project_or_404(db, project_id)
         scope = await ProjectRepository.get_scope(db, project_id)
         if scope is None:
@@ -282,6 +313,10 @@ class ProjectService:
                 detail="Authorized scope not configured for project",
             )
 
+        # Resolve outside the write locks. The saved revision covers every scope edit.
+        validated = (project.url, scope.id, scope.revision)
+        if expected_revision is not None and expected_revision != scope.revision:
+            raise HTTPException(status_code=409, detail="Scope changed. Review before approving.")
         validation = await self._validator.validate(
             project_url=project.url,
             domains=scope.domains,
@@ -306,6 +341,15 @@ class ProjectService:
                 detail={"message": "Scope validation failed", "errors": validation.errors},
             )
 
+        # All writers take the project lock first, then reload the scope from PostgreSQL.
+        project = await self.get_project_or_404(db, project_id, for_update=True)
+        scope = await ProjectRepository.get_scope(db, project_id, for_update=True)
+        if scope is None or validated != (project.url, scope.id, scope.revision):
+            raise HTTPException(status_code=409, detail="Scope changed. Review before approving.")
+        await db.refresh(actor, ["role", "is_active"], with_for_update={"read": True})
+        if not actor.is_active:
+            raise HTTPException(status_code=403, detail="Inactive user")
+        await require_project_head(actor)
         await ProjectRepository.approve_scope(
             db,
             scope=scope,
@@ -323,8 +367,8 @@ class ProjectService:
             ip=client_ip,
             result=AuditResult.SUCCESS,
         )
-        await db.commit()
         await db.refresh(scope)
+        await db.commit()
         return scope
 
     async def get_scan_config(self, db: AsyncSession, project_id: uuid.UUID) -> ScanConfigResponse:
@@ -345,11 +389,15 @@ class ProjectService:
         payload: ScanConfigUpdate,
         actor: User,
         client_ip: str,
+        expected_updated_at: datetime | None = None,
     ) -> ScanConfigResponse:
-        await self.get_project_or_404(db, project_id)
+        await require_project_head(actor)
+        # Serialize even the first save, when there is no profile row to lock.
+        await self.get_project_or_404(db, project_id, for_update=True)
         cfg = await ProjectRepository.upsert_scan_config(
             db,
             project_id=project_id,
+            expected_updated_at=expected_updated_at,
             depth=payload.depth,
             profile=payload.profile,
             modules=payload.modules,
@@ -357,6 +405,10 @@ class ProjectService:
             duration_seconds=payload.durationSeconds,
             rate_limit=payload.rateLimit,
         )
+        if cfg is None:
+            raise HTTPException(
+                status_code=409, detail="Assessment settings changed. Reload before saving."
+            )
         await AuditService.record(
             db,
             actor_id=actor.id,
@@ -365,8 +417,16 @@ class ProjectService:
             target=str(project_id),
             ip=client_ip,
             result=AuditResult.SUCCESS,
-            details={"depth": payload.depth.value, "profile": payload.profile.value},
+            details={
+                "depth": payload.depth.value,
+                "profile": payload.profile.value,
+                "module_count": len(payload.modules),
+                "concurrency": payload.concurrency,
+                "durationSeconds": payload.durationSeconds,
+                "rateLimit": payload.rateLimit,
+            },
         )
-        await db.commit()
         await db.refresh(cfg)
-        return _to_scan_config_response(cfg)
+        response = _to_scan_config_response(cfg)
+        await db.commit()
+        return response

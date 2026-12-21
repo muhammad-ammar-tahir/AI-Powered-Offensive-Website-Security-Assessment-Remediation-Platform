@@ -1,5 +1,9 @@
+import asyncio
 import uuid
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
+from typing import Any
+from unittest.mock import patch
 
 import pytest
 import pytest_asyncio
@@ -13,9 +17,11 @@ from app.core.rate_limit import reset_rate_limiter
 from app.core.security import password_hash
 from app.db.session import get_db
 from app.main import app
-from app.models import AuditLog, Base, User
-from app.models.enums import UserRole
-from app.services.projects import ProjectService
+from app.models import AuditLog, Base, ProjectMember, User
+from app.models.enums import AuditResult, UserRole
+from app.schemas.projects import ScopeValidationResponse
+from app.services.audit import AuditService
+from app.services.projects import ProjectService, url_fingerprint
 from app.services.scans import ScanLaunchService
 from app.services.scope_validation import ScopeValidationService
 
@@ -410,3 +416,373 @@ async def test_scope_validation_edge_cases_loopback_metadata_and_dns_failure(
     )
     assert app_priv_allowed.status_code == 200
     assert app_priv_allowed.json()["approved"] is True
+    assert app_priv_allowed.json()["allow_private"] is True
+
+
+@pytest_asyncio.fixture
+async def access_project(
+    projects_env: tuple[AsyncClient, async_sessionmaker[AsyncSession]],
+) -> tuple[AsyncClient, dict[str, User], str]:
+    client, factory = projects_env
+    async with factory() as db:
+        head = (await db.scalars(select(User).where(User.role == UserRole.HEAD))).one()
+        owner = (await db.scalars(select(User).where(User.role == UserRole.DEVELOPER))).one()
+        users = {"head": head, "owner": owner}
+        for name in ("member", "other"):
+            users[name] = User(
+                name=name,
+                email=f"{uuid.uuid4().hex}@example.test",
+                password_hash=owner.password_hash,
+                role=UserRole.DEVELOPER,
+            )
+            db.add(users[name])
+        await db.commit()
+    client.headers["X-CSRF-Token"] = await _login(client, owner.email)
+    created = await client.post(
+        "/api/v1/projects",
+        json={"url": "https://fixture.test", "name": "Fixture", "environment": "test"},
+    )
+    assert created.status_code == 201
+    assert created.json()["owner_id"] == str(owner.id)
+    pid = created.json()["id"]
+    async with factory() as db:
+        db.add(ProjectMember(project_id=uuid.UUID(pid), user_id=users["member"].id))
+        await db.commit()
+    route = f"/api/v1/projects/{pid}"
+    result = await client.put(route + "/scope", json=DRAFT)
+    assert result.status_code == 200
+    client.headers["X-CSRF-Token"] = await _login(client, head.email)
+    approved = await client.post(route + "/scope/approve")
+    assert approved.status_code == 200
+    return client, users, route
+
+
+DRAFT = {"domains": ["fixture.test"], "ports": [443], "paths": ["/old"]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", ["member", "owner", "other"])
+async def test_project_write_boundaries(
+    access_project: tuple[AsyncClient, dict[str, User], str], role: str
+) -> None:
+    client, users, route = access_project
+    project = (await client.get(route)).json()
+    scope = (await client.get(route + "/scope")).json()
+    client.headers["X-CSRF-Token"] = await _login(client, users[role].email)
+    assert (await client.get(route)).status_code == (403 if role == "other" else 200)
+    assert (await client.get("/api/v1/projects")).json()["total"] == (0 if role == "other" else 1)
+    other = str(users["other"].id)
+    create = await client.post(
+        "/api/v1/projects",
+        json={
+            "name": "Wrong owner",
+            "environment": "test",
+            "url": "https://other.test",
+            "owner_id": str(users["head"].id),
+        },
+    )
+    assert create.status_code == 403
+    denied = [
+        ("PATCH", route, {"owner_id": other, "name": "No change"}),
+        ("PATCH", route, {"owner_id": None}),
+        ("PUT", route + "/scope", {**DRAFT, "allow_private": True}),
+        ("POST", route + "/scope/approve", {"allow_private": True}),
+        ("POST", route + "/scope/validate", {"allow_private": True}),
+    ]
+    if role != "owner":
+        denied.extend(
+            [
+                ("PATCH", route, {"status": "archived"}),
+                ("DELETE", route, {}),
+                ("PATCH", route, {"url": "https://other.test"}),
+                ("PUT", route + "/scope", DRAFT),
+            ]
+        )
+    if role == "other":
+        denied.append(("PATCH", route, {"name": "Cross-project"}))
+    for method, url, body in denied:
+        response = await client.request(method, url, json=body)
+        assert response.status_code == 403, (method, url, response.status_code)
+    client.headers["X-CSRF-Token"] = await _login(client, users["head"].email)
+    assert (await client.get("/api/v1/projects")).json()["total"] == 1
+    assert (await client.get(route)).json() == project
+    assert (await client.get(route + "/scope")).json() == scope
+
+
+@pytest.mark.asyncio
+async def test_authorized_edits_and_transfer(
+    access_project: tuple[AsyncClient, dict[str, User], str],
+) -> None:
+    client, users, route = access_project
+    client.headers["X-CSRF-Token"] = await _login(client, users["member"].email)
+    assert (await client.patch(route, json={"description": "Edited"})).status_code == 200
+    scope = (await client.get(route + "/scope")).json()
+    assert scope["approved"]
+    client.headers["X-CSRF-Token"] = await _login(client, users["owner"].email)
+    changed = await client.patch(route, json={"url": "https://fixture.test/new"})
+    assert changed.status_code == 200
+    draft = (await client.get(route + "/scope")).json()
+    assert draft["revision"] == scope["revision"] + 1
+    assert not draft["approved"]
+    for key in ("approved_by", "approved_at", "approved_url_fingerprint"):
+        assert draft[key] is None
+    client.headers["X-CSRF-Token"] = await _login(client, users["head"].email)
+    approved = await client.post(
+        route + "/scope/approve", json={"expected_revision": draft["revision"]}
+    )
+    assert approved.status_code == 200
+    assert approved.json()["approved_url_fingerprint"] == url_fingerprint(changed.json()["url"])
+    assert approved.json()["revision"] == draft["revision"] + 1
+    assert (await client.get(route + "/scope")).json() == approved.json()
+    owner = str(users["other"].id)
+    transfer = await client.patch(route, json={"owner_id": owner})
+    assert transfer.status_code == 200 and transfer.json()["owner_id"] == owner
+    assert (await client.get(route + "/scope")).json()["approved"] is False
+    client.headers["X-CSRF-Token"] = await _login(client, users["owner"].email)
+    assert (await client.delete(route)).status_code == 403
+    client.headers["X-CSRF-Token"] = await _login(client, users["other"].email)
+    assert (await client.delete(route)).status_code == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("edit", ["scope", "url"])
+async def test_edit_during_approval(
+    access_project: tuple[AsyncClient, dict[str, User], str],
+    edit: str,
+) -> None:
+    client, _, route = access_project
+    original = await client.put(route + "/scope", json=DRAFT)
+    revision = original.json()["revision"]
+    entered, resume = asyncio.Event(), asyncio.Event()
+
+    async def paused(**kwargs: Any) -> ScopeValidationResponse:
+        result = await ScopeValidationService(resolver=_mock_dns_resolver).validate(**kwargs)
+        assert result.valid
+        entered.set()
+        await resume.wait()
+        return result
+
+    service = ProjectService()
+    with patch.object(service._validator, "validate", side_effect=paused):
+        previous = app.dependency_overrides[get_project_service]
+        app.dependency_overrides[get_project_service] = lambda: service
+        try:
+            async with asyncio.timeout(10), asyncio.TaskGroup() as group:
+                approval = group.create_task(client.post(route + "/scope/approve"))
+                await entered.wait()
+                if edit == "scope":
+                    saved = await client.put(route + "/scope", json={**DRAFT, "paths": ["/new"]})
+                else:
+                    saved = await client.patch(route, json={"url": "https://fixture.test/new"})
+                assert saved.status_code == 200
+                latest = (await client.get(route + "/scope")).json()
+                resume.set()
+        finally:
+            app.dependency_overrides[get_project_service] = previous
+    assert approval.result().status_code == 409
+    assert latest["revision"] == revision + 1
+    if edit == "scope":
+        assert latest["paths"] == ["/new"]
+    else:
+        assert (await client.get(route)).json()["url"] == "https://fixture.test/new"
+    assert not latest["approved"] and latest["approved_url_fingerprint"] is None
+    assert (await client.get(route + "/scope")).json() == latest
+    stale = await client.post(route + "/scope/approve", json={"expected_revision": revision})
+    assert stale.status_code == 409
+    assert (await client.get(route + "/scope")).json() == latest
+
+
+@pytest.mark.asyncio
+async def test_forged_authorization_fields_leave_approved_scope_unchanged(
+    access_project: tuple[AsyncClient, dict[str, User], str],
+) -> None:
+    client, users, route = access_project
+    original = (await client.get(route + "/scope")).json()
+    client.headers["X-CSRF-Token"] = await _login(client, users["owner"].email)
+    forged = {**DRAFT, "approved": True, "revision": 99, "approved_by": str(users["head"].id)}
+    assert (await client.put(route + "/scope", json=forged)).status_code == 422
+    assert (await client.get(route + "/scope")).json() == original
+    client.headers["X-CSRF-Token"] = await _login(client, users["head"].email)
+    missing = await client.patch(route, json={"owner_id": str(uuid.uuid4())})
+    assert missing.status_code == 422
+    assert (await client.get(route)).json()["owner_id"] == str(users["owner"].id)
+    assert (await client.get(route + "/scope")).json() == original
+
+
+SETTINGS = {
+    "depth": "blackbox",
+    "profile": "passive",
+    "modules": ["httpx", "testssl"],
+    "concurrency": 1,
+    "durationSeconds": 300,
+    "rateLimit": 1,
+}
+
+
+@pytest.mark.asyncio
+async def test_config_input_contract(
+    access_project: tuple[AsyncClient, dict[str, User], str],
+) -> None:
+    client, _, route = access_project
+    path = route + "/scan-config"
+    invalid: list[dict[str, object]] = [
+        {"depth": "unknown"},
+        {"profile": "unknown"},
+        {"modules": []},
+        {"modules": ["httpx", "httpx"]},
+        {"modules": ["unknown"]},
+        {"concurrency": 0},
+        {"concurrency": 21},
+        {"concurrency": True},
+        {"durationSeconds": 299},
+        {"durationSeconds": 28801},
+        {"rateLimit": 0},
+        {"rateLimit": 201},
+        {"extra": 1},
+    ]
+    for values in invalid:
+        result = await client.put(path, json={**SETTINGS, **values})
+        assert result.status_code == 422, values
+    assert (await client.get(path)).status_code == 404
+    assert await config_events(client, route) == []
+
+
+async def config_events(client: AsyncClient, route: str) -> list[dict[str, Any]]:
+    page = await client.get(
+        "/api/v1/audit-logs",
+        params={"project_id": route.split("/")[-1], "action": "scan_config.updated"},
+    )
+    assert page.status_code == 200
+    return list(page.json()["items"])
+
+
+@pytest.mark.asyncio
+async def test_config_concurrent_updates_and_isolation(
+    access_project: tuple[AsyncClient, dict[str, User], str],
+) -> None:
+    client, users, route = access_project
+    path = route + "/scan-config"
+    created = await client.put(path, json=SETTINGS)
+    assert created.status_code == 200
+    saved = created.json()
+    assert all(saved[k] == v for k, v in SETTINGS.items())
+    assert (await client.get(path)).json() == saved
+    version = {"expected_updated_at": saved["updated_at"]}
+    change = {
+        **SETTINGS,
+        "depth": "deep",
+        "profile": "custom",
+        "concurrency": 20,
+        "durationSeconds": 28800,
+        "rateLimit": 200,
+    }
+    results = await asyncio.gather(
+        client.put(path, json=change, params=version),
+        client.put(path, json={**change, "rateLimit": 150}, params=version),
+    )
+    assert sorted(r.status_code for r in results) == [200, 409]
+    winner = next(r.json() for r in results if r.status_code == 200)
+    assert winner["updated_at"] != saved["updated_at"]
+    assert winner["id"] == saved["id"]
+    assert (await client.put(path, json=SETTINGS, params=version)).status_code == 409
+    assert (await client.put(path, json=SETTINGS)).status_code == 409
+    assert (await client.get(path)).json() == winner
+    logs = await config_events(client, route)
+    assert len(logs) == 2
+    assert logs[0]["details"]["profile"] == "custom"
+    other = await client.post(
+        "/api/v1/projects",
+        json={
+            "name": "Other",
+            "environment": "test",
+            "url": "https://other.invalid",
+        },
+    )
+    assert other.status_code == 201
+    second = "/api/v1/projects/" + other.json()["id"]
+    assert (await client.get(second + "/scan-config")).status_code == 404
+    assert (await client.put(second + "/scan-config", json=SETTINGS)).status_code == 200
+    assert len(await config_events(client, second)) == 1
+    assert await config_events(client, route) == logs
+    client.headers["X-CSRF-Token"] = await _login(client, users["owner"].email)
+    assert (await client.get(path)).json() == winner
+    assert (await client.get(second + "/scan-config")).status_code == 403
+    assert (await client.put(path, json=change, params=version)).status_code == 403
+    assert (
+        await client.get("/api/v1/audit-logs", params={"project_id": saved["project_id"]})
+    ).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_config_and_audit_rollback(
+    access_project: tuple[AsyncClient, dict[str, User], str],
+) -> None:
+    client, _, route = access_project
+    path = route + "/scan-config"
+    saved = (await client.put(path, json=SETTINGS)).json()
+    before = await config_events(client, route)
+    assert len(before) == 1
+
+    async def fail_commit(db: AsyncSession) -> None:
+        await db.flush()
+        rows = await db.scalars(select(AuditLog).where(AuditLog.action == "scan_config.updated"))
+        assert len(rows.all()) == 2
+        raise HTTPException(status_code=503, detail="Fixture rollback")
+
+    with patch.object(AsyncSession, "commit", fail_commit):
+        result = await client.put(
+            path,
+            params={"expected_updated_at": saved["updated_at"]},
+            json={**SETTINGS, "rateLimit": 100},
+        )
+        assert result.status_code == 503
+    assert (await client.get(path)).json() == saved
+    assert await config_events(client, route) == before
+
+
+@pytest.mark.asyncio
+async def test_audit_tied_cursor_filter_and_redaction(
+    access_project: tuple[AsyncClient, dict[str, User], str],
+    projects_env: tuple[AsyncClient, async_sessionmaker[AsyncSession]],
+) -> None:
+    client, users, route = access_project
+    _, factory = projects_env
+    pid = route.split("/")[-1]
+    marker = uuid.uuid4().hex
+    when = datetime.now(UTC)
+    ids = [uuid.uuid4() for _ in range(4)]
+    async with factory() as db:
+        for index, row_id in enumerate(ids):
+            entry = await AuditService.record(
+                db,
+                actor_id=users["head"].id,
+                actor_email=users["head"].email,
+                action="fixture.changed",
+                target=pid if index == 0 else str(uuid.uuid4()),
+                ip="127.0.0.1",
+                result=AuditResult.SUCCESS,
+                details={
+                    "project_id": pid if index < 3 else str(uuid.uuid4()),
+                    "token": marker,
+                    "nested": {"password": marker},
+                },
+            )
+            entry.id, entry.timestamp = row_id, when
+            await db.flush()
+        await db.commit()
+    params = {"project_id": pid, "action": "fixture.changed", "limit": "1"}
+    observed = []
+    for i in range(3):
+        resp = await client.get("/api/v1/audit-logs", params=params)
+        assert resp.status_code == 200
+        page = resp.json()
+        assert len(page["items"]) == 1
+        observed.append(uuid.UUID(page["items"][0]["id"]))
+        assert bool(page["next_cursor"]) == (i < 2)
+        params["cursor"] = page["next_cursor"]
+    assert observed == sorted(ids[:3], reverse=True)
+    assert (await client.get("/api/v1/audit-logs", params={"cursor": "bad"})).status_code == 422
+    async with factory() as db:
+        details = await db.scalars(select(AuditLog.details).where(AuditLog.id.in_(ids)))
+        assert marker not in str(details.all())
+    assert marker not in resp.text

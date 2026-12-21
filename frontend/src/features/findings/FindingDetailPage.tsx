@@ -85,19 +85,19 @@ export function FindingDetailPage() {
   const evidenceQuery = useQuery({
     queryKey: queryKeys.findings.evidence(findingId),
     queryFn: () => findingsService.getEvidence(findingId),
-    enabled: Boolean(findingId),
+    enabled: findingQuery.isSuccess,
   })
 
   const aiQuery = useQuery({
     queryKey: queryKeys.findings.aiAnalysis(findingId),
     queryFn: () => findingsService.getAiAnalysis(findingId),
-    enabled: Boolean(findingId),
+    enabled: findingQuery.isSuccess,
   })
 
   const historyQuery = useQuery({
     queryKey: queryKeys.findings.history(findingId),
     queryFn: () => findingsService.getHistory(findingId),
-    enabled: Boolean(findingId),
+    enabled: findingQuery.isSuccess,
   })
 
   if (findingQuery.isLoading) {
@@ -112,7 +112,7 @@ export function FindingDetailPage() {
   if (findingQuery.error || !findingQuery.data) {
     return (
       <ErrorPanel
-        title="Finding not found"
+        title="Finding unavailable"
         code="FINDING_DETAIL_FETCH_FAILED"
         error={findingQuery.error}
         onRetry={() => void findingQuery.refetch()}
@@ -142,6 +142,8 @@ export function FindingDetailPage() {
   }
 
   const renderEvidenceTab = (kind: EvidenceKind, emptyMsg: string) => {
+    if (evidenceQuery.error) return <p>Evidence unavailable</p>
+    if (evidenceQuery.isPending) return <p>Loading evidence…</p>
     const item = byKind.get(kind)
     if (!item) {
       return (
@@ -220,7 +222,7 @@ export function FindingDetailPage() {
           </Button>
           <Button
             type="button"
-            onClick={() => navigate('/retesting')}
+            onClick={() => navigate(`/retest/${finding.projectId}`)}
             className="bg-[#22d3ee] text-xs font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
           >
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
@@ -308,7 +310,11 @@ export function FindingDetailPage() {
             <AiAdvisoryLabel />
           </CardHeader>
           <CardContent className="space-y-4 p-5 text-xs">
-            {aiQuery.data ? (
+            {aiQuery.error ? (
+              <p>AI analysis unavailable</p>
+            ) : aiQuery.isPending ? (
+              <p>Loading analysis…</p>
+            ) : aiQuery.data ? (
               <>
                 <div className="space-y-1">
                   <h3 className="font-semibold text-[#f8fafc]">Impact</h3>
@@ -355,7 +361,11 @@ export function FindingDetailPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="p-5">
-          {(historyQuery.data ?? []).length === 0 ? (
+          {historyQuery.error ? (
+            <p>History unavailable</p>
+          ) : historyQuery.isPending ? (
+            <p>Loading history…</p>
+          ) : (historyQuery.data ?? []).length === 0 ? (
             <p className="text-xs text-[#94a3b8]">No history events recorded.</p>
           ) : (
             <ol className="space-y-3">

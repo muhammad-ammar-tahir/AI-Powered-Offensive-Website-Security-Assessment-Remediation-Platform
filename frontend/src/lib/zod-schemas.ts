@@ -61,6 +61,13 @@ export const AssessmentConfigSchema = z.object({
   rateLimit: z.number().int().min(1).max(200),
 })
 
+// Stored values may exceed the narrower wizard controls.
+export const StoredConfigSchema = AssessmentConfigSchema.extend({
+  concurrency: z.number().int().min(1).max(64),
+  durationSeconds: z.number().int().min(60).max(86400),
+  rateLimit: z.number().int().min(1).max(1000),
+})
+
 export type AssessmentConfigValues = z.infer<typeof AssessmentConfigSchema>
 
 export const AssessmentConfigFormSchema = z.object({

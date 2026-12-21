@@ -6,12 +6,18 @@ settings = get_settings()
 
 celery_app = Celery(
     "security_platform",
-    broker=settings.REDIS_URL,
-    backend=settings.REDIS_URL,
+    broker=settings.CELERY_BROKER_URL,
+    backend=settings.CELERY_RESULT_BACKEND,
     include=["app.workers.tasks"],
 )
 
 celery_app.conf.update(
+    # Kombu retries initial connections separately from message publication.
+    broker_transport_options={
+        "socket_connect_timeout": 1,
+        "max_retries": 1,
+        "interval_start": 0.2,
+    },
     task_serializer="json",
     result_serializer="json",
     accept_content=["json"],

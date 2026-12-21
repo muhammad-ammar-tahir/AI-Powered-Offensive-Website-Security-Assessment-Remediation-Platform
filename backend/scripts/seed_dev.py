@@ -1,11 +1,7 @@
-"""
-DEV ONLY — Development database seed script.
-
-Creates two local development users (head@local / dev@local, password: "devpassword")
-and one demo project. Never run in production.
-"""
+"""Explicit local development fixtures only. Never called by application startup."""
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 
@@ -23,8 +19,8 @@ from app.models.enums import ProjectStatus, UserRole
 
 async def seed() -> None:
     settings = get_settings()
-    if settings.APP_ENV.lower() == "production":
-        raise RuntimeError("Refusing to run dev seed script when APP_ENV=production.")
+    if os.environ.get("APP_ENV") != "development" or settings.APP_ENV != "development":
+        raise RuntimeError("Refusing to seed without explicit APP_ENV=development.")
 
     async with AsyncSessionLocal() as session:
         for role_enum, desc in [
@@ -109,7 +105,7 @@ async def seed() -> None:
             )
 
         await session.commit()
-        print("DEV seed completed: head@local, dev@local, and Demo Staging Web App ready.")
+        print("Development fixtures are ready.")
 
 
 if __name__ == "__main__":

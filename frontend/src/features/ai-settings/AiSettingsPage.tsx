@@ -74,7 +74,12 @@ const PROVIDERS: Array<{
   },
 ]
 
-const REDACTION_ITEMS = ['Tokens', 'Cookies', 'Passwords', 'API keys', 'Personal data'] as const
+const REDACTION_ITEMS = {
+  stripAuthHeaders: 'Authorization headers',
+  maskCookies: 'Cookies',
+  redactTokensAndKeys: 'Tokens and keys',
+  maskInternalIps: 'Internal IPs',
+} as const
 
 export function AiSettingsPage() {
   const queryClient = useQueryClient()
@@ -88,7 +93,7 @@ export function AiSettingsPage() {
   const [apiKey, setApiKey] = useState('')
   const [showKey, setShowKey] = useState(false)
   const [isRotatingKey, setIsRotatingKey] = useState(false)
-  const [ollamaBaseUrl, setOllamaBaseUrl] = useState('http://localhost:11434')
+  const [ollamaBaseUrl, setOllamaBaseUrl] = useState('')
   const [enabledOverride, setEnabledOverride] = useState<boolean | null>(null)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -108,7 +113,7 @@ export function AiSettingsPage() {
   if (configQuery.error || !configQuery.data) {
     return (
       <ErrorPanel
-        title="Failed to load AI provider settings"
+        title="AI settings unavailable"
         code="AI_CONFIG_FETCH_FAILED"
         error={configQuery.error}
         onRetry={() => void configQuery.refetch()}
@@ -118,7 +123,7 @@ export function AiSettingsPage() {
 
   const config: AiProviderConfig = configQuery.data
   const activeProvider = selectedProvider ?? config.provider
-  const isEnabled = enabledOverride ?? config.enabled ?? true
+  const isEnabled = enabledOverride ?? config.enabled ?? false
   const hasStoredKey = Boolean(config.maskedKey)
   const showKeyInput = activeProvider !== 'ollama' && (!hasStoredKey || isRotatingKey)
 
@@ -253,7 +258,7 @@ export function AiSettingsPage() {
                         value={apiKey}
                         onChange={(e) => setApiKey(e.target.value)}
                         autoComplete="off"
-                        placeholder="Enter API key (will be stored encrypted server-side)"
+                        placeholder="Enter API key"
                         className="border-[#1e293b] bg-[#090d16] pr-10 font-mono text-xs text-[#f8fafc] focus-visible:ring-[#22d3ee]"
                       />
                       <button
@@ -290,7 +295,7 @@ export function AiSettingsPage() {
                       <KeyRound className="h-4 w-4 text-[#22d3ee]" aria-hidden="true" />
                       <div>
                         <p className="font-mono text-xs font-medium text-[#f8fafc]">
-                          {config.maskedKey || 'sk-••••••••'}
+                          {config.maskedKey}
                         </p>
                         <p className="text-[11px] text-[#94a3b8]">
                           Last updated {formatDate(config.updatedAt)}
@@ -352,13 +357,17 @@ export function AiSettingsPage() {
                   onClick={() => setRedactionInfoOpen(true)}
                   className="text-xs font-medium text-[#22d3ee] hover:text-[#22d3ee]/80"
                 >
-                  Edit
+                  View policy
                 </button>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                {REDACTION_ITEMS.map((item) => (
+                {Object.entries(REDACTION_ITEMS).map(([key, item]) => (
                   <div key={item} className="flex items-center gap-2 text-xs text-[#f8fafc]">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#34d399]" aria-hidden="true" />
+                    {config.redactionPolicy?.[key as keyof typeof REDACTION_ITEMS] ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#34d399]" aria-label="Enabled" />
+                    ) : (
+                      <span>—</span>
+                    )}
                     <span>{item}</span>
                   </div>
                 ))}
@@ -411,8 +420,8 @@ export function AiSettingsPage() {
                 </div>
               </div>
               <p className="text-xs leading-relaxed text-[#94a3b8]">
-                Evidence is redacted before leaving the platform. External AI providers never
-                receive raw tokens, cookies, or personal data.
+                Only redacted summaries may be shared with AI providers. Never send raw evidence or
+                credentials.
               </p>
             </CardContent>
           </Card>
@@ -424,9 +433,8 @@ export function AiSettingsPage() {
           <DialogHeader>
             <DialogTitle>Redaction Policy (Read-Only)</DialogTitle>
             <DialogDescription className="text-[#94a3b8]">
-              Redaction rules for Tokens, Cookies, Passwords, API keys, and Personal data are
-              enforced server-side before any advisory prompt leaves the platform and cannot be
-              disabled in v1.
+              The displayed settings reflect the provider configuration. Policy editing is
+              unavailable here.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

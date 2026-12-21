@@ -11,12 +11,12 @@ services:
       - /app/.venv
     env_file:
       - ./backend/.env
-    environment:
+    environment: &app_env
       APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: "${DATABASE_URL:?DATABASE_URL must be set}"
       REDIS_URL: redis://:${REDIS_PASSWORD_URLENCODED:?Encoded Redis password must be set}@redis:6379/0
-      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD_URLENCODED:?Encoded Redis password must be set}@redis:6379/0
-      WEBSOCKET_REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
+      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD_URLENCODED:?Encoded Redis password must be set}@redis:6379/1
+      CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD_URLENCODED:?Encoded Redis password must be set}@redis:6379/2
       SUPERVISOR_URL: http://supervisor:9000
       SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:?SERVICE_AUTH_SECRET must be set}
     depends_on:
@@ -30,43 +30,6 @@ services:
       - internal_net
     restart: unless-stopped
 
-  postgres:
-    image: postgres:16
-    container_name: aegis-postgres
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-security_app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
-      POSTGRES_DB: ${POSTGRES_DB:-security_platform}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - 'PGPASSWORD="$$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "SELECT 1"'
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - infra_net
-    restart: unless-stopped
-
-  redis:
-    image: redis:7-alpine
-    container_name: aegis-redis
-    command: [ "sh", "-c", 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"' ]
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: [ "CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping | grep -q PONG' ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - infra_net
-    restart: unless-stopped
-
   worker:
     build:
       context: ./backend
@@ -78,14 +41,7 @@ services:
       - /app/.venv
     env_file:
       - ./backend/.env
-    environment:
-      APP_ENV: ${APP_ENV:-development}
-      DATABASE_URL: "${DATABASE_URL:?DATABASE_URL must be set}"
-      REDIS_URL: redis://:${REDIS_PASSWORD_URLENCODED:?Encoded Redis password must be set}@redis:6379/0
-      CELERY_BROKER_URL: redis://:${REDIS_PASSWORD_URLENCODED:?Encoded Redis password must be set}@redis:6379/0
-      WEBSOCKET_REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0
-      SUPERVISOR_URL: http://supervisor:9000
-      SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:?SERVICE_AUTH_SECRET must be set}
+    environment: *app_env
     depends_on:
       postgres:
         condition: service_healthy
@@ -97,6 +53,7 @@ services:
     restart: unless-stopped
 
   supervisor:
+    profiles: ["privileged"]
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -119,6 +76,7 @@ services:
     restart: unless-stopped
 
   firewall:
+    profiles: ["privileged"]
     build:
       context: ./firewall
       dockerfile: Dockerfile
@@ -134,15 +92,8 @@ services:
 networks:
   internal_net:
     internal: true
-  infra_net:
-    name: aegis_infra_net
-    driver: bridge
   scanner-egress:
     name: scanner-egress
     driver: bridge
     driver_opts:
       com.docker.network.bridge.name: br-scanner-egress
-
-volumes:
-  postgres_data:
-  redis_data:

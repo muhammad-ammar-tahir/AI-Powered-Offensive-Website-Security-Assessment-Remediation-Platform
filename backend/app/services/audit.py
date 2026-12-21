@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import AuditLog
 from app.models.enums import AuditResult
 from app.repositories.audit import AuditRepository
+from app.schemas.audit import redact_audit_details
 
 
 def compute_audit_hash(
@@ -46,6 +47,7 @@ class AuditService:
         result: AuditResult,
         details: dict[str, object] | None = None,
     ) -> AuditLog:
+        details = redact_audit_details(details)
         prev_hash = await AuditRepository.get_latest_hash_chain(db)
         now = datetime.now(UTC)
         hash_chain = compute_audit_hash(

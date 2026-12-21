@@ -8,7 +8,7 @@ export interface User {
 }
 
 export type ProjectEnvironment = 'production' | 'staging' | 'development'
-export type ProjectStatus = 'active' | 'pending_scope' | 'archived'
+export type ProjectStatus = 'active' | 'paused' | 'pending_scope' | 'archived'
 
 export interface Project {
   id: string
@@ -204,7 +204,7 @@ export type AuditResult = 'success' | 'failure'
 export interface AuditLog {
   id: string
   timestamp: string
-  actor: User
+  actor: Omit<User, 'role'> & { role?: UserRole }
   action: string
   target: string
   ip: string

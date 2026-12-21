@@ -32,6 +32,8 @@ export function DashboardPage() {
             ) : null}
 
             <Button
+              disabled
+              title="Notifications unavailable"
               type="button"
               variant="outline"
               size="icon"
@@ -39,7 +41,7 @@ export function DashboardPage() {
               className="relative h-9 w-9 border-[#1e293b] bg-[#0f172a] text-[#94a3b8] hover:bg-[#162033] hover:text-[#f8fafc]"
             >
               <Bell className="h-4 w-4" aria-hidden="true" />
-              {findings.some((f) => f.severity === 'critical' && f.status === 'open') ? (
+              {findings?.some((f) => f.severity === 'critical' && f.status === 'open') ? (
                 <span
                   className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#22d3ee]"
                   aria-hidden="true"
@@ -63,7 +65,7 @@ export function DashboardPage() {
       {isLoading ? (
         <div className="space-y-6">
           <LoadingSkeleton variant="card" count={4} />
-          <div className="grid gap-5 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className="lg:col-span-7">
               <LoadingSkeleton variant="table-row" count={4} columns={4} />
             </div>
@@ -98,12 +100,16 @@ export function DashboardPage() {
         <div className="space-y-6">
           <DashboardKpiRow projects={projects} scans={scans} findings={findings} />
 
-          <div className="grid gap-5 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className="lg:col-span-7">
               <RecentScanActivityCard scans={scans} projects={projects} />
             </div>
             <div className="lg:col-span-5">
-              <FindingsBySeverityCard findings={findings} />
+              {findings ? (
+                <FindingsBySeverityCard findings={findings} />
+              ) : (
+                <ErrorPanel title="Findings unavailable" onRetry={refetchAll} />
+              )}
             </div>
           </div>
 

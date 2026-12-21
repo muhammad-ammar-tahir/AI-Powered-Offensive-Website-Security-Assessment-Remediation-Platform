@@ -34,6 +34,13 @@ export const reportsService = {
       } as Report & { _demo: true }
     }
     const { data } = await apiClient.post<Report>('/reports', payload)
+    if (
+      !data?.id ||
+      data.projectId !== payload.projectId ||
+      !['ready', 'generating'].includes(data.status)
+    ) {
+      throw new Error('Report generation was not confirmed')
+    }
     return data
   },
 

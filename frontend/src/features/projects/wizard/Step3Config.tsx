@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertTriangle, Check, Eye, Layers, Minus, Plus } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
@@ -11,17 +11,24 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { SCANNER_MODULE_GROUPS } from '@/features/projects/wizard/scanner-modules'
-import { useWizard } from '@/features/projects/wizard/wizard-context'
+import { configSaveError, useWizard } from '@/features/projects/wizard/wizard-context'
 import { AssessmentConfigSchema, type AssessmentConfigValues } from '@/lib/zod-schemas'
 import { cn } from '@/lib/utils'
 
 interface Step3ConfigProps {
-  onValidityChange: (valid: boolean) => void
-  registerSubmitHandler: (handler: () => Promise<boolean>) => void
+  onSaved?: () => void
+  onValidityChange?: (valid: boolean) => void
+  registerSubmitHandler?: (handler: () => Promise<boolean>) => void
 }
 
-export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3ConfigProps) {
-  const { state, setConfig, setImpactAcknowledged } = useWizard()
+export function Step3Config({
+  onValidityChange,
+  registerSubmitHandler,
+  onSaved,
+}: Step3ConfigProps) {
+  const { state, setConfig, setImpactAcknowledged, saveConfig, discardDraft } = useWizard()
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState<ReturnType<typeof configSaveError> | null>(null)
 
   const {
     control,
@@ -46,7 +53,7 @@ export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3Co
 
   useEffect(() => {
     const canProceed = isValid && (!requiresApprovalAck || state.impactAcknowledged)
-    onValidityChange(canProceed)
+    onValidityChange?.(canProceed)
   }, [isValid, requiresApprovalAck, state.impactAcknowledged, onValidityChange])
 
   useEffect(() => {
@@ -64,7 +71,7 @@ export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3Co
   }, [watch, setConfig])
 
   useEffect(() => {
-    registerSubmitHandler(async () => {
+    registerSubmitHandler?.(async () => {
       if (requiresApprovalAck && !state.impactAcknowledged) return false
       let ok = false
       await handleSubmit(async (values) => {
@@ -81,13 +88,26 @@ export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3Co
     state.impactAcknowledged,
   ])
 
+  const save = handleSubmit(async (values) => {
+    if (!state.projectId || saving || (requiresApprovalAck && !state.impactAcknowledged)) return
+    setSaving(true)
+    try {
+      await saveConfig(state.projectId, values)
+      onSaved?.()
+    } catch (error) {
+      setFailed(configSaveError(error))
+    } finally {
+      setSaving(false)
+    }
+  })
+
   const toggleModule = (id: string, checked: boolean) => {
     const next = checked ? Array.from(new Set([...modules, id])) : modules.filter((m) => m !== id)
     setValue('modules', next, { shouldValidate: true })
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-12">
+    <fieldset disabled={saving} className="grid gap-5 lg:grid-cols-12">
       <div className="space-y-5 lg:col-span-8">
         <Card className="border-[#1e293b] bg-[#0f172a]">
           <CardHeader className="border-b border-[#1e293b] px-5 py-4">
@@ -98,6 +118,7 @@ export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3Co
           <CardContent className="grid gap-4 p-5 sm:grid-cols-2">
             <button
               type="button"
+              aria-pressed={depth === 'blackbox'}
               onClick={() => setValue('depth', 'blackbox', { shouldValidate: true })}
               className={cn(
                 'relative flex flex-col items-start rounded-xl border p-4 text-left transition-colors',
@@ -126,6 +147,7 @@ export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3Co
 
             <button
               type="button"
+              aria-pressed={depth === 'deep'}
               onClick={() => setValue('depth', 'deep', { shouldValidate: true })}
               className={cn(
                 'relative flex flex-col items-start rounded-xl border p-4 text-left transition-colors',
@@ -311,7 +333,33 @@ export function Step3Config({ onValidityChange, registerSubmitHandler }: Step3Co
           </CardContent>
         </Card>
       </div>
-    </div>
+      {onSaved && (
+        <div className="space-y-2 lg:col-span-12">
+          {failed && (
+            <p role="alert" className="text-sm text-red-400">
+              {failed.message}
+              {failed.conflict && (
+                <Button type="button" onClick={discardDraft}>
+                  Discard draft and load latest
+                </Button>
+              )}
+            </p>
+          )}
+          <Button
+            type="button"
+            disabled={
+              failed?.conflict ||
+              !isValid ||
+              saving ||
+              (requiresApprovalAck && !state.impactAcknowledged)
+            }
+            onClick={() => void save()}
+          >
+            {saving ? 'Saving…' : failed ? 'Retry save' : 'Save settings'}
+          </Button>
+        </div>
+      )}
+    </fieldset>
   )
 }
 

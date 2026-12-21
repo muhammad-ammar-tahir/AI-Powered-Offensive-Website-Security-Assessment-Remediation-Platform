@@ -20,7 +20,8 @@ const MODE_CONFIG: Record<ScanExecutionMode, { label: string; className: string 
   },
 }
 
-export function ExecutionModeBadge({ mode = 'simulation' }: ExecutionModeBadgeProps) {
+export function ExecutionModeBadge({ mode }: ExecutionModeBadgeProps) {
+  if (!mode || !MODE_CONFIG[mode]) return <Badge variant="outline">Mode unavailable</Badge>
   const cfg = MODE_CONFIG[mode]
   return (
     <Badge

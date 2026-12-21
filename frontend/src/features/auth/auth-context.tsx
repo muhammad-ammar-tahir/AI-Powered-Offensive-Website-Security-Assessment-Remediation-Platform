@@ -1,9 +1,14 @@
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { setUnauthorizedHandler } from '@/lib/api-client'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+
+import { ErrorPanel } from '@/components/shared/ErrorPanel'
+import { ForbiddenError, UnauthorizedError } from '@/lib/errors'
+import { setRefreshHandler, setUnauthorizedHandler } from '@/lib/api-client'
 import type { LoginFormValues } from '@/lib/zod-schemas'
 import { isDemo } from '@/mocks/demo-data'
-import { authService } from '@/services/auth.service'
+import { authService, readUser } from '@/services/auth.service'
 import type { User } from '@/types/domain'
 
 export interface AuthContextValue {
@@ -26,28 +31,44 @@ export function AuthProvider({ children }: AuthProviderProps) {
     isDemo ? authService.restoreDemoUser() : null,
   )
   const [isInitializing, setIsInitializing] = useState<boolean>(() => !isDemo)
+  const client = useQueryClient()
+  const [attempt, setAttempt] = useState(0)
+  const [startupError, setStartupError] = useState<Error | null>(null)
   const [isLoggingIn, setIsLoggingIn] = useState(false)
+
+  const clearSession = useCallback(() => {
+    client.clear()
+    authService.clearDemoUser()
+    setCurrentUser(null)
+  }, [client])
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      authService.clearDemoUser()
-      setCurrentUser(null)
+      clearSession()
+      toast.error('Session expired. Sign in again.')
     })
     return () => setUnauthorizedHandler(null)
-  }, [])
+  }, [clearSession])
 
   useEffect(() => {
-    if (isDemo || currentUser) {
-      return
-    }
+    setRefreshHandler((data) => {
+      const user = readUser(data)
+      if (currentUser?.id !== user.id || currentUser.role !== user.role) client.clear()
+      setCurrentUser(user)
+    })
+    return () => setRefreshHandler(null)
+  }, [client, currentUser])
+
+  useEffect(() => {
+    if (isDemo) return
     let active = true
     authService
       .getMe()
       .then((user) => {
         if (active) setCurrentUser(user)
       })
-      .catch(() => {
-        if (active) setCurrentUser(null)
+      .catch((error: Error) => {
+        if (active && !(error instanceof UnauthorizedError)) setStartupError(error)
       })
       .finally(() => {
         if (active) setIsInitializing(false)
@@ -55,7 +76,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => {
       active = false
     }
-  }, [currentUser])
+  }, [attempt])
 
   const login = useCallback(async (values: LoginFormValues): Promise<User> => {
     setIsLoggingIn(true)
@@ -71,11 +92,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const logout = useCallback(async () => {
     try {
       await authService.logout()
+    } catch (error) {
+      if (!(error instanceof UnauthorizedError)) {
+        toast.error('Local data cleared. Server sign-out could not be confirmed.')
+      }
     } finally {
-      authService.clearDemoUser()
-      setCurrentUser(null)
+      clearSession()
     }
-  }, [])
+  }, [clearSession])
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -88,6 +112,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }),
     [currentUser, isInitializing, isLoggingIn, login, logout],
   )
+
+  if (startupError) {
+    return (
+      <ErrorPanel
+        title={
+          startupError instanceof ForbiddenError
+            ? 'Session access forbidden'
+            : 'Cannot reach the server'
+        }
+        error={startupError}
+        onRetry={() => {
+          setStartupError(null)
+          setIsInitializing(true)
+          setAttempt((previous) => previous + 1)
+        }}
+      />
+    )
+  }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

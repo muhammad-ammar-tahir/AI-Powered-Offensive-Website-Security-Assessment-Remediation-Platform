@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: security_test
+      POSTGRES_DB: aegis_test
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?generated password required}
+    ports: ["127.0.0.1:55432:5432"]
+    tmpfs: ["/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U security_test -d aegis_test"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?generated password required}
+    command: ["sh", "-ec", 'exec docker-entrypoint.sh redis-server --requirepass "$$REDIS_PASSWORD"']
+    ports: ["127.0.0.1:56379:6379"]
+    tmpfs: ["/data"]
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 1s
+      timeout: 2s
+      retries: 30

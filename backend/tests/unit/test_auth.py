@@ -1,17 +1,25 @@
+import logging
+import secrets
 import uuid
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime, timedelta
+from http.cookies import SimpleCookie
+from unittest.mock import patch
 
 import pytest
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, select, text
+from httpx import ASGITransport, AsyncClient, Response
+from sqlalchemy import create_engine, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from starlette.responses import Response as StarletteResponse
 
+from app.api.v1.routers.auth import _set_auth_cookies
+from app.core.config import get_settings
 from app.core.rate_limit import reset_rate_limiter
-from app.core.security import password_hash
+from app.core.security import hash_session_token, password_hash
 from app.db.session import get_db
 from app.main import app
-from app.models import AuditLog, Base, User
+from app.models import AuditLog, Base, User, UserSession
 from app.models.enums import AuditResult, UserRole
 
 
@@ -220,3 +228,168 @@ async def test_developer_role_cannot_access_admin_routes(
 
     head_admin = await client.get("/api/v1/admin/status")
     assert head_admin.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_session_lifecycle(
+    auth_env: tuple[AsyncClient, async_sessionmaker[AsyncSession]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client, factory = auth_env
+    email = f"{uuid.uuid4().hex}@example.test"
+    password = secrets.token_urlsafe(24)
+    digest = password_hash(password)
+    async with factory() as db:
+        user = User(email=email, name="Fixture", password_hash=digest, role=UserRole.HEAD)
+        db.add(user)
+        await db.commit()
+        uid = user.id
+
+    caplog.set_level(logging.INFO)
+    responses: list[Response] = []
+
+    async def capture(response: Response) -> None:
+        responses.append(response)
+
+    client.event_hooks["response"].append(capture)
+    credentials = {"email": email, "password": password}
+    login = await client.post("/api/v1/auth/login", json=credentials)
+    assert login.status_code == 200
+    assert set(login.json()) == {"id", "email", "name", "role"}
+    old = login.cookies["session"]
+    csrf = login.cookies["csrf"]
+    assert (await client.post("/api/v1/auth/refresh")).status_code == 403
+    headers = {"X-CSRF-Token": csrf}
+    rotated = await client.post("/api/v1/auth/refresh", headers=headers)
+    assert rotated.status_code == 200
+    new = rotated.cookies["session"]
+    rotated_csrf = rotated.cookies["csrf"]
+    assert old != new and csrf != rotated_csrf
+    stale = {"Cookie": f"session={old}; csrf={csrf}", **headers}
+    assert (await client.get("/api/v1/auth/me", headers=stale)).status_code == 401
+    assert (await client.post("/api/v1/auth/refresh", headers=stale)).status_code == 401
+    assert (await client.post("/api/v1/auth/logout", headers=headers)).status_code == 403
+    assert (await client.get("/api/v1/admin/status")).status_code == 200
+    async with factory() as db:
+        await db.execute(update(User).where(User.id == uid).values(role=UserRole.DEVELOPER))
+        await db.commit()
+    assert (await client.get("/api/v1/auth/me")).json()["role"] == "developer"
+    assert (await client.get("/api/v1/admin/status")).status_code == 403
+    assert (await client.get("/api/v1/audit-logs")).status_code == 403
+    logout = await client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": rotated_csrf})
+    assert logout.status_code == 200
+    assert not client.cookies
+    revoked = {"Cookie": f"session={new}; csrf={rotated_csrf}", "X-CSRF-Token": rotated_csrf}
+    assert (await client.get("/api/v1/auth/me", headers=revoked)).status_code == 401
+    assert (await client.post("/api/v1/auth/refresh", headers=revoked)).status_code == 401
+
+    again = await client.post("/api/v1/auth/login", json=credentials)
+    assert again.status_code == 200
+    async with factory() as db:
+        await db.execute(update(User).where(User.id == uid).values(is_active=False))
+        await db.commit()
+    assert (await client.get("/api/v1/auth/me")).status_code == 401
+    inactive_csrf = {"X-CSRF-Token": again.cookies["csrf"]}
+    assert (await client.post("/api/v1/auth/refresh", headers=inactive_csrf)).status_code == 401
+    assert (await client.post("/api/v1/auth/login", json=credentials)).status_code == 401
+    async with factory() as db:
+        sessions = (await db.scalars(select(UserSession).where(UserSession.user_id == uid))).all()
+        assert {s.token_hash for s in sessions if s.revoked_at} == {
+            hash_session_token(old),
+            hash_session_token(new),
+        }
+        audit = (await db.scalars(select(AuditLog).where(AuditLog.actor_id == uid))).all()
+        assert {a.action for a in audit} == {"auth.login", "auth.logout"}
+        observed = caplog.text + str([a.details for a in audit])
+        for response in responses:
+            observed += response.text + str(
+                {k: v for k, v in response.headers.items() if k != "set-cookie"}
+            )
+        sensitive = [
+            password,
+            digest,
+            get_settings().APP_SECRET_KEY,
+            get_settings().SERVICE_AUTH_SECRET,
+        ]
+        sensitive.extend(value for response in responses for value in response.cookies.values())
+        sensitive.extend(s.token_hash for s in sessions)
+        sensitive.extend(s.csrf_secret for s in sessions if s.csrf_secret)
+        assert not any(secret in observed for secret in sensitive)
+
+
+@pytest.mark.asyncio
+async def test_login_validation_never_echoes_password(
+    auth_env: tuple[AsyncClient, async_sessionmaker[AsyncSession]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client, _ = auth_env
+    marker = secrets.token_hex(140)
+    response = await client.post(
+        "/api/v1/auth/login", json={"email": "fixture@example.test", "password": marker}
+    )
+    assert response.status_code == 422
+    assert marker not in response.text + caplog.text
+
+
+@pytest.mark.asyncio
+async def test_session_without_binding_cannot_refresh(
+    auth_env: tuple[AsyncClient, async_sessionmaker[AsyncSession]],
+) -> None:
+    client, factory = auth_env
+    raw = secrets.token_urlsafe(32)
+    async with factory() as db:
+        uid = (await db.execute(select(User.id).limit(1))).scalar_one()
+        db.add(
+            UserSession(
+                user_id=uid,
+                token_hash=hash_session_token(raw),
+                csrf_secret=None,
+                expires_at=datetime.now(UTC) + timedelta(hours=1),
+            )
+        )
+        await db.commit()
+    token = secrets.token_hex(32)
+    headers = {"Cookie": f"session={raw}; csrf={token}", "X-CSRF-Token": token}
+    assert (await client.post("/api/v1/auth/refresh", headers=headers)).status_code == 403
+
+
+@pytest.mark.parametrize("production", [True, False])
+@pytest.mark.parametrize("remember", [True, False])
+def test_cookie_policy(monkeypatch: pytest.MonkeyPatch, production: bool, remember: bool) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "APP_ENV", "production" if production else "development")
+    response = StarletteResponse()
+    _set_auth_cookies(response, secrets.token_hex(), secrets.token_hex(), remember)
+    cookies = SimpleCookie()
+    for header in response.headers.getlist("set-cookie"):
+        cookies.load(header)
+    assert set(cookies) == {"session", "csrf"}
+    for key, cookie in cookies.items():
+        assert bool(cookie["httponly"]) == (key == "session")
+        assert bool(cookie["secure"]) == production
+        assert cookie["samesite"].lower() == "lax" and cookie["path"] == "/"
+        assert cookie["max-age"] == (str(settings.SESSION_MAX_AGE_SECONDS) if remember else "")
+
+
+@pytest.mark.parametrize("env", [None, "test", "staging", "production", "development"])
+@pytest.mark.asyncio
+async def test_seed_requires_explicit_development(
+    monkeypatch: pytest.MonkeyPatch, env: str | None
+) -> None:
+    from scripts import seed_dev
+
+    if env is None:
+        monkeypatch.delenv("APP_ENV", raising=False)
+    else:
+        monkeypatch.setenv("APP_ENV", env)
+    monkeypatch.setattr(get_settings(), "APP_ENV", env or "development")
+    with patch.object(
+        seed_dev, "AsyncSessionLocal", side_effect=AssertionError("DB boundary")
+    ) as db:
+        if env == "development":
+            with pytest.raises(AssertionError, match="DB boundary"):
+                await seed_dev.seed()
+        else:
+            with pytest.raises(RuntimeError, match="Refusing"):
+                await seed_dev.seed()
+            db.assert_not_called()

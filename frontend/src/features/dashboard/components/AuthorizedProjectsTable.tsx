@@ -19,7 +19,7 @@ import type { AuthorizedScope, Finding, Project } from '@/types/domain'
 
 interface AuthorizedProjectsTableProps {
   projects: Project[]
-  findings: Finding[]
+  findings: Finding[] | null
   scopeByProjectId: Map<string, AuthorizedScope>
 }
 
@@ -27,6 +27,10 @@ const PROJECT_STATUS_STYLES: Record<Project['status'], { label: string; classes:
   active: {
     label: 'Approved',
     classes: 'border-[#34d399]/40 bg-[#34d399]/15 text-[#34d399]',
+  },
+  paused: {
+    label: 'Paused',
+    classes: 'border-[#fbbf24]/40 bg-[#fbbf24]/15 text-[#fbbf24]',
   },
   pending_scope: {
     label: 'Pending Scope',
@@ -48,7 +52,7 @@ export function AuthorizedProjectsTable({
   const isHead = currentUser?.role === 'head'
 
   const openFindingsCountByProject = new Map<string, number>()
-  for (const f of findings) {
+  for (const f of findings ?? []) {
     if (f.status === 'open' || f.status === 'in_remediation') {
       openFindingsCountByProject.set(
         f.projectId,
@@ -98,7 +102,9 @@ export function AuthorizedProjectsTable({
             {projects.map((project) => {
               const scope = scopeByProjectId.get(project.id)
               const scopeApproved = scope?.approved === true
-              const openCount = openFindingsCountByProject.get(project.id) ?? 0
+              const openCount = findings
+                ? (openFindingsCountByProject.get(project.id) ?? 0)
+                : 'Unavailable'
               const statusMeta = PROJECT_STATUS_STYLES[project.status]
 
               return (
@@ -130,7 +136,7 @@ export function AuthorizedProjectsTable({
                         variant="outline"
                         className="h-8 border-[#1e293b] bg-[#090d16] text-xs text-[#f8fafc] hover:bg-[#162033]"
                       >
-                        <Link to={`/projects`}>
+                        <Link to={`/projects/${project.id}`}>
                           <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                           View
                         </Link>

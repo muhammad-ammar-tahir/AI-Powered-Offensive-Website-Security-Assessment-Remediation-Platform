@@ -53,7 +53,7 @@ async def _verify_session_csrf(
         return True  # Let auth dependency return 401 for unknown/revoked sessions
     session_id, csrf_secret = row
     if not csrf_secret:
-        return True
+        return False
     expected = derive_session_csrf_token(session_id, csrf_secret, app_secret_key)
     return secrets.compare_digest(presented_csrf, expected)
 

@@ -51,10 +51,15 @@ const SEVERITY_COLORS: Record<FindingSeverity, string> = {
 }
 
 function SeverityMiniBar({ counts }: { counts?: Record<FindingSeverity, number> }) {
-  if (!counts) return <span className="text-xs text-[#94a3b8]">—</span>
+  if (
+    !counts ||
+    Object.values(counts).length !== Object.keys(SEVERITY_COLORS).length ||
+    !Object.values(counts).every(Number.isFinite)
+  )
+    return <span className="text-xs text-[#94a3b8]">—</span>
   const entries = (Object.keys(SEVERITY_COLORS) as FindingSeverity[]).map((sev) => ({
     sev,
-    count: counts[sev] ?? 0,
+    count: counts[sev],
     color: SEVERITY_COLORS[sev],
   }))
   const total = entries.reduce((sum, e) => sum + e.count, 0)
@@ -88,8 +93,8 @@ export function ReportsPage() {
 
   const [newTitle, setNewTitle] = useState('')
   const [newType, setNewType] = useState<ReportType>('executive')
-  const [newProjectId, setNewProjectId] = useState('prj-auth-gw')
-  const [newDateRange, setNewDateRange] = useState('2026-11-15 to 2026-12-09')
+  const [chosenProjectId, setNewProjectId] = useState('')
+  const [newDateRange, setNewDateRange] = useState('Last 30 days')
 
   const reportsQuery = useQuery({
     queryKey: queryKeys.reports.list(),
@@ -107,6 +112,35 @@ export function ReportsPage() {
   const projects = useMemo(() => projectsQuery.data ?? [], [projectsQuery.data])
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects])
 
+  const newProjectId = chosenProjectId || projects[0]?.id
+  const canGenerate = Boolean(newProjectId && projectNames.has(newProjectId))
+
+  if (projectsQuery.isLoading || reportsQuery.isLoading) {
+    return <LoadingSkeleton variant="table-row" count={4} columns={6} />
+  }
+  if (!reportsQuery.isSuccess || !projectsQuery.isSuccess) {
+    return (
+      <ErrorPanel
+        title="Reports unavailable"
+        code="REPORTS_FETCH_FAILED"
+        error={reportsQuery.error ?? projectsQuery.error}
+        onRetry={() => {
+          void reportsQuery.refetch()
+          void projectsQuery.refetch()
+        }}
+      />
+    )
+  }
+  if (!projects.length) {
+    return (
+      <EmptyState
+        icon={FileText}
+        title="No authorized projects"
+        description="Reports require an authorized project."
+      />
+    )
+  }
+
   const selectedReport: Report | undefined =
     reports.find((r) => r.id === selectedReportId) ?? reports[0]
 
@@ -121,7 +155,7 @@ export function ReportsPage() {
   }
 
   const handleGenerate = async () => {
-    if (!newTitle.trim()) return
+    if (!newTitle.trim() || !canGenerate) return
     setGenerating(true)
     try {
       const created = await reportsService.generate({
@@ -134,7 +168,7 @@ export function ReportsPage() {
         prev ? [created, ...prev] : [created],
       )
       setSelectedReportId(created.id)
-      toast.success(`Report "${created.title}" queued for generation`)
+      toast.success(created.status === 'ready' ? 'Report ready' : 'Report queued for generation')
       setGenerateOpen(false)
       setNewTitle('')
     } catch {
@@ -168,23 +202,7 @@ export function ReportsPage() {
         }
       />
 
-      {reportsQuery.isLoading ? (
-        <div className="grid gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-8">
-            <LoadingSkeleton variant="table-row" count={4} columns={6} />
-          </div>
-          <div className="lg:col-span-4">
-            <LoadingSkeleton variant="card" count={1} />
-          </div>
-        </div>
-      ) : reportsQuery.error ? (
-        <ErrorPanel
-          title="Failed to load reports"
-          code="REPORTS_FETCH_FAILED"
-          error={reportsQuery.error}
-          onRetry={() => void reportsQuery.refetch()}
-        />
-      ) : reports.length === 0 ? (
+      {reports.length === 0 ? (
         <EmptyState
           icon={FileText}
           title="No reports generated yet"
@@ -272,12 +290,14 @@ export function ReportsPage() {
                               <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                               Generating
                             </span>
-                            <div className="h-1 w-full overflow-hidden rounded-full bg-[#090d16]">
-                              <div
-                                className="h-full rounded-full bg-[#22d3ee]"
-                                style={{ width: `${report.progress ?? 35}%` }}
-                              />
-                            </div>
+                            {report.progress != null && (
+                              <div className="h-1 w-full overflow-hidden rounded-full bg-[#090d16]">
+                                <div
+                                  className="h-full rounded-full bg-[#22d3ee]"
+                                  style={{ width: `${report.progress}%` }}
+                                />
+                              </div>
+                            )}
                           </div>
                         ) : report.status === 'ready' ? (
                           <Badge
@@ -353,8 +373,7 @@ export function ReportsPage() {
                     </div>
                     <h3 className="text-sm font-semibold text-[#f8fafc]">{selectedReport.title}</h3>
                     <p className="text-xs leading-relaxed text-[#94a3b8]">
-                      {selectedReport.summarySnippet ??
-                        'Normalized assessment summary and redacted scanner evidence.'}
+                      {selectedReport.summarySnippet ?? 'Report preview unavailable.'}
                     </p>
                     <div className="pt-1">
                       <p className="mb-1.5 text-[11px] font-medium text-[#94a3b8]">
@@ -457,7 +476,7 @@ export function ReportsPage() {
             </Button>
             <Button
               type="button"
-              disabled={!newTitle.trim() || generating}
+              disabled={!canGenerate || !newTitle.trim() || generating}
               onClick={() => void handleGenerate()}
               className="bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
             >

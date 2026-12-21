@@ -76,31 +76,27 @@ test('real-backend orchestration: login -> approve scope -> scan -> project-scop
 
   await expect(page).toHaveURL(/\/scans\/([a-zA-Z0-9-]+)$/)
   const jobId = page.url().split('/').pop() ?? ''
-  await expect(page.getByText(/completed/i).first()).toBeVisible({ timeout: 25_000 })
+  await expect(page.getByText(/pipeline test succeeded.*0 findings/i).first()).toBeVisible({
+    timeout: 25_000,
+  })
+  await expect(page.getByText('Completed', { exact: true }).first()).toBeVisible()
 
   const apiBase = process.env.E2E_API_BASE_URL ?? 'http://127.0.0.1:8000/api/v1'
-  const scopedActions = await page.evaluate(
-    async ({ baseUrl, pid, jid }) => {
-      const resp = await fetch(`${baseUrl}/audit-logs?limit=100`, { credentials: 'include' })
-      const data = (await resp.json()) as {
-        items: Array<{ action: string; target: string; details?: { project_id?: string } }>
-      }
-      return data.items
-        .filter(
-          (item) =>
-            item.target === pid || item.target === jid || item.details?.project_id === pid,
-        )
-        .map((item) => item.action)
-    },
-    { baseUrl: apiBase, pid: projectId, jid: jobId },
-  )
+  const audit = await page.request.get(`${apiBase}/audit-logs`, {
+    params: { project_id: projectId, limit: 100 },
+  })
+  expect(audit.ok()).toBe(true)
+  const { items } = await audit.json()
+  for (const [action, target] of [
+    ['project.create', projectId],
+    ['scope.approve', projectId],
+    ['scan.create', jobId],
+    ['scan.completed', jobId],
+  ]) {
+    expect(items).toContainEqual(expect.objectContaining({ action, target, result: 'success' }))
+  }
 
-  expect(scopedActions).toContain('project.created')
-  expect(scopedActions).toContain('scope.approved')
-  expect(scopedActions).toContain('scan.started')
-  expect(scopedActions).toContain('scan.completed')
-
-  await page.goto('/findings')
-  await expect(page.getByRole('heading', { name: /findings/i })).toBeVisible()
+  await page.goto(`/findings?projectId=${projectId}`)
+  await expect(page.getByRole('heading', { name: /findings/i }).first()).toBeVisible()
+  await expect(page.getByText('No findings match current filters', { exact: true })).toBeVisible()
 })
-

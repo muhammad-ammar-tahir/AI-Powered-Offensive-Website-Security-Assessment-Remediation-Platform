@@ -1,4 +1,5 @@
-import { apiClient } from '@/lib/api-client'
+import { apiClient, resetSessionRequests } from '@/lib/api-client'
+import { requireResponse } from '@/lib/errors'
 import type { LoginFormValues } from '@/lib/zod-schemas'
 import { DEMO_DEVELOPER_USER, DEMO_USER, isDemo } from '@/mocks/demo-data'
 import type { User, UserRole } from '@/types/domain'
@@ -14,15 +15,29 @@ export interface LoginResponse {
   _demo?: true
 }
 
+export function readUser(user: User): User {
+  requireResponse(
+    typeof user?.id === 'string' &&
+      user.id &&
+      typeof user.name === 'string' &&
+      typeof user.email === 'string' &&
+      (user.role === 'head' || user.role === 'developer'),
+  )
+  return user
+}
+
 function normalizeAuthResponse(data: LoginResponse | User): LoginResponse {
-  if ('user' in data && data.user) {
-    return data
+  requireResponse(data && typeof data === 'object')
+  if ('user' in data) {
+    return { ...data, user: readUser(data.user) }
   }
   return {
     accessToken: 'cookie-session',
-    user: data as User,
+    user: readUser(data),
   }
 }
+
+let identityRequest: Promise<User> | undefined
 
 export const authService = {
   restoreDemoUser(): User | null {
@@ -73,6 +88,7 @@ export const authService = {
     }
 
     const { data } = await apiClient.post<LoginResponse | User>('/auth/login', payload)
+    resetSessionRequests()
     return normalizeAuthResponse(data)
   },
 
@@ -81,8 +97,13 @@ export const authService = {
       const user = this.restoreDemoUser() ?? DEMO_USER
       return { ...user, _demo: true }
     }
-    const { data } = await apiClient.get<User>('/auth/me')
-    return data
+    identityRequest ??= apiClient
+      .get<User>('/auth/me')
+      .then(({ data }) => readUser(data))
+      .finally(() => {
+        identityRequest = undefined
+      })
+    return identityRequest
   },
 
   async refresh(): Promise<LoginResponse> {
@@ -104,6 +125,8 @@ export const authService = {
       this.clearDemoUser()
       return
     }
+    // Let a pending rotation finish before reading the logout CSRF cookie.
+    await resetSessionRequests()?.catch(() => undefined)
     await apiClient.post('/auth/logout')
   },
 }

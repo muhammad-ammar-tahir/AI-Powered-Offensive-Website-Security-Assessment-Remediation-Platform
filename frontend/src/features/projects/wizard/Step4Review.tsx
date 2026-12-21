@@ -1,19 +1,25 @@
 import { useState } from 'react'
 import { CheckCircle2, Edit2, Loader2, ShieldCheck, XCircle } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { SCANNER_MODULE_LABELS } from '@/features/projects/wizard/scanner-modules'
-import { useWizard } from '@/features/projects/wizard/wizard-context'
+import { configSaveError, useWizard } from '@/features/projects/wizard/wizard-context'
+import { queryKeys } from '@/lib/query-keys'
 import { AssessmentConfigSchema } from '@/lib/zod-schemas'
+import { isDemo } from '@/mocks/demo-data'
 import { projectsService } from '@/services/projects.service'
 
 export function Step4Review() {
   const navigate = useNavigate()
-  const { state, resetWizard } = useWizard()
+  const { state, setProjectId, saveConfig, discardDraft } = useWizard()
+  const location = useLocation()
+  const client = useQueryClient()
+  const [failed, setFailed] = useState<ReturnType<typeof configSaveError> | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   const validation = state.scopeValidation
@@ -26,7 +32,8 @@ export function Step4Review() {
 
   const requiresAck = state.config.profile === 'active' || state.config.depth === 'deep'
   const ackSatisfied = !requiresAck || state.impactAcknowledged
-  const canApprove = allScopeChecksPassed && ackSatisfied
+  const canApprove =
+    allScopeChecksPassed && ackSatisfied && (isDemo || Boolean(validation?.revision))
 
   const handleApproveAndCreate = async () => {
     if (!canApprove || submitting) return
@@ -36,6 +43,7 @@ export function Step4Review() {
       return
     }
     setSubmitting(true)
+    let approved = Boolean(failed)
     try {
       let targetId = state.projectId
       if (!targetId) {
@@ -44,17 +52,28 @@ export function Step4Review() {
           assessmentConfig: parsedConfig.data,
         })
         targetId = created.id
+        setProjectId(targetId)
       }
-      await projectsService.approveScope(targetId, state.scope)
-      await projectsService.saveScanConfig(targetId, parsedConfig.data)
+      if (!approved) {
+        const scope = await projectsService.approveScope(
+          targetId,
+          state.scope,
+          validation?.revision,
+        )
+        client.setQueryData(queryKeys.projects.scope(targetId), scope)
+        approved = true
+      }
+      await saveConfig(targetId, parsedConfig.data)
+      void client.invalidateQueries({ queryKey: queryKeys.projects.list() })
+      void client.invalidateQueries({ queryKey: queryKeys.projects.detail(targetId) })
       toast.success('Scope approved and project created')
-      resetWizard()
       navigate(`/projects/${targetId}`, {
         replace: true,
         state: { scopeApprovedBanner: true },
       })
-    } catch {
-      toast.error('Failed to approve scope and create project')
+    } catch (error) {
+      if (approved) setFailed(configSaveError(error))
+      else toast.error('Failed to approve scope and create project')
     } finally {
       setSubmitting(false)
     }
@@ -74,6 +93,7 @@ export function Step4Review() {
           <CardHeader className="flex flex-row items-center justify-between border-b border-[#1e293b] px-5 py-4">
             <CardTitle className="text-sm font-semibold text-[#f8fafc]">Project Details</CardTitle>
             <Link
+              state={{ draftId: location.state?.draftId ?? location.key }}
               to="/projects/new/details"
               className="inline-flex items-center gap-1 text-xs font-medium text-[#22d3ee] hover:text-[#22d3ee]/80"
             >
@@ -94,6 +114,7 @@ export function Step4Review() {
           <CardHeader className="flex flex-row items-center justify-between border-b border-[#1e293b] px-5 py-4">
             <CardTitle className="text-sm font-semibold text-[#f8fafc]">Authorized Scope</CardTitle>
             <Link
+              state={{ draftId: location.state?.draftId ?? location.key }}
               to="/projects/new/scope"
               className="inline-flex items-center gap-1 text-xs font-medium text-[#22d3ee] hover:text-[#22d3ee]/80"
             >
@@ -142,6 +163,7 @@ export function Step4Review() {
               Assessment Config
             </CardTitle>
             <Link
+              state={{ draftId: location.state?.draftId ?? location.key }}
               to="/projects/new/config"
               className="inline-flex items-center gap-1 text-xs font-medium text-[#22d3ee] hover:text-[#22d3ee]/80"
             >
@@ -167,6 +189,7 @@ export function Step4Review() {
               Scanner Modules & Limits
             </CardTitle>
             <Link
+              state={{ draftId: location.state?.draftId ?? location.key }}
               to="/projects/new/config"
               className="inline-flex items-center gap-1 text-xs font-medium text-[#22d3ee] hover:text-[#22d3ee]/80"
             >
@@ -210,9 +233,19 @@ export function Step4Review() {
         </Card>
       </div>
 
+      {failed && (
+        <p role="alert" className="text-sm text-red-400">
+          {failed.message}
+          {failed.conflict && (
+            <Button type="button" onClick={discardDraft}>
+              Discard draft and load latest
+            </Button>
+          )}
+        </p>
+      )}
       <Button
         type="button"
-        disabled={!canApprove || submitting}
+        disabled={failed?.conflict || !canApprove || submitting}
         onClick={() => void handleApproveAndCreate()}
         className="h-11 w-full bg-[#22d3ee] text-sm font-semibold text-[#090d16] hover:bg-[#22d3ee]/90 disabled:opacity-40"
       >
@@ -224,7 +257,7 @@ export function Step4Review() {
         ) : (
           <>
             <ShieldCheck className="mr-2 h-4 w-4" aria-hidden="true" />
-            Approve Scope & Create Project
+            {failed ? 'Retry save' : 'Approve Scope & Create Project'}
           </>
         )}
       </Button>

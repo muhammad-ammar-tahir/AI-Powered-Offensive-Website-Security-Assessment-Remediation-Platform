@@ -1,6 +1,12 @@
 import { apiClient } from '@/lib/api-client'
 import { demoArray, isDemoMode } from '@/lib/demo'
-import { NotFoundError, NotImplementedError, ValidationError } from '@/lib/errors'
+import {
+  NotFoundError,
+  NotImplementedError,
+  requireResponse,
+  ServerError,
+  ValidationError,
+} from '@/lib/errors'
 import { AssessmentConfigSchema } from '@/lib/zod-schemas'
 import { DEMO_SCAN_ARTIFACTS, DEMO_SCAN_EVENTS, DEMO_SCAN_JOBS, isDemo } from '@/mocks/demo-data'
 import type { AssessmentConfig, ScanArtifact, ScanEvent, ScanJob } from '@/types/domain'
@@ -42,25 +48,44 @@ interface BackendScanEvent {
 }
 
 function mapScanJob(raw: BackendScanJob): ScanJob {
+  const projectId = raw?.projectId ?? raw?.project_id
+  requireResponse(
+    typeof raw?.id === 'string' &&
+      raw.id &&
+      typeof projectId === 'string' &&
+      projectId &&
+      typeof raw.stage === 'string' &&
+      Number.isInteger(raw.progress) &&
+      raw.progress >= 0 &&
+      raw.progress <= 100 &&
+      ['queued', 'running', 'completed', 'failed', 'aborted'].includes(raw.status),
+  )
   return {
     id: raw.id,
-    projectId: raw.projectId ?? raw.project_id ?? '',
+    projectId,
     depth: raw.depth,
     profile: raw.profile,
     status: raw.status,
-    execution_mode: raw.execution_mode ?? 'simulation',
+    execution_mode: raw.execution_mode,
     stage: raw.stage,
-    startedAt: raw.startedAt ?? raw.started_at ?? raw.created_at ?? new Date().toISOString(),
+    startedAt: raw.startedAt ?? raw.started_at ?? '',
     finishedAt: raw.finishedAt ?? raw.finished_at ?? null,
     progress: raw.progress,
     result_summary: raw.result_summary ?? null,
   }
 }
 
-function mapScanEvent(raw: BackendScanEvent): ScanEvent {
+function mapScanEvent(raw: BackendScanEvent, jobId: string): ScanEvent {
+  requireResponse(
+    (raw?.jobId ?? raw?.job_id) === jobId &&
+      typeof raw.message === 'string' &&
+      typeof raw.timestamp === 'string' &&
+      typeof raw.scanner === 'string' &&
+      typeof raw.level === 'string',
+  )
   return {
     event_id: raw.event_id ?? raw.id,
-    jobId: raw.jobId ?? raw.job_id ?? '',
+    jobId,
     timestamp: raw.timestamp,
     created_at: raw.created_at ?? raw.timestamp,
     scanner: raw.scanner,
@@ -79,7 +104,8 @@ export const scansService = {
     }
     const url = projectId ? `/projects/${projectId}/scans` : '/scans'
     const { data } = await apiClient.get<BackendScanJob[] | { items: BackendScanJob[] }>(url)
-    const items = Array.isArray(data) ? data : data.items
+    const items = Array.isArray(data) ? data : data?.items
+    requireResponse(Array.isArray(items))
     return items.map(mapScanJob)
   },
 
@@ -92,7 +118,12 @@ export const scansService = {
     const { data } = await apiClient.get<BackendScanJob | { job: BackendScanJob }>(
       `/scans/${scanId}`,
     )
+    requireResponse(data && typeof data === 'object')
     const rawJob = 'job' in data ? data.job : data
+    requireResponse(rawJob)
+    if (rawJob.id !== scanId || !(rawJob.projectId ?? rawJob.project_id)) {
+      throw new NotFoundError('Scan unavailable')
+    }
     return mapScanJob(rawJob)
   },
 
@@ -122,7 +153,8 @@ export const scansService = {
     const isRisky = parsed.data.depth === 'deep' || parsed.data.profile === 'active'
     const executionMode = input.executionMode ?? 'orchestration_test'
     const { data } = await apiClient.post<
-      BackendScanJob | { job_id: string; status: ScanJob['status']; execution_mode?: ScanJob['execution_mode'] }
+      | BackendScanJob
+      | { job_id: string; status: ScanJob['status']; execution_mode?: ScanJob['execution_mode'] }
     >(
       `/projects/${input.projectId}/scans`,
       { ...parsed.data, acknowledgeRisk: isRisky, execution_mode: executionMode },
@@ -177,10 +209,14 @@ export const scansService = {
     const { data } = await apiClient.get<
       { events: BackendScanEvent[]; next_cursor?: string | null } | BackendScanEvent[]
     >(`/scans/${scanId}`, cursor ? { params: { cursor } } : undefined)
+    requireResponse(data && typeof data === 'object')
     const rawEvents = Array.isArray(data) ? data : data.events
     const nextCursor = Array.isArray(data) ? null : (data.next_cursor ?? null)
+    requireResponse(
+      Array.isArray(rawEvents) && (nextCursor === null || typeof nextCursor === 'string'),
+    )
     return {
-      events: rawEvents.map(mapScanEvent),
+      events: rawEvents.map((event) => mapScanEvent(event, scanId)),
       nextCursor,
     }
   },
@@ -190,14 +226,17 @@ export const scansService = {
       return demoArray(DEMO_SCAN_EVENTS.filter((e) => e.jobId === scanId))
     }
     const all: ScanEvent[] = []
+    const seen = new Set<string>()
     let cursor: string | null = null
     for (let page = 0; page < 50; page += 1) {
       const res = await this.getEventsPage(scanId, cursor)
       all.push(...res.events)
-      if (!res.nextCursor) break
+      if (res.nextCursor === null) return all
+      requireResponse(res.nextCursor && !seen.has(res.nextCursor))
+      seen.add(res.nextCursor)
       cursor = res.nextCursor
     }
-    return all
+    throw new ServerError(502, 'Scan history pagination exceeded limit')
   },
 
   async getArtifacts(scanId: string): Promise<ScanArtifact[]> {

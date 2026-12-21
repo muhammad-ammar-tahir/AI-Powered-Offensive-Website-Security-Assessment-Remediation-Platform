@@ -12,7 +12,6 @@ import { StatusPill } from '@/components/shared/StatusPill'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { NotFoundError } from '@/lib/errors'
 import { formatRelativeTime } from '@/lib/formatters'
 import { queryKeys } from '@/lib/query-keys'
 import { scansService } from '@/services/scans.service'
@@ -20,14 +19,7 @@ import { scansService } from '@/services/scans.service'
 export function ScansListPage() {
   const scansQuery = useQuery({
     queryKey: queryKeys.scans.list(),
-    queryFn: async () => {
-      try {
-        return await scansService.list()
-      } catch (err) {
-        if (err instanceof NotFoundError) return []
-        throw err
-      }
-    },
+    queryFn: () => scansService.list(),
   })
 
   const scans = scansQuery.data ?? []
@@ -38,7 +30,10 @@ export function ScansListPage() {
         title="Scans"
         subtitle="Controlled assessment executions and live worker telemetry."
         actions={
-          <Button asChild className="bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90">
+          <Button
+            asChild
+            className="bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
+          >
             <Link to="/projects">View Projects</Link>
           </Button>
         }
@@ -48,7 +43,7 @@ export function ScansListPage() {
         <LoadingSkeleton variant="table-row" count={4} columns={5} />
       ) : scansQuery.error ? (
         <ErrorPanel
-          title="Unable to load scans"
+          title="Scans unavailable"
           code="SCANS_LIST_FAILED"
           error={scansQuery.error}
           onRetry={() => void scansQuery.refetch()}
@@ -59,7 +54,10 @@ export function ScansListPage() {
           title="No scans launched yet"
           description="Select an approved project to launch a controlled security assessment."
           action={
-            <Button asChild className="bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90">
+            <Button
+              asChild
+              className="bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
+            >
               <Link to="/projects">Browse Projects</Link>
             </Button>
           }
@@ -104,4 +102,3 @@ export function ScansListPage() {
     </div>
   )
 }
-

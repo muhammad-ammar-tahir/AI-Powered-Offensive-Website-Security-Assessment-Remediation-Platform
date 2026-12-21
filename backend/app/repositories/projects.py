@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,18 +49,20 @@ class ProjectRepository:
             count_stmt = count_stmt.where(cond)
 
         stmt = (
-            stmt.order_by(Project.created_at.desc())
-            .offset((page - 1) * page_size)
-            .limit(page_size)
+            stmt.order_by(Project.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
         )
         items = list((await db.execute(stmt)).scalars().all())
         total = int((await db.execute(count_stmt)).scalar_one())
         return items, total
 
     @staticmethod
-    async def get_by_id(db: AsyncSession, project_id: uuid.UUID) -> Project | None:
-        result = await db.execute(select(Project).where(Project.id == project_id))
-        return result.scalar_one_or_none()
+    async def get_by_id(
+        db: AsyncSession, project_id: uuid.UUID, *, for_update: bool = False
+    ) -> Project | None:
+        stmt = select(Project).where(Project.id == project_id)
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        return (await db.execute(stmt)).scalar_one_or_none()
 
     @staticmethod
     async def create(
@@ -85,12 +87,21 @@ class ProjectRepository:
         return project
 
     @staticmethod
-    async def get_scope(db: AsyncSession, project_id: uuid.UUID) -> AuthorizedScope | None:
-        return (
-            await db.execute(
-                select(AuthorizedScope).where(AuthorizedScope.project_id == project_id)
-            )
-        ).scalar_one_or_none()
+    async def get_scope(
+        db: AsyncSession, project_id: uuid.UUID, *, for_update: bool = False
+    ) -> AuthorizedScope | None:
+        stmt = select(AuthorizedScope).where(AuthorizedScope.project_id == project_id)
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        return (await db.execute(stmt)).scalar_one_or_none()
+
+    @staticmethod
+    def invalidate_approval(scope: AuthorizedScope) -> None:
+        scope.approved = False
+        scope.approved_by = None
+        scope.approved_at = None
+        scope.approved_url_fingerprint = None
+        scope.revision += 1
 
     @staticmethod
     async def upsert_scope(
@@ -103,7 +114,7 @@ class ProjectRepository:
         paths: list[str],
         allow_private: bool = False,
     ) -> AuthorizedScope:
-        scope = await ProjectRepository.get_scope(db, project_id)
+        scope = await ProjectRepository.get_scope(db, project_id, for_update=True)
         if scope is None:
             scope = AuthorizedScope(
                 project_id=project_id,
@@ -123,11 +134,7 @@ class ProjectRepository:
             scope.ports = ports
             scope.paths = paths
             scope.allow_private = allow_private
-            scope.revision += 1
-            scope.approved = False
-            scope.approved_by = None
-            scope.approved_at = None
-            scope.approved_url_fingerprint = None
+            ProjectRepository.invalidate_approval(scope)
         await db.flush()
         return scope
 
@@ -156,7 +163,8 @@ class ProjectRepository:
             await db.execute(
                 select(ScanProfile)
                 .where(ScanProfile.project_id == project_id)
-                .order_by(ScanProfile.updated_at.desc())
+                .order_by(ScanProfile.updated_at.desc(), ScanProfile.id.desc())
+                .execution_options(populate_existing=True)
                 .limit(1)
             )
         ).scalar_one_or_none()
@@ -172,8 +180,11 @@ class ProjectRepository:
         concurrency: int,
         duration_seconds: int,
         rate_limit: int,
-    ) -> ScanProfile:
+        expected_updated_at: datetime | None,
+    ) -> ScanProfile | None:
         config = await ProjectRepository.get_scan_config(db, project_id)
+        if (config.updated_at if config else None) != expected_updated_at:
+            return None
         if config is None:
             config = ScanProfile(
                 project_id=project_id,
@@ -186,6 +197,9 @@ class ProjectRepository:
             )
             db.add(config)
         else:
+            config.updated_at = max(
+                datetime.now(UTC), config.updated_at + timedelta(microseconds=1)
+            )
             config.depth = depth
             config.name = profile
             config.modules = modules
