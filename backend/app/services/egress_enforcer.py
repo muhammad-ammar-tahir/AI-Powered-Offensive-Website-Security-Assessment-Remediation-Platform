@@ -1,5 +1,7 @@
 import hashlib
+import hmac
 import ipaddress
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from urllib.parse import urljoin, urlparse
@@ -16,8 +18,8 @@ from app.security.scope_policy import (
     _is_blocked_network,
     _is_private_ip,
     _is_private_network,
+    checked_http_url,
     default_dns_resolver,
-    domain_matches,
     ip_in_cidrs,
     resolve_targets,
 )
@@ -64,6 +66,8 @@ async def default_head_requester(
     pinned_ip: str | None = None,
 ) -> tuple[int, str | None]:
     """Perform a non-following HEAD request, pinning the resolved IP to prevent DNS rebinding."""
+    if EgressEnforcer.has_network_coverage() is not True:
+        raise EgressPolicyError("Live HEAD unavailable without URL policy coverage")
     parsed = urlparse(url)
     request_url = url
     headers: dict[str, str] = {}
@@ -99,6 +103,12 @@ class EgressEnforcer:
         self._resolver = resolver or default_dns_resolver
         self._head_requester = head_requester or default_head_requester
 
+    @staticmethod
+    def has_network_coverage() -> bool:
+        # No mandatory L7 enforcement point or persisted approval-time address
+        # pins exist. An IP/port firewall cannot prove a URL restriction.
+        return False
+
     async def _resolve_and_check_host(
         self,
         hostname: str,
@@ -126,6 +136,8 @@ class EgressEnforcer:
 
     async def resolve_and_validate(self, scope: ScopeTarget) -> EgressAllowlist:
         """Resolve scope to concrete IP/port allowlist, re-resolve DNS, and verify redirects."""
+        if self._resolver is default_dns_resolver or self._head_requester is default_head_requester:
+            raise EgressPolicyError("Live preflight unavailable without URL policy coverage")
         # 1. Validate CIDRs
         valid_cidrs: list[str] = []
         for raw_cidr in scope.cidrs:
@@ -148,18 +160,19 @@ class EgressEnforcer:
             raise EgressPolicyError("Scope must contain valid ports between 1 and 65535")
 
         # 3. Re-resolve DNS for all target domains
-        parsed_root = urlparse(scope.project_url)
+        try:
+            parsed_root = checked_http_url(scope.project_url, valid_ports, scope.paths)
+        except ValueError as exc:
+            raise EgressPolicyError("Invalid or out-of-scope project URL") from exc
         target_domains = [d.strip() for d in scope.domains if d.strip()]
-        if not target_domains and parsed_root.hostname:
-            target_domains = [parsed_root.hostname]
 
+        target_domains = [domain.lower().rstrip(".") for domain in target_domains]
+        if parsed_root.hostname not in target_domains or any("*" in d for d in target_domains):
+            raise EgressPolicyError("Explicit approved host required")
         resolved_domains: dict[str, list[str]] = {}
         pinned_ips: dict[str, str] = {}
         allowed_ips: list[str] = []
         for domain in target_domains:
-            if domain.startswith("*."):
-                # Wildcard pattern cannot be directly A-record resolved
-                continue
             ips = await self._resolve_and_check_host(domain, allow_private=scope.allow_private)
             if valid_cidrs:
                 for ip_str in ips:
@@ -173,69 +186,38 @@ class EgressEnforcer:
                 if ip_str not in allowed_ips:
                     allowed_ips.append(ip_str)
 
-        # 4. Pre-flight HEAD request redirect chain verification (using pinned IP)
+        # Offline evaluation only. Never treat a redirect as permission to add a pin.
         current_url = scope.project_url
         for _hop in range(10):
-            parsed = urlparse(current_url)
-            host = parsed.hostname
-            if not host:
-                raise EgressPolicyError(f"Invalid URL in redirect chain: {current_url}")
-
-            # Verify host is in scope
-            in_domain_scope = domain_matches(host, target_domains)
-            is_ip_literal = False
             try:
-                ipaddress.ip_address(host)
-                is_ip_literal = True
-            except ValueError:
-                is_ip_literal = False
-
-            hop_pinned_ip: str | None = None
-            if is_ip_literal:
-                ip_obj = ipaddress.ip_address(host)
-                if _is_blocked_ip(ip_obj) or (_is_private_ip(ip_obj) and not scope.allow_private):
-                    raise EgressPolicyError(f"Redirect target IP {host} is blocked")
-                if not (ip_in_cidrs(host, valid_cidrs) or host in allowed_ips):
-                    raise EgressPolicyError(f"Redirect landed on out-of-scope IP {host}")
-                hop_pinned_ip = host
-            else:
-                if not in_domain_scope:
-                    raise EgressPolicyError(
-                        f"Redirect landed on out-of-scope host {host}"
-                    )
-                if host.lower() in pinned_ips:
-                    hop_pinned_ip = pinned_ips[host.lower()]
-                else:
-                    hop_ips = await self._resolve_and_check_host(
-                        host, allow_private=scope.allow_private
-                    )
-                    if valid_cidrs and not all(ip_in_cidrs(ip, valid_cidrs) for ip in hop_ips):
-                        raise EgressPolicyError(
-                            f"Redirect host {host} resolved outside declared CIDRs"
-                        )
-                    hop_pinned_ip = hop_ips[0]
-                    pinned_ips[host.lower()] = hop_pinned_ip
-                    resolved_domains[host] = hop_ips
-                    for ip_str in hop_ips:
-                        if ip_str not in allowed_ips:
-                            allowed_ips.append(ip_str)
-
+                parsed = checked_http_url(current_url, valid_ports, scope.paths)
+            except ValueError as exc:
+                raise EgressPolicyError("Redirect blocked: invalid or out-of-scope URL") from exc
+            host = parsed.hostname or ""
+            if parsed.scheme != parsed_root.scheme:
+                raise EgressPolicyError("Scheme changed")
+            if host not in pinned_ips:
+                raise EgressPolicyError("Redirect blocked: out-of-scope host")
+            answers = await self._resolve_and_check_host(host, allow_private=scope.allow_private)
+            if set(answers) != set(resolved_domains[host]):
+                raise EgressPolicyError("Address changed")
             try:
-                if self._head_requester is default_head_requester:
-                    status_code, location = await default_head_requester(
-                        current_url, pinned_ip=hop_pinned_ip
-                    )
-                else:
-                    status_code, location = await self._head_requester(current_url)
+                status_code, location = await self._head_requester(current_url)
             except Exception as exc:
-                raise EgressPolicyError(
-                    f"Pre-flight HEAD request failed for {current_url}: {exc}"
-                ) from exc
-
-            if status_code in {301, 302, 303, 307, 308} and location:
-                current_url = urljoin(current_url, location)
+                raise EgressPolicyError("Policy response unavailable") from exc
+            if 300 <= status_code < 400:
+                if status_code not in {301, 302, 303, 307, 308} or not location:
+                    raise EgressPolicyError("Unsupported redirect")
+                try:
+                    current_url = urljoin(current_url, location)
+                except ValueError as exc:
+                    raise EgressPolicyError("Invalid redirect") from exc
                 continue
+            if not 200 <= status_code < 300:
+                raise EgressPolicyError("Policy response unavailable")
             break
+        else:
+            raise EgressPolicyError("Redirect limit exceeded")
 
         if not allowed_ips and not valid_cidrs:
             raise EgressPolicyError("Resolved allowlist is empty")
@@ -336,7 +318,7 @@ async def record_egress_ruleset_artifact(
 
 
 class FirewallClient:
-    """Internal HTTP client used ONLY by the supervisor to apply/remove per-scan nftables rules."""
+    """Job-bound absence checks only. No public rule installation protocol."""
 
     def __init__(
         self,
@@ -344,27 +326,31 @@ class FirewallClient:
         service_token: str | None = None,
     ) -> None:
         settings = get_settings()
-        self._base_url = (firewall_url or settings.FIREWALL_URL).rstrip("/")
-        self._service_token = service_token or settings.SERVICE_AUTH_SECRET
+        self._base_url = (
+            settings.FIREWALL_URL if firewall_url is None else firewall_url
+        ).rstrip("/")
+        self._secret = settings.FIREWALL_AUTH_SECRET if service_token is None else service_token
+        if self._secret and self._secret in {settings.SERVICE_AUTH_SECRET, settings.APP_SECRET_KEY}:
+            raise EgressPolicyError("Independent firewall credential required")
 
-    async def apply_rules(self, job_id: str, ruleset: str) -> dict[str, str]:
-        async with httpx.AsyncClient(base_url=self._base_url, timeout=10.0) as client:
-            resp = await client.post(
-                "/rules",
-                json={"job_id": job_id, "ruleset": ruleset},
-                headers={"X-Service-Token": self._service_token},
+    async def apply_rules(self, job_id: str) -> dict[str, str]:
+        raise EgressPolicyError("Rule installation is unavailable")
+
+    async def verify_absence(self, job_id: str) -> dict[str, str]:
+        key = uuid.UUID(job_id)
+        if str(key) != job_id or not key.int:
+            raise EgressPolicyError("Invalid job identity")
+        if not self._base_url or not re.fullmatch(r"[0-9a-f]{64}", self._secret):
+            raise EgressPolicyError("Firewall verification unavailable")
+        token = hmac.digest(
+            bytes.fromhex(self._secret), b"rules-absence:v1:" + key.bytes, "sha256",
+        ).hex()
+        async with httpx.AsyncClient(
+            base_url=self._base_url, timeout=6.0, trust_env=False,
+        ) as client:
+            resp = await client.get(
+                f"/jobs/{job_id}/rules/absence", headers={"X-Service-Token": token},
             )
             resp.raise_for_status()
             data: dict[str, str] = resp.json()
             return data
-
-    async def delete_rules(self, job_id: str) -> dict[str, str]:
-        async with httpx.AsyncClient(base_url=self._base_url, timeout=10.0) as client:
-            resp = await client.delete(
-                f"/rules/{job_id}",
-                headers={"X-Service-Token": self._service_token},
-            )
-            resp.raise_for_status()
-            data: dict[str, str] = resp.json()
-            return data
-

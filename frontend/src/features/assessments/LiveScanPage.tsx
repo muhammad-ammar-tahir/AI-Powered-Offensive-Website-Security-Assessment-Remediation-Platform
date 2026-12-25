@@ -68,6 +68,39 @@ function formatElapsed(startedAt: string, finishedAt: string | null, nowMs: numb
   return hours > 0 ? `${pad(hours)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`
 }
 
+export function CleanupStatus({ job }: { job: Pick<ScanJob, 'cleanupStatus' | 'cleanupAttempts'> }) {
+  const attempts = job.cleanupAttempts ?? 0
+  if (job.cleanupStatus === 'pending' && Number.isSafeInteger(attempts) && attempts > 0) {
+    return (
+      <span role="status" className="text-xs text-[#fbbf24]">
+        Cleanup still pending after {attempts} failed {attempts === 1 ? 'attempt' : 'attempts'}. Retry scheduled.
+      </span>
+    )
+  }
+  return (
+    <span role="status" className="text-xs text-[#94a3b8]">
+      {job.cleanupStatus === 'completed'
+        ? 'Cleanup completed'
+        : job.cleanupStatus === 'pending'
+          ? 'Cleanup pending'
+          : 'Cleanup status unavailable'}
+    </span>
+  )
+}
+
+export function RecoveryNotice({ job }: { job: Pick<ScanJob, 'stage' | 'status'> }) {
+  const held = job.status === 'queued' && job.stage === 'dispatch_review'
+  const interrupted = job.status === 'failed' && job.stage === 'stale_timeout'
+  if (!held && !interrupted) return null
+  return (
+    <span role="status" className="text-xs text-[#fbbf24]">
+      {held
+        ? 'Dispatch unconfirmed. Job held for manual review.'
+        : 'Execution interrupted. Review the job before starting another.'}
+    </span>
+  )
+}
+
 export function LiveScanPage() {
   const { jobId = '' } = useParams<{ jobId: string }>()
   return <LiveScanView key={jobId} jobId={jobId} />
@@ -79,6 +112,7 @@ function LiveScanView({ jobId }: { jobId: string }) {
 
   const [abortOpen, setAbortOpen] = useState(false)
   const [aborting, setAborting] = useState(false)
+  const receivedLogIds = useRef(new Set<string>())
   const [liveLogs, setLiveLogs] = useState<ScanEvent[]>([])
   const [liveFindings, setLiveFindings] = useState<Finding[]>([])
   const [stageOverride, setStageOverride] = useState<{
@@ -99,6 +133,8 @@ function LiveScanView({ jobId }: { jobId: string }) {
     queryKey: queryKeys.scans.detail(jobId),
     queryFn: () => scansService.getById(jobId),
     refetchInterval: (query) => {
+      if (!isDemo && query.state.data?.status === 'queued') return 15000
+      if (query.state.data?.cleanupStatus === 'pending') return 15000
       const st = query.state.data?.status
       const active = st === 'running' || st === 'queued'
       if (!active) return false
@@ -125,10 +161,11 @@ function LiveScanView({ jobId }: { jobId: string }) {
     },
   })
 
+  const offline = job?.execution_mode === 'simulation' || job?.execution_mode === 'orchestration_test'
   const initialFindingsQuery = useQuery({
     queryKey: queryKeys.findings.list({ projectId: job?.projectId }),
     queryFn: () => findingsService.list({ projectId: job?.projectId }),
-    enabled: Boolean(job?.projectId),
+    enabled: Boolean(job?.projectId) && !offline,
   })
 
   const handleWsEnvelope = useCallback(
@@ -142,7 +179,13 @@ function LiveScanView({ jobId }: { jobId: string }) {
         }))
       } else if (envelope.type === 'scan.log') {
         if (envelope.payload.jobId !== jobId) return
-        setLiveLogs((prev) => [...prev, envelope.payload])
+        const eventId = envelope.event_id ?? envelope.payload.event_id
+        if (eventId) {
+          if (receivedLogIds.current.has(eventId)) return
+          receivedLogIds.current.add(eventId)
+        }
+        const entry = eventId ? { ...envelope.payload, event_id: eventId } : envelope.payload
+        setLiveLogs((prev) => [...prev, entry])
       } else if (envelope.type === 'scan.finding') {
         setLiveFindings((prev) => [envelope.payload, ...prev])
         toast.info('1 new finding')
@@ -293,17 +336,17 @@ function LiveScanView({ jobId }: { jobId: string }) {
     )
   }
 
-  const currentStage = stageOverride?.stage ?? job.stage
+  const currentStage = job.status === 'running' ? stageOverride?.stage ?? job.stage : job.stage
   const currentProgress = stageOverride?.progress ?? job.progress
   const hasAnyEvent = allLogs.length > 0 || currentProgress > 0 || Boolean(currentStage)
 
   const currentStageIdx = CANONICAL_STAGES.findIndex(
     (s) => s.toLowerCase() === currentStage.toLowerCase(),
   )
-  const findingsAvailable = initialFindingsQuery.isSuccess && Boolean(job.projectId)
+  const findingsAvailable = !offline && initialFindingsQuery.isSuccess && Boolean(job.projectId)
   const findingsStatus = initialFindingsQuery.isFetching
     ? 'Loading findings…'
-    : 'Findings unavailable'
+    : offline ? 'Findings unavailable. No security assessment was performed.' : 'Findings unavailable'
 
   const findingsBySeverity = SEVERITY_ORDER.map((sev) => ({
     severity: sev,
@@ -364,9 +407,11 @@ function LiveScanView({ jobId }: { jobId: string }) {
               {job.execution_mode === 'real'
                 ? 'Assessment completed.'
                 : job.execution_mode === 'orchestration_test'
-                  ? 'Pipeline test completed — not a security assessment.'
+                  ? job.result_summary?.execution_path === 'fake_supervisor'
+                    ? 'Local pipeline test completed with a fake supervisor. No security assessment was performed.'
+                    : 'Pipeline test completed — not a security assessment.'
                   : job.execution_mode === 'simulation'
-                    ? 'Simulation completed — no real security testing performed.'
+                    ? 'Simulation completed. No security assessment was performed.'
                     : 'Job completed. Execution mode unavailable.'}
             </span>
           </div>
@@ -406,6 +451,10 @@ function LiveScanView({ jobId }: { jobId: string }) {
               <StatusPill status={job.status} pulse={false} />
             )}
             <ExecutionModeBadge mode={job.execution_mode} />
+            {!isDemo && <RecoveryNotice job={job} />}
+            {!isDemo && ['aborted', 'failed', 'completed'].includes(job.status) && (
+              <CleanupStatus job={job} />
+            )}
           </div>
           <p className="font-mono text-xs text-[#94a3b8]">
             {projectQuery.data?.url ?? '—'} · {job.depth} / {job.profile}
@@ -443,18 +492,22 @@ function LiveScanView({ jobId }: { jobId: string }) {
               <CardContent className="grid gap-3 p-5 text-xs sm:grid-cols-3">
                 <div>
                   <span className="text-[#94a3b8]">Mode</span>
-                  <p className="mt-1 font-mono text-[#f8fafc]">{job.result_summary.mode}</p>
+                  <p className="mt-1 font-mono text-[#f8fafc]">{job.execution_mode ?? 'Unavailable'}</p>
                 </div>
                 <div>
-                  <span className="text-[#94a3b8]">Findings Count</span>
+                  <span className="text-[#94a3b8]">
+                    {offline ? 'Security coverage' : 'Findings Count'}
+                  </span>
                   <p className="mt-1 font-mono text-[#f8fafc]">
-                    {findingsAvailable ? job.result_summary.findings_count : '—'}
+                    {offline ? 'Unavailable' : findingsAvailable ? job.result_summary.findings_count : '—'}
                   </p>
                 </div>
                 <div>
                   <span className="text-[#94a3b8]">Security Assessment</span>
                   <p className="mt-1 font-mono text-[#f8fafc]">
-                    {job.result_summary.is_security_assessment ? 'Yes' : 'No (non-assessment)'}
+                    {job.execution_mode === 'real' && job.result_summary.is_security_assessment
+                      ? 'Yes'
+                      : 'No (non-assessment)'}
                   </p>
                 </div>
               </CardContent>
@@ -688,7 +741,7 @@ function LiveScanView({ jobId }: { jobId: string }) {
         open={abortOpen}
         onOpenChange={setAbortOpen}
         title="Abort Running Scan"
-        description={`This will immediately terminate isolated worker containers for scan ${job.id}. Partial normalized findings will be preserved.`}
+        description={`This will request cancellation of scan ${job.id}. Resource cleanup may still be pending after the job is aborted.`}
         confirmText={job.id}
         confirmLabel="Abort Scan"
         destructive

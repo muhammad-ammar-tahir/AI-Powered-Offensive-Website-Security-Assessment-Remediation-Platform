@@ -1,0 +1,46 @@
+{
+  "project": "00000000-0000-0000-0000-00000000002a",
+  "generated": "2026-12-24 09:00:00+00:00",
+  "view": "technical",
+  "title": "Imported finding review",
+  "sources": [
+    {
+      "id": "00000000-0000-0000-0000-000000000063",
+      "tool": "nuclei_jsonl",
+      "imported": "2026-12-24 09:00:00+00:00",
+      "partial": true,
+      "warnings": 1,
+      "rejected": 1
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000064",
+      "tool": "local_json_fixture",
+      "imported": "2026-12-24 09:00:00+00:00",
+      "partial": false,
+      "warnings": 0,
+      "rejected": 0
+    }
+  ],
+  "groups": [
+    {
+      "id": "8466580cfae6797d51bed5ed4dc07250dd687a0645a8676e3b0d139db907b44a",
+      "records": [
+        {
+          "batch": "00000000-0000-0000-0000-000000000064",
+          "reference": "00000000-0000-0000-0000-00000000012c",
+          "issue": "Label missing",
+          "component": "api",
+          "severity": "low",
+          "confidence": "potential",
+          "status": "open",
+          "revision": 0,
+          "expires": null
+        }
+      ],
+      "needs_review": false
+    }
+  ],
+  "withheld": 0,
+  "version": 1,
+  "coverage": "Unavailable"
+}

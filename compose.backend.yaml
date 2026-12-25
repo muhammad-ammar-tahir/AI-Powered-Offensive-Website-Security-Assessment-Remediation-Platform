@@ -18,6 +18,8 @@ services:
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD_URLENCODED:?Encoded Redis password must be set}@redis:6379/1
       CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD_URLENCODED:?Encoded Redis password must be set}@redis:6379/2
       SUPERVISOR_URL: http://supervisor:9000
+      FIREWALL_AUTH_SECRET: ""
+      FIREWALL_URL: ""
       SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:?SERVICE_AUTH_SECRET must be set}
     depends_on:
       postgres:
@@ -35,7 +37,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: aegis-worker
-    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO
+    command: celery -A app.workers.celery_app:celery_app worker --loglevel=INFO --beat --schedule=/tmp/aegis-cleanup-schedule
     volumes:
       - ./backend:/app
       - /app/.venv
@@ -65,8 +67,8 @@ services:
       APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: "${DATABASE_URL:?DATABASE_URL must be set}"
       SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:?SERVICE_AUTH_SECRET must be set}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      FIREWALL_AUTH_SECRET: ${FIREWALL_AUTH_SECRET:-}
+      FIREWALL_URL: ${FIREWALL_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -83,10 +85,12 @@ services:
     container_name: aegis-egress-firewall
     network_mode: host
     environment:
-      SERVICE_AUTH_SECRET: ${SERVICE_AUTH_SECRET:?SERVICE_AUTH_SECRET must be set}
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW
+      FIREWALL_AUTH_SECRET: ${FIREWALL_AUTH_SECRET:-}
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
     restart: unless-stopped
 
 networks:

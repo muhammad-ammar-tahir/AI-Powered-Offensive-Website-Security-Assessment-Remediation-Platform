@@ -1,3 +1,4 @@
+import { ImportedFindings } from './ImportedFindings'
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search, ShieldAlert } from 'lucide-react'
@@ -36,6 +37,10 @@ const SEVERITY_OPTIONS: Array<{ value: FindingSeverity; label: string }> = [
 ]
 
 export function FindingsPage() {
+  return isDemo ? <DemoFindingsPage /> : <ImportedFindings />
+}
+
+function DemoFindingsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const projectFilter = searchParams.get('projectId') ?? 'all'
   const setProjectFilter = (id: string) => {

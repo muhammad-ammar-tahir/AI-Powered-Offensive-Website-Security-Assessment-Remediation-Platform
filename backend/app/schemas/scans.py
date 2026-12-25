@@ -5,16 +5,11 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.enums import ScanDepth, ScanExecutionMode, ScanProfileName, ScanStatus
+from app.schemas.projects import ScanConfigUpdate
 
 
-class ScanLaunchRequest(BaseModel):
-    depth: ScanDepth
-    profile: ScanProfileName
-    modules: list[str] = Field(min_length=1)
-    concurrency: int = Field(ge=1, le=64)
-    durationSeconds: int = Field(ge=60, le=86400)
-    rateLimit: int = Field(ge=1, le=1000)
-    acknowledgeRisk: bool = False
+class ScanLaunchRequest(ScanConfigUpdate):
+    acknowledgeRisk: bool = Field(default=False, strict=True)
     execution_mode: ScanExecutionMode
 
 
@@ -22,6 +17,8 @@ class ScanLaunchResponse(BaseModel):
     job_id: uuid.UUID
     status: ScanStatus
     execution_mode: ScanExecutionMode
+    coverage: Literal["unavailable"] = "unavailable"
+    is_security_assessment: Literal[False] = False
 
 
 class ScanEventResponse(BaseModel):
@@ -52,6 +49,8 @@ class ScanJobResponse(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     result_summary: dict[str, object] | None = None
+    cleanup_attempts: int = Field(default=0, ge=0)
+    cleanup_status: Literal["awaiting_terminal", "pending", "completed"] | None = None
     last_heartbeat_at: datetime | None = None
     dispatch_attempts: int = 0
     last_dispatch_error: str | None = None

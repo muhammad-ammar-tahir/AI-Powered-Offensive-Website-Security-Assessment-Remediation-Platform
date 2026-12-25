@@ -78,6 +78,8 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             if (
                 not cookie_token
                 or not header_token
+                or not cookie_token.isascii()
+                or not header_token.isascii()
                 or not secrets.compare_digest(cookie_token, header_token)
             ):
                 return JSONResponse(

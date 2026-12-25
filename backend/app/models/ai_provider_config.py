@@ -1,6 +1,7 @@
 from datetime import datetime
+from uuid import UUID
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -8,12 +9,14 @@ from app.db.base import Base
 
 
 class AiProviderConfig(Base):
-    """Singleton AI provider configuration (id=1 enforced by check constraint)."""
+    """One private configuration per user. Unassigned legacy rows are inaccessible."""
 
     __tablename__ = "ai_provider_configs"
-    __table_args__ = (CheckConstraint("id = 1", name="ck_ai_provider_configs_single_row"),)
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True
+    )
     provider: Mapped[str] = mapped_column(String(64), nullable=False, default="gemini")
     encrypted_api_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     masked_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -35,4 +38,3 @@ class AiProviderConfig(Base):
         onupdate=func.now(),
         nullable=False,
     )
-

@@ -1,4 +1,4 @@
-"""B6 only. Called after verify_test checks the disposable database identity."""
+"""B6 and O8.8. Called after verify_test checks the disposable database identity."""
 
 import os
 import secrets
@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from http.client import HTTPConnection
 from pathlib import Path
 
@@ -21,19 +22,18 @@ def serve() -> None:
         raise RuntimeError("Test environment mismatch")
 
     import uvicorn
-    from fastapi import HTTPException
-    from fastapi.responses import FileResponse
-    from fastapi.staticfiles import StaticFiles
-    from sqlalchemy import create_engine
+    from sqlalchemy import create_engine, select
     from sqlalchemy.orm import Session
 
     from app.api.v1.routers.projects import get_project_service
     from app.core.security import password_hash
     from app.main import app
-    from app.models import User
-    from app.models.enums import UserRole
+    from app.models import Project, ScanJob, User
+    from app.models.enums import ProjectStatus, ScanExecutionMode, ScanStatus, UserRole
+    from app.models.scan_job import ScanCleanupTask
     from app.services.projects import ProjectService
     from app.services.scope_validation import ScopeValidationService
+    from app.services.worker_supervisor import offline_evidence
 
     if os.environ["B6_STAGE"] == "initial":
         with Session(create_engine(config["DATABASE_URL"])) as db:
@@ -47,7 +47,54 @@ def serve() -> None:
                         password_hash=password_hash(os.environ["B6_" + role.name]),
                     )
                 )
-            db.commit()
+            # History only. No launch, broker, worker or target interaction.
+            head = db.scalars(select(User).where(User.role == UserRole.HEAD)).one()
+            project = Project(
+                name="O8 pipeline fixture", url="https://pipeline.invalid",
+                owner_id=head.id, status=ProjectStatus.ACTIVE,
+            )
+            db.add(project)
+            db.flush()
+            if os.environ.get("R5_FIXTURE"):
+                from app.models import ProjectMember
+
+                developer = db.scalars(select(User).where(User.role == UserRole.DEVELOPER)).one()
+                project.name = "Synthetic shared"
+                db.add(ProjectMember(project_id=project.id, user_id=developer.id))
+                db.add(
+                    Project(
+                        name="Synthetic private",
+                        url="https://private.invalid",
+                        owner_id=head.id,
+                        status=ProjectStatus.ACTIVE,
+                    )
+                )
+                db.commit()
+            else:
+                now = datetime.now(UTC)
+                mode = ScanExecutionMode.ORCHESTRATION_TEST
+                job = ScanJob(
+                    project_id=project.id,
+                    created_by=head.id,
+                    execution_mode=mode,
+                    status=ScanStatus.COMPLETED,
+                    stage="completed",
+                    progress=100,
+                    started_at=now - timedelta(seconds=1),
+                    finished_at=now,
+                    result_summary={
+                        "mode": mode.value,
+                        **offline_evidence(mode),
+                        "result_label": "orchestration_test_succeeded",
+                        "findings_count": 0,
+                    },
+                )
+                db.add(job)
+                db.flush()
+                db.add(
+                    ScanCleanupTask(job_id=job.id, status="completed", attempts=1, completed_at=now)
+                )
+                db.commit()
 
     def resolve(host: str) -> list[str]:
         if host != "project.invalid":
@@ -57,14 +104,6 @@ def serve() -> None:
     app.dependency_overrides[get_project_service] = lambda: ProjectService(
         validator=ScopeValidationService(resolver=resolve)
     )
-    dist = Path(os.environ["B6_DIST"])
-    app.mount("/assets", StaticFiles(directory=dist / "assets"))
-
-    @app.get("/{path:path}", include_in_schema=False)
-    def spa(path: str) -> FileResponse:
-        if path.startswith("api/"):
-            raise HTTPException(404)
-        return FileResponse(dist / "index.html")
 
     uvicorn.run(app, fd=int(os.environ["B6_FD"]), access_log=False, log_level="error")
 
@@ -73,13 +112,13 @@ def stop(proc: subprocess.Popen[bytes]) -> None:
     if proc.poll() is None:
         proc.terminate()
         try:
-            proc.wait(timeout=5)
+            proc.wait(timeout=15)
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
 
 
-def verify_browser(directory: Path, env: dict[str, str]) -> None:
+def verify_browser(directory: Path, env: dict[str, str], *, reports: bool = False) -> None:
     from scripts.verify_test import run
 
     source = ROOT.parent / "frontend"
@@ -103,8 +142,15 @@ def verify_browser(directory: Path, env: dict[str, str]) -> None:
     ui: dict[str, str] = {
         k: env[k] for k in ("HOME", "PATH", "LANG", "XDG_RUNTIME_DIR") if k in env
     }
+    if reports:
+        env = {**env,"R5_FIXTURE":"1","LOCAL_REPORT_WORKER":"true"}
+        ui["R5_CLI"] = str(ROOT.parent / "cli/.venv/bin/aegis")
+        ui["VITE_RELEASE"]="true"
+        ui["VITE_WS_URL"]=""
+    shutil.copyfile(ROOT.parent / "scripts/b6/reports.ts", work / "reports.ts")
     ui.update(CI="true", VITE_DEMO_MODE="false", VITE_API_BASE_URL="/api/v1")
-    run("B6 production build", ["npm", "--prefix", str(work), "run", "build"], ui, 120)
+    phase = "R5" if reports else "B6"
+    run(f"{phase} production build", ["npm", "--prefix", str(work), "run", "build"], ui, 120)
     accounts = {f"B6_{role}": secrets.token_hex(24) for role in ("HEAD", "DEVELOPER")}
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -112,7 +158,7 @@ def verify_browser(directory: Path, env: dict[str, str]) -> None:
         sock.listen()
         browser = None
         try:
-            for stage in ("initial", "restart"):
+            for stage in (("initial",) if reports else ("initial", "restart")):
                 server = subprocess.Popen(
                     [sys.executable, "-m", "scripts.verify_browser"],
                     cwd=ROOT,
@@ -120,7 +166,6 @@ def verify_browser(directory: Path, env: dict[str, str]) -> None:
                         **env,
                         **accounts,
                         "B6_STAGE": stage,
-                        "B6_DIST": str(work / "dist"),
                         "B6_FD": str(sock.fileno()),
                     },
                     pass_fds=(sock.fileno(),),
@@ -144,7 +189,7 @@ def verify_browser(directory: Path, env: dict[str, str]) -> None:
                         time.sleep(0.15)
                     else:
                         raise SystemExit(f"FAIL B6 API {stage} readiness")
-                    print(f"PASS B6 API {stage} ready", flush=True)
+                    print(f"PASS {phase} API {stage} ready", flush=True)
                     if browser is None:
                         browser = subprocess.Popen(
                             [
@@ -160,6 +205,11 @@ def verify_browser(directory: Path, env: dict[str, str]) -> None:
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                         )
+                        if reports:
+                            if browser.wait(timeout=115) or not (work / "complete").exists():
+                                raise SystemExit("FAIL R5 browser")
+                            print("PASS R5 Chromium 1 passed, 0 skipped", flush=True)
+                            return
                         deadline = time.monotonic() + 70
                         while not (work / "restart").exists():
                             if browser.poll() is not None or time.monotonic() > deadline:

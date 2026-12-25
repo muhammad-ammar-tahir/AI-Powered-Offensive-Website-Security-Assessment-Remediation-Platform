@@ -28,10 +28,11 @@ export function DashboardKpiRow({ projects, scans, findings }: DashboardKpiRowPr
   const realCompletedScans = scans.filter(
     (s) => s.status === 'completed' && s.execution_mode === 'real',
   ).length
-  const nonRealCompletedScans = scans.filter(
-    (s) =>
-      s.status === 'completed' &&
-      (s.execution_mode === 'simulation' || s.execution_mode === 'orchestration_test'),
+  const simulations = scans.filter(
+    (s) => s.status === 'completed' && s.execution_mode === 'simulation',
+  ).length
+  const pipelineTests = scans.filter(
+    (s) => s.status === 'completed' && s.execution_mode === 'orchestration_test',
   ).length
 
   const openFindings = (findings ?? []).filter(
@@ -53,7 +54,7 @@ export function DashboardKpiRow({ projects, scans, findings }: DashboardKpiRowPr
     {
       label: 'Running Scans',
       value: runningScans,
-      subtext: `${queuedScans} queued · ${realCompletedScans} real completed · ${nonRealCompletedScans} pipeline/sim`,
+      subtext: `${queuedScans} queued · ${realCompletedScans} real completed · ${pipelineTests} pipeline test${pipelineTests === 1 ? '' : 's'} · ${simulations} simulation${simulations === 1 ? '' : 's'}`,
       icon: Radar,
       accentClass: 'text-[#22d3ee]',
     },

@@ -1,8 +1,9 @@
+import logging
 import uuid
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_current_user, require_role
@@ -13,20 +14,24 @@ from app.models.enums import UserRole
 require_project_head = require_role(UserRole.HEAD)
 
 
-async def _is_project_member(
-    db: AsyncSession,
-    project_id: uuid.UUID,
-    user_id: uuid.UUID,
-) -> bool:
-    member_id = (
-        await db.execute(
-            select(ProjectMember.id).where(
-                ProjectMember.project_id == project_id,
-                ProjectMember.user_id == user_id,
-            )
+def visible_project_ids(user_id: uuid.UUID) -> Select[uuid.UUID]:
+    """Recheck active role, ownership and membership for lists and individual reads."""
+    member = select(ProjectMember.id).where(
+        ProjectMember.project_id == Project.id, ProjectMember.user_id == user_id,
+    ).exists()
+    return select(Project.id).join(User, User.id == user_id).where(
+        User.is_active.is_(True),
+        or_(User.role == UserRole.HEAD, Project.owner_id == User.id, member),
+    )
+
+
+async def has_project_access(db: AsyncSession, user: User, project_id: uuid.UUID) -> bool:
+    allowed = await db.scalar(visible_project_ids(user.id).where(Project.id == project_id))
+    if allowed is None:
+        logging.getLogger(__name__).warning(
+            "Access denied reason=project_access_revoked project=%s actor=%s", project_id, user.id,
         )
-    ).scalar_one_or_none()
-    return member_id is not None
+    return allowed is not None
 
 
 async def require_project_read(
@@ -35,9 +40,7 @@ async def require_project_read(
     project: Project,
 ) -> Project:
     """Allow HEAD, project owner, or explicit project member to read project/scans."""
-    if user.role == UserRole.HEAD or project.owner_id == user.id:
-        return project
-    if await _is_project_member(db, project.id, user.id):
+    if await has_project_access(db, user, project.id):
         return project
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
@@ -51,9 +54,7 @@ async def require_project_write(
     project: Project,
 ) -> Project:
     """Allow HEAD, project owner, or project member to mutate non-admin project resources."""
-    if user.role == UserRole.HEAD or project.owner_id == user.id:
-        return project
-    if await _is_project_member(db, project.id, user.id):
+    if await has_project_access(db, user, project.id):
         return project
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,

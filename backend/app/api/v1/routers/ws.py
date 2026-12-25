@@ -4,7 +4,6 @@ import json
 import logging
 import time
 import uuid
-from datetime import UTC, datetime
 
 import redis.asyncio as aioredis
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -12,12 +11,12 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.dependencies import active_session
 from app.core.config import get_settings
-from app.core.security import hash_session_token
 from app.db.session import AsyncSessionLocal
-from app.models import Project, ProjectMember, ScanJob, User, UserSession
-from app.models.enums import UserRole
+from app.models import ScanJob, User
 from app.schemas.scans import WsEventEnvelope
+from app.security.project_access import has_project_access
 from app.services.scan_state import scan_channel
 
 logger = logging.getLogger(__name__)
@@ -38,44 +37,8 @@ def _is_origin_allowed(origin: str | None, allowed_origins: list[str]) -> bool:
 async def _authenticate_ws_user(db: AsyncSession, raw_token: str | None) -> User | None:
     if not raw_token:
         return None
-    token_hash = hash_session_token(raw_token)
-    now = datetime.now(UTC)
-    stmt = (
-        select(User)
-        .join(UserSession, UserSession.user_id == User.id)
-        .where(
-            UserSession.token_hash == token_hash,
-            UserSession.revoked_at.is_(None),
-            UserSession.expires_at > now,
-            User.is_active.is_(True),
-        )
-    )
-    return (await db.execute(stmt)).scalar_one_or_none()
-
-
-async def _user_has_project_access(
-    db: AsyncSession,
-    user: User,
-    project_id: uuid.UUID,
-) -> bool:
-    if user.role == UserRole.HEAD:
-        return True
-    owner_match = (
-        await db.execute(
-            select(Project.id).where(Project.id == project_id, Project.owner_id == user.id)
-        )
-    ).scalar_one_or_none()
-    if owner_match is not None:
-        return True
-    member_match = (
-        await db.execute(
-            select(ProjectMember.id).where(
-                ProjectMember.project_id == project_id,
-                ProjectMember.user_id == user.id,
-            )
-        )
-    ).scalar_one_or_none()
-    return member_match is not None
+    session = await active_session(db, raw_token)
+    return session[1] if session else None
 
 
 async def _revalidate_ws_access(
@@ -87,7 +50,7 @@ async def _revalidate_ws_access(
         user = await _authenticate_ws_user(db, raw_token)
         if user is None:
             return 4401
-        if not await _user_has_project_access(db, user, project_id):
+        if not await has_project_access(db, user, project_id):
             return 4403
     return None
 
@@ -116,7 +79,7 @@ async def scan_events_ws(websocket: WebSocket, job_id: uuid.UUID) -> None:
             await websocket.close(code=4404, reason="Scan job not found")
             return
 
-        if not await _user_has_project_access(db, user, job.project_id):
+        if not await has_project_access(db, user, job.project_id):
             await websocket.close(code=4403, reason="Forbidden")
             return
         project_id = job.project_id
@@ -145,6 +108,12 @@ async def scan_events_ws(websocket: WebSocket, job_id: uuid.UUID) -> None:
                         exc.error_count(),
                     )
                     continue
+                if validated.job_id != str(job_id):
+                    continue
+                code = await _revalidate_ws_access(raw_token, project_id)
+                if code is not None:
+                    await websocket.close(code=code, reason="Session or access revoked")
+                    return
                 await websocket.send_text(validated.model_dump_json())
             await asyncio.sleep(0.05)
 

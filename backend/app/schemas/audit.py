@@ -1,9 +1,16 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from app.models.enums import AuditResult, ScanDepth, ScanExecutionMode, ScanProfileName
+from app.models.enums import (
+    AuditResult,
+    FindingStatus,
+    ScanDepth,
+    ScanExecutionMode,
+    ScanProfileName,
+)
 
 
 def redact_audit_details(details: dict[str, object] | None) -> dict[str, object] | None:
@@ -12,7 +19,9 @@ def redact_audit_details(details: dict[str, object] | None) -> dict[str, object]
         return None
     safe: dict[str, object] = {}
     for key, value in details.items():
-        if key == "project_id" and isinstance(value, str):
+        if key in {"project_id", "finding_batch_id", "task_owner", "task_finding"} and isinstance(
+            value, str
+        ):
             try:
                 safe[key] = str(uuid.UUID(value))
             except ValueError:
@@ -25,6 +34,9 @@ def redact_audit_details(details: dict[str, object] | None) -> dict[str, object]
                     "cidrs",
                     "stale_threshold_seconds",
                     "module_count",
+                    "finding_revision",
+                    "task_revision",
+                    "task_progress",
                     "concurrency",
                     "durationSeconds",
                     "rateLimit",
@@ -43,9 +55,19 @@ def redact_audit_details(details: dict[str, object] | None) -> dict[str, object]
                 and v in {"name", "url", "environment", "description", "owner_id", "status"}
             ]
         elif isinstance(value, str) and (
-            (key == "profile" and value in ScanProfileName)
+            (key == "reason" and value in {
+                "project_inactive", "role_revoked", "approval_changed", "configuration_changed",
+                "limit_reduced", "consent_stale", "budget_expired",
+            })
+            or (key in {"finding_from", "finding_to"} and value in FindingStatus)
+            or (key == "profile" and value in ScanProfileName)
             or (key == "depth" and value in ScanDepth)
             or (key == "execution_mode" and value in ScanExecutionMode)
+            or (key == "coverage" and value == "unavailable")
+            or (
+                key == "execution_path"
+                and value in {"local_fixture", "fake_supervisor", "rejected"}
+            )
         ):
             safe[key] = value
     return safe
@@ -71,3 +93,11 @@ class AuditLogResponse(BaseModel):
 class PaginatedAuditLogsResponse(BaseModel):
     items: list[AuditLogResponse]
     next_cursor: str | None
+
+
+class AuditChainVerification(BaseModel):
+    """One-based diagnostic positions only. No event content or chain material."""
+
+    status: Literal["valid", "discontinuity"]
+    checked: int
+    first_discontinuity: int | None = None

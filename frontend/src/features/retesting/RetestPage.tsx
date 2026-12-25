@@ -33,7 +33,13 @@ import { scansService } from '@/services/scans.service'
 import { reportsService } from '@/services/reports.service'
 import type { RetestDiffItem } from '@/types/domain'
 
+import { BatchComparison } from './BatchComparison'
+
 export function RetestPage() {
+  return isDemo ? <DemoRetestPage /> : <BatchComparison />
+}
+
+function DemoRetestPage() {
   const { projectId: requested, jobId } = useParams()
   const projects = useQuery({
     queryKey: queryKeys.projects.list(),

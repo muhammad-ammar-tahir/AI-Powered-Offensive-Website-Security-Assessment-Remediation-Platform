@@ -2,14 +2,14 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import require_role
 from app.db.session import get_db
 from app.models import User
 from app.models.enums import UserRole
-from app.schemas.audit import AuditLogResponse, PaginatedAuditLogsResponse
+from app.schemas.audit import AuditChainVerification, AuditLogResponse, PaginatedAuditLogsResponse
 from app.services.audit import AuditService
 
 router = APIRouter(
@@ -46,3 +46,17 @@ async def list_audit_logs(
         items=[AuditLogResponse.model_validate(item) for item in items],
         next_cursor=next_cursor,
     )
+
+
+@router.get("/verify")
+async def verify_audit_chain(
+    response: Response, db: Annotated[AsyncSession, Depends(get_db)],
+) -> AuditChainVerification:
+    """Verify the complete chain without returning event fields or hashes."""
+    response.headers["Cache-Control"] = "no-store"
+    summary = await AuditService.verify_chain(db)
+    if summary.status == "discontinuity":
+        response.headers["X-Audit-Action"] = (
+            "Preserve database and backups. Compare with last trusted snapshot. Do not rehash."
+        )
+    return summary

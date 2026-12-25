@@ -3,8 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CheckCircle2,
   Cpu,
-  Eye,
-  EyeOff,
   KeyRound,
   Loader2,
   Lock,
@@ -39,6 +37,7 @@ import { Switch } from '@/components/ui/switch'
 import { formatDate } from '@/lib/formatters'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
+import { isDemo } from '@/mocks/demo-data'
 import { aiService, type AiConnectionTestResult } from '@/services/ai.service'
 import type { AiProviderConfig, AiProviderName } from '@/types/domain'
 
@@ -91,9 +90,8 @@ export function AiSettingsPage() {
 
   const [selectedProvider, setSelectedProvider] = useState<AiProviderName | null>(null)
   const [apiKey, setApiKey] = useState('')
-  const [showKey, setShowKey] = useState(false)
   const [isRotatingKey, setIsRotatingKey] = useState(false)
-  const [ollamaBaseUrl, setOllamaBaseUrl] = useState('')
+  const [ollamaBaseUrl, setOllamaBaseUrl] = useState<string | null>(null)
   const [enabledOverride, setEnabledOverride] = useState<boolean | null>(null)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -124,51 +122,89 @@ export function AiSettingsPage() {
   const config: AiProviderConfig = configQuery.data
   const activeProvider = selectedProvider ?? config.provider
   const isEnabled = enabledOverride ?? config.enabled ?? false
-  const hasStoredKey = Boolean(config.maskedKey)
+  const hasStoredKey = activeProvider === config.provider && Boolean(config.maskedKey)
   const showKeyInput = activeProvider !== 'ollama' && (!hasStoredKey || isRotatingKey)
 
   const handleTestConnection = async () => {
+    const consent =
+      !isDemo &&
+      window.confirm(
+        `Send “Reply with OK.” to ${config.provider} for a connection check? This may use quota.`,
+      )
+    if (!isDemo && !consent) return
     setTesting(true)
     setTestResult(null)
     setTestErrorCode(null)
     try {
-      const result = await aiService.testConnection()
+      const result = await aiService.testConnection(config, consent)
       setTestResult(result)
       if (result.ok) {
         toast.success(`Connection verified (${result.latencyMs}ms)`)
       } else {
-        setTestErrorCode('PROVIDER_UNREACHABLE')
+        setTestErrorCode(result.message.replaceAll('_', ' '))
         toast.error('Connection test failed')
       }
     } catch {
-      setTestErrorCode('CONNECTION_TEST_ERROR')
+      setTestErrorCode('Connection unavailable. Check the local API and retry.')
       toast.error('Connection test failed')
     } finally {
       setTesting(false)
     }
   }
 
+  const stop = async (action: 'disable' | 'revoke' | 'delete') => {
+    if (
+      action !== 'disable' &&
+      !window.confirm(
+        action === 'delete'
+          ? 'Delete your local configuration?'
+          : 'Remove the stored credential locally? Provider-side revocation is separate.',
+      )
+    )
+      return
+    setTestResult(null)
+    setTestErrorCode(null)
+    setSaving(true)
+    setApiKey('')
+    try {
+      if (action === 'delete') await aiService.deleteConfig()
+      const updated =
+        action === 'delete' ? await aiService.getConfig() : await aiService.stopConfig(action)
+      queryClient.setQueryData(queryKeys.ai.config, updated)
+      setSelectedProvider(null)
+      setEnabledOverride(null)
+      setIsRotatingKey(false)
+      setOllamaBaseUrl(null)
+    } catch {
+      toast.error('Settings update failed. Refresh and retry.')
+    } finally {
+      setSaving(false)
+    }
+  }
   const handleSave = async () => {
+    setTestResult(null)
+    setTestErrorCode(null)
     setSaving(true)
     try {
       const submittedKey = activeProvider !== 'ollama' && apiKey.trim() ? apiKey.trim() : undefined
       const updated = await aiService.saveConfig({
         provider: activeProvider,
         apiKey: submittedKey,
-        baseUrl: activeProvider === 'ollama' ? ollamaBaseUrl.trim() : undefined,
+        baseUrl:
+          activeProvider === 'ollama' ? (ollamaBaseUrl ?? config.baseUrl ?? '').trim() : undefined,
         redactionPolicy: config.redactionPolicy,
         enabled: isEnabled,
       })
 
       // Write-once: immediately clear key from memory and unmount input
       setApiKey('')
-      setShowKey(false)
       setIsRotatingKey(false)
       queryClient.setQueryData(queryKeys.ai.config, updated)
       toast.success('AI provider configuration saved')
     } catch {
       toast.error('Failed to save AI provider configuration')
     } finally {
+      setApiKey('')
       setSaving(false)
     }
   }
@@ -195,6 +231,8 @@ export function AiSettingsPage() {
                 value={activeProvider}
                 onValueChange={(val) => {
                   setSelectedProvider(val as AiProviderName)
+                  setApiKey('')
+                  setIsRotatingKey(false)
                   setTestResult(null)
                   setTestErrorCode(null)
                 }}
@@ -237,7 +275,7 @@ export function AiSettingsPage() {
                 <Input
                   id="ollama-base-url"
                   type="url"
-                  value={ollamaBaseUrl}
+                  value={ollamaBaseUrl ?? config.baseUrl ?? ''}
                   onChange={(e) => setOllamaBaseUrl(e.target.value)}
                   placeholder="http://localhost:11434"
                   className="border-[#1e293b] bg-[#090d16] font-mono text-xs text-[#f8fafc] focus-visible:ring-[#22d3ee]"
@@ -254,25 +292,14 @@ export function AiSettingsPage() {
                     <div className="relative flex-1">
                       <Input
                         id="ai-api-key"
-                        type={showKey ? 'text' : 'password'}
+                        autoComplete="off"
+                        spellCheck={false}
+                        type="password"
                         value={apiKey}
                         onChange={(e) => setApiKey(e.target.value)}
-                        autoComplete="off"
                         placeholder="Enter API key"
                         className="border-[#1e293b] bg-[#090d16] pr-10 font-mono text-xs text-[#f8fafc] focus-visible:ring-[#22d3ee]"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowKey((prev) => !prev)}
-                        aria-label={showKey ? 'Hide API key' : 'Show API key'}
-                        className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-[#94a3b8] hover:text-[#f8fafc]"
-                      >
-                        {showKey ? (
-                          <EyeOff className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <Eye className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </button>
                     </div>
                     {hasStoredKey ? (
                       <Button
@@ -280,7 +307,6 @@ export function AiSettingsPage() {
                         variant="outline"
                         onClick={() => {
                           setApiKey('')
-                          setShowKey(false)
                           setIsRotatingKey(false)
                         }}
                         className="border-[#1e293b] bg-[#090d16] text-xs text-[#94a3b8]"
@@ -298,7 +324,7 @@ export function AiSettingsPage() {
                           {config.maskedKey}
                         </p>
                         <p className="text-[11px] text-[#94a3b8]">
-                          Last updated {formatDate(config.updatedAt)}
+                          Last updated {config.updatedAt ? formatDate(config.updatedAt) : 'Never'}
                         </p>
                       </div>
                     </div>
@@ -320,7 +346,17 @@ export function AiSettingsPage() {
               <Button
                 type="button"
                 variant="ghost"
-                disabled={testing}
+                disabled={
+                  testing ||
+                  saving ||
+                  (!isDemo &&
+                    (!config.modelConfigured ||
+                      config.state !== 'enabled' ||
+                      activeProvider !== config.provider ||
+                      !isEnabled ||
+                      isRotatingKey ||
+                      !!apiKey))
+                }
                 onClick={() => void handleTestConnection()}
                 className="border border-[#1e293b] bg-[#090d16] text-xs text-[#f8fafc] hover:bg-[#162033]"
               >
@@ -332,6 +368,44 @@ export function AiSettingsPage() {
                 Test connection
               </Button>
 
+              {!isDemo && (
+                <>
+                  <span role="status">Configuration {config.state}</span>
+                  {config.state === 'enabled' && !config.modelConfigured && (
+                    <p>No supported model configured on this installation.</p>
+                  )}
+                  {config.state === 'locked' && (
+                    <p>Restore the installation key or replace the credential.</p>
+                  )}
+                  {config.state !== 'empty' && (
+                    <>
+                      <Button
+                        disabled={saving}
+                        variant="outline"
+                        onClick={() => void stop('disable')}
+                      >
+                        Disable
+                      </Button>
+                      {config.maskedKey && (
+                        <Button
+                          disabled={saving}
+                          variant="outline"
+                          onClick={() => void stop('revoke')}
+                        >
+                          Revoke locally
+                        </Button>
+                      )}
+                      <Button
+                        disabled={saving}
+                        variant="destructive"
+                        onClick={() => void stop('delete')}
+                      >
+                        Delete configuration
+                      </Button>
+                    </>
+                  )}
+                </>
+              )}
               {testResult?.ok ? (
                 <span className="inline-flex items-center gap-1.5 text-xs text-[#34d399]">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -377,26 +451,31 @@ export function AiSettingsPage() {
             <div className="flex items-center justify-between rounded-xl border border-[#1e293b] bg-[#090d16] p-4">
               <div>
                 <Label htmlFor="ai-enabled-toggle" className="text-sm font-medium text-[#f8fafc]">
-                  Enable AI analysis for new scans
+                  Enable configuration
                 </Label>
                 <p className="mt-0.5 text-xs text-[#94a3b8]">
-                  Generates advisory impact summaries and remediation steps after scan completion.
+                  Testing sends a fixed message to the saved provider and may use quota. No evidence
+                  is sent.
                 </p>
               </div>
               <Switch
                 id="ai-enabled-toggle"
                 checked={isEnabled}
-                onCheckedChange={setEnabledOverride}
+                onCheckedChange={(value) => {
+                  setEnabledOverride(value)
+                  setTestResult(null)
+                  setTestErrorCode(null)
+                }}
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1e293b] pt-4">
               <span className="font-mono text-xs text-[#94a3b8]">
-                Last updated: {formatDate(config.updatedAt)}
+                Last updated: {config.updatedAt ? formatDate(config.updatedAt) : 'Never'}
               </span>
               <Button
                 type="button"
-                disabled={saving}
+                disabled={saving || (showKeyInput && !apiKey.trim())}
                 onClick={() => void handleSave()}
                 className="bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
               >

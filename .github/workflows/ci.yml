@@ -1,106 +1,99 @@
 name: CI
-
 on:
   workflow_dispatch:
-    inputs:
-      privileged_integration:
-        description: Run the separate O7 integration gate
-        type: boolean
-        default: false
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
-  unit:
-    name: Unit & Lint Gates
-    runs-on: ubuntu-latest
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-
-      - name: Set up Python 3.14
-        run: cd backend && uv python install 3.14 && uv sync --frozen
-
-      - name: Backend lint & typecheck
-        run: cd backend && uv run ruff check app tests && uv run mypy app tests
-
-      - name: Disposable backend baseline including honesty and WebSocket tests
-        run: cd backend && uv run --frozen python -m scripts.verify_test
-
-      - name: Set up Node 22
-        uses: actions/setup-node@v4
+      - &checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          persist-credentials: false
+      - &uv
+        uses: astral-sh/setup-uv@v6.5.0
+        with:
+          version: "0.13.13"
+          enable-cache: false
+      - &node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.22.2"
+      - run: bash scripts/ci.sh frontend
 
-      - name: Install frontend dependencies & Playwright
-        run: cd frontend && npm ci && npx playwright install chromium
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *uv
+      - run: bash scripts/ci.sh backend
 
-      - name: Frontend typecheck, lint, build, and Vitest
-        run: cd frontend && npx tsc --noEmit && npm run lint && npm run build && npm test
-
-      - name: Frontend Playwright demo suite
-        run: cd frontend && npx playwright test --project=demo
+  ws-delivery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *uv
+      - *node
+      - run: bash scripts/ci.sh ws-delivery
 
   integration:
-    if: github.event_name == 'workflow_dispatch' && inputs.privileged_integration
-    name: O7 Integration Gate (Real Backend + Worker + Firewall + Docker)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
+      - *uv
+      - *node
+      - run: bash scripts/ci.sh integration
 
-      - name: Install uv & Node 22
-        uses: astral-sh/setup-uv@v5
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+  cli:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *uv
+      - run: bash scripts/ci.sh cli
 
-      - name: Start infrastructure & backend stack
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: aegis
-          REDIS_PASSWORD: devredispassword
-          SERVICE_AUTH_SECRET: ci-internal-service-secret
-        run: |
-          docker compose -f compose.infrastructure.yaml -f compose.backend.yaml up -d --build
-          docker compose -f compose.infrastructure.yaml -f compose.backend.yaml exec -T backend uv run alembic upgrade head
-          docker compose -f compose.infrastructure.yaml -f compose.backend.yaml exec -T backend uv run python scripts/seed_dev.py
+  migrations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *uv
+      - run: bash scripts/ci.sh migrations
 
-      - name: Start local HTTP fixture target on infra_net
-        run: |
-          docker run -d --name e2e-fixture-target --network aegis_infra_net python:3.14-alpine python -m http.server 8080
+  reports:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *uv
+      - run: bash scripts/ci.sh reports
 
-      - name: Run backend integration tests
-        env:
-          DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/aegis
-          REDIS_URL: redis://:devredispassword@127.0.0.1:6379/0
-        run: cd backend && uv sync --frozen && uv run pytest -m integration -v
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *uv
+      - *node
+      - run: bash scripts/ci.sh packages
 
-      - name: Install & start frontend for integration E2E
-        run: |
-          cd frontend && npm ci && npx playwright install chromium
-          VITE_DEMO_MODE=false VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1 VITE_WS_URL=ws://127.0.0.1:8000/api/v1 npm run preview -- --port 5173 --host 127.0.0.1 &
-          sleep 3
-
-      - name: Run Playwright integration suite
-        env:
-          E2E_LIVE_URL: http://127.0.0.1:5173
-          E2E_API_BASE_URL: http://127.0.0.1:8000/api/v1
-          E2E_TARGET_URL: http://e2e-fixture-target:8080
-          E2E_TARGET_CIDR: 172.16.0.0/12
-        run: cd frontend && npx playwright test --project=integration
-
-      - name: Teardown
-        if: always()
-        run: |
-          docker rm -f e2e-fixture-target || true
-          docker compose -f compose.infrastructure.yaml -f compose.backend.yaml down -v
-
+  acceptance:
+    if: always()
+    needs: [frontend, backend, ws-delivery, integration, cli, migrations, reports, packages]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ',') }}
+        run: test "$RESULTS" = success,success,success,success,success,success,success,success

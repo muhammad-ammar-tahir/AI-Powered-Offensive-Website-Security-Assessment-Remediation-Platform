@@ -1,6 +1,7 @@
 import ipaddress
 import uuid
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
@@ -10,8 +11,16 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
-from app.models import Base, Project, ScanArtifact, ScanJob
-from app.models.enums import ProjectStatus, ScanDepth, ScanProfileName, ScanStatus
+from app.models import AuthorizedScope, Base, Project, ScanArtifact, ScanJob, ScanProfile, User
+from app.models.enums import (
+    ProjectStatus,
+    ScanDepth,
+    ScanExecutionMode,
+    ScanProfileName,
+    ScanStatus,
+    UserRole,
+)
+from app.models.scan_job import ScanCleanupTask
 from app.services import worker_supervisor
 from app.services.egress_enforcer import (
     EgressAllowlist,
@@ -20,9 +29,11 @@ from app.services.egress_enforcer import (
     FirewallClient,
     ScopeTarget,
     generate_nftables_ruleset,
+    job_bridge_name,
     record_egress_ruleset_artifact,
     ruleset_sha256,
 )
+from app.services.projects import approved_scope_snapshot, url_fingerprint
 from app.services.worker_supervisor import (
     ContainerSpawnRequest,
     SupervisorService,
@@ -93,27 +104,34 @@ async def egress_db(
             environment="staging",
             status=ProjectStatus.ACTIVE,
         )
+        head = User(email="owner@fixture.invalid", name="Fixture", role=UserRole.HEAD,
+                    password_hash="disabled")
+        session.add(head)
         session.add(project)
         await session.flush()
 
+        scope = AuthorizedScope(
+            project_id=project.id, approved_by=head.id, approved_at=datetime.now(UTC),
+            approved_url_fingerprint=url_fingerprint(project.url), approved=True,
+            domains=["target.example.com"], ports=[443], paths=["/"],
+        )
+        profile = ScanProfile(project_id=project.id)
+        session.add_all([scope, profile])
+        await session.flush()
         job = ScanJob(
+            created_by=head.id, profile_id=profile.id, started_at=datetime.now(UTC),
             project_id=project.id,
             depth=ScanDepth.BLACKBOX,
             profile=ScanProfileName.PASSIVE,
-            status=ScanStatus.QUEUED,
-            stage="queued",
+            status=ScanStatus.RUNNING,
+            execution_mode=ScanExecutionMode.ORCHESTRATION_TEST,
+            stage="running",
             progress=0,
-            scope_snapshot={
-                "project_url": "https://target.example.com",
-                "domains": ["target.example.com"],
-                "cidrs": [],
-                "ports": [443],
-                "paths": ["/"],
-                "allow_private": False,
-                "approved": True,
-            },
+            scope_snapshot=approved_scope_snapshot(project, scope),
         )
         session.add(job)
+        await session.flush()
+        session.add(ScanCleanupTask(job_id=job.id))
         await session.commit()
         yield session, job, session_factory, test_schema
 
@@ -187,13 +205,19 @@ async def test_egress_enforcement_blocks_loopback_and_unapproved_allows_approved
         return 200, None
 
     enforcer = EgressEnforcer(resolver=ok_dns, head_requester=ok_head)
+    monkeypatch.setattr(enforcer, "has_network_coverage", lambda: True)
     mock_fw = MagicMock(spec=FirewallClient)
     mock_fw.apply_rules = AsyncMock(return_value={"status": "applied"})
+    generated = MagicMock(wraps=generate_nftables_ruleset)
+    monkeypatch.setattr(worker_supervisor, "generate_nftables_ruleset", generated)
 
     mock_container = MagicMock()
     mock_container.id = "ctr-egress-001"
     mock_docker = MagicMock()
+    mock_docker.networks.get.return_value.id = "network-id"
     mock_docker.networks.get.return_value.attrs = {
+        "Driver": "bridge",
+        "Options": {"com.docker.network.bridge.name": job_bridge_name(str(job.id))},
         "Labels": {"scan-platform": "offensive-assessment", "scan-job-id": str(job.id)}
     }
     mock_docker.containers.run.return_value = mock_container
@@ -208,7 +232,6 @@ async def test_egress_enforcement_blocks_loopback_and_unapproved_allows_approved
 
     spec = ContainerSpawnRequest(
         job_id=str(job.id),
-        command=["curl", "-sS", "https://93.184.216.34"],
     )
 
     transport = httpx.ASGITransport(app=supervisor_app)
@@ -221,9 +244,11 @@ async def test_egress_enforcement_blocks_loopback_and_unapproved_allows_approved
 
     assert resp.status_code == 201
     body = resp.json()
-    ruleset = body["ruleset"]
+    assert "ruleset" not in body
+    generated.assert_called_once()
+    ruleset = generate_nftables_ruleset(*generated.call_args.args, **generated.call_args.kwargs)
     assert body["ruleset_hash"] == ruleset_sha256(ruleset)
-    mock_fw.apply_rules.assert_awaited_once_with(str(job.id), ruleset)
+    mock_fw.apply_rules.assert_awaited_once_with(str(job.id))
 
     # Persist ruleset artifact to scan_artifacts
     artifact = await record_egress_ruleset_artifact(db, job.id, ruleset)

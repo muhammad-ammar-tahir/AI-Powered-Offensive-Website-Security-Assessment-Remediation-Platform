@@ -9,9 +9,9 @@ nftables/proxy allowlisting at scan execution) remain in their respective servic
 
 import asyncio
 import ipaddress
-import socket
 from collections.abc import Callable
 from typing import Literal
+from urllib.parse import SplitResult, urlsplit
 
 BLOCKED_IPV4_NETS = (
     ipaddress.ip_network("127.0.0.0/8"),
@@ -40,15 +40,8 @@ IPClassification = Literal["blocked", "private", "public"]
 
 
 def default_dns_resolver(hostname: str) -> list[str]:
-    """Resolve hostname to unique IP strings using system DNS."""
-    infos = socket.getaddrinfo(hostname, None, proto=socket.IPPROTO_TCP)
-    ips: list[str] = []
-    for info in infos:
-        sockaddr = info[4]
-        ip_str = str(sockaddr[0])
-        if ip_str not in ips:
-            ips.append(ip_str)
-    return ips
+    """No authorized system resolver is configured for target lookups."""
+    raise OSError("Live DNS policy unavailable")
 
 
 def classify_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> IPClassification:
@@ -128,8 +121,34 @@ def ip_in_cidrs(ip_str: str, cidrs: list[str]) -> bool:
     return False
 
 
+def checked_http_url(url: str, ports: list[int], paths: list[str]) -> SplitResult:
+    """Reject ambiguous targets before host lookup or redirect evaluation."""
+    if any(ord(c) <= 32 or ord(c) == 127 for c in url) or "\\" in url:
+        raise ValueError("Invalid URL")
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme not in {"http", "https"} or not parsed.hostname
+        or parsed.username is not None or parsed.netloc.endswith(":")
+        or "%" in parsed.netloc or parsed.fragment
+    ):
+        raise ValueError("Unsupported URL")
+    port = parsed.port
+    if port is None:
+        port = 443 if parsed.scheme == "https" else 80
+    if port == 0 or port not in ports:
+        raise ValueError("Port outside scope")
+    if not path_matches(parsed.path or "/", paths):
+        raise ValueError("Path outside scope")
+    return parsed
+
+
 def path_matches(request_path: str, allowed_paths: list[str]) -> bool:
     """Check whether request_path matches any configured path prefix."""
+    if (
+        not request_path.startswith("/") or any(c in request_path for c in ("%", ";", "//", "\\"))
+        or any(segment in {".", ".."} for segment in request_path.split("/"))
+    ):
+        return False
     if not allowed_paths:
         return True
     normalized_req = request_path or "/"
@@ -171,7 +190,9 @@ def validate_target(
             return False, f"Target IP {clean_host} is blocked"
         if cls == "private" and not allow_private:
             return False, f"Private target IP {clean_host} not allowed"
-        if allowed_cidrs and not ip_in_cidrs(clean_host, allowed_cidrs):
+        if not domain_matches(clean_host, allowed_domains) and not ip_in_cidrs(
+            clean_host, allowed_cidrs
+        ):
             return False, f"Target IP {clean_host} not in allowed_cidrs"
     except ValueError:
         if not domain_matches(clean_host, allowed_domains):

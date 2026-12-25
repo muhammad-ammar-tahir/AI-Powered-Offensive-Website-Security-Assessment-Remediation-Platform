@@ -1,17 +1,19 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select, tuple_
+from sqlalchemy import func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Project, ProjectMember, ScanEvent, ScanJob, User
+from app.models import ScanEvent, ScanJob, User
 from app.models.enums import (
     ScanDepth,
     ScanExecutionMode,
     ScanProfileName,
     ScanStatus,
-    UserRole,
 )
+from app.models.scan_job import ScanCleanupTask
+from app.security.project_access import visible_project_ids
+from app.services.job_lifecycle_lock import acquire_job_lifecycle_lock
 
 
 class ScanRepository:
@@ -26,7 +28,7 @@ class ScanRepository:
         created_by: uuid.UUID,
         depth: ScanDepth,
         profile: ScanProfileName,
-        execution_mode: ScanExecutionMode = ScanExecutionMode.SIMULATION,
+        execution_mode: ScanExecutionMode,
         modules: list[str] | None = None,
         concurrency: int = 1,
         duration_seconds: int = 60,
@@ -36,6 +38,8 @@ class ScanRepository:
         scope_snapshot: dict[str, object] | None = None,
         config_snapshot: dict[str, object] | None = None,
     ) -> ScanJob:
+        if not isinstance(execution_mode, ScanExecutionMode):
+            raise ValueError("An explicit execution_mode is required")
         job = ScanJob(
             project_id=project_id,
             profile_id=profile_id,
@@ -60,9 +64,86 @@ class ScanRepository:
         return job
 
     @staticmethod
-    async def get_job_by_id(db: AsyncSession, job_id: uuid.UUID) -> ScanJob | None:
-        result = await db.execute(select(ScanJob).where(ScanJob.id == job_id))
+    async def record_heartbeat(
+        db: AsyncSession, job_id: uuid.UUID, worker_id: str, *, container_id: str | None = None
+    ) -> bool:
+        """Accept liveness and container metadata only from the current running owner."""
+        if not worker_id or not worker_id.strip():
+            return False
+        await acquire_job_lifecycle_lock(db, str(job_id), wait=True)
+        now = func.greatest(
+            datetime.now(UTC), ScanJob.updated_at, ScanJob.started_at, ScanJob.last_heartbeat_at
+        )
+        stmt = update(ScanJob).where(
+            ScanJob.id == job_id, ScanJob.worker_id == worker_id,
+            ScanJob.status == ScanStatus.RUNNING, ScanJob.finished_at.is_(None),
+        ).values(last_heartbeat_at=now, updated_at=now)
+        if container_id is not None:
+            stmt = stmt.where(
+                or_(ScanJob.container_id.is_(None), ScanJob.container_id == container_id)
+            ).values(container_id=container_id)
+        return await db.scalar(stmt.returning(ScanJob.id)) is not None
+
+    @staticmethod
+    async def record_fixture_handoff(
+        db: AsyncSession, job_id: uuid.UUID, worker_id: str, fixture_id: str, *, released: bool,
+    ) -> None:
+        """Record a late receipt or verified release without editing the terminal job."""
+        if fixture_id != f"fixture-{job_id}":
+            raise ValueError("Invalid fixture identity")
+        await acquire_job_lifecycle_lock(db, str(job_id), wait=True)
+        owner = select(ScanJob.id).where(
+            ScanJob.id == job_id, ScanJob.worker_id == worker_id,
+            ScanJob.execution_mode == ScanExecutionMode.ORCHESTRATION_TEST,
+            ScanJob.container_id.is_(None),
+        ).exists()
+        now = datetime.now(UTC)
+        stmt = update(ScanCleanupTask).where(
+            ScanCleanupTask.job_id == job_id, owner,
+            ScanCleanupTask.status.in_(("awaiting_terminal", "pending")),
+        ).values(updated_at=now)
+        if released:
+            stmt = stmt.where(ScanCleanupTask.container_id == fixture_id).values(
+                status="completed", completed_at=now, last_error=None, next_attempt_at=None,
+            )
+        else:
+            stmt = stmt.where(ScanCleanupTask.container_id.is_(None)).values(
+                container_id=fixture_id, next_attempt_at=now,
+            )
+        if await db.scalar(stmt.returning(ScanCleanupTask.job_id)) is None:
+            raise ValueError("Unverified fixture ownership")
+
+    @staticmethod
+    async def get_job_by_id(
+        db: AsyncSession, job_id: uuid.UUID, *, for_update: bool = False
+    ) -> ScanJob | None:
+        stmt = select(ScanJob).where(ScanJob.id == job_id)
+        if for_update:
+            await acquire_job_lifecycle_lock(db, str(job_id), wait=True)
+            stmt = stmt.execution_options(populate_existing=True)
+        result = await db.execute(stmt)
         return result.scalar_one_or_none()
+
+    @staticmethod
+    async def active_jobs(db: AsyncSession, project_id: uuid.UUID) -> list[ScanJob]:
+        # Caller holds the project lock until the queued record commits.
+        stmt = select(ScanJob).where(
+            ScanJob.project_id == project_id,
+            ScanJob.status.in_((ScanStatus.QUEUED, ScanStatus.RUNNING)),
+        )
+        return list(await db.scalars(stmt))
+
+    @staticmethod
+    async def cleanup_statuses(
+        db: AsyncSession, ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, tuple[str, int]]:
+        if not ids:
+            return {}
+        rows = await db.execute(
+            select(ScanCleanupTask.job_id, ScanCleanupTask.status, ScanCleanupTask.attempts)
+            .where(ScanCleanupTask.job_id.in_(ids))
+        )
+        return {key: (state, attempts) for key, state, attempts in rows}
 
     @staticmethod
     async def list_by_project(
@@ -78,23 +159,12 @@ class ScanRepository:
 
     @staticmethod
     async def list_for_user(db: AsyncSession, actor: User) -> list[ScanJob]:
-        if actor.role == UserRole.HEAD:
-            stmt = select(ScanJob).order_by(ScanJob.created_at.desc())
-            return list((await db.execute(stmt)).scalars().all())
         stmt = (
             select(ScanJob)
-            .join(Project, Project.id == ScanJob.project_id)
-            .outerjoin(ProjectMember, ProjectMember.project_id == Project.id)
-            .where(
-                or_(
-                    Project.owner_id == actor.id,
-                    ProjectMember.user_id == actor.id,
-                )
-            )
-            .distinct()
+            .where(ScanJob.project_id.in_(visible_project_ids(actor.id)))
             .order_by(ScanJob.created_at.desc())
         )
-        return list((await db.execute(stmt)).scalars().all())
+        return list(await db.scalars(stmt))
 
     @staticmethod
     async def list_events_paginated(

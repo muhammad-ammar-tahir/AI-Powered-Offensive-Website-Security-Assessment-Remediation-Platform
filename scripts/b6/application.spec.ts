@@ -1,9 +1,34 @@
+import { verifyReports } from './reports'
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { preview, type PreviewServer } from 'vite'
 
-const origin = process.env.B6_ORIGIN ?? ''
-if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw Error('Use verify_test --b6')
-const api = origin + '/api/v1'
+const upstream = process.env.B6_ORIGIN ?? ''
+if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(upstream)) throw Error('Use verify_test --b6')
+let origin: string
+let api: string
+let server: PreviewServer | undefined
+
+test.beforeAll(async () => {
+  server = await preview({
+    configFile: false,
+    preview: {
+      host: '127.0.0.1',
+      port: 0,
+      strictPort: true,
+      proxy: { '/api/': { target: upstream, ws: true } },
+    },
+  })
+  const address = server.httpServer.address()
+  if (!address || typeof address === 'string') throw Error('Missing preview port')
+  origin = 'http://127.0.0.1:' + address.port
+  api = origin + '/api/v1'
+})
+
+test.afterAll(async () => {
+  await server?.close()
+})
+
 const record = (step: string) => appendFileSync('checks', step + '\n')
 const settings = {
   depth: 'blackbox',
@@ -16,7 +41,7 @@ const settings = {
 
 test.afterEach(() => {
   for (const error of test.info().errors) {
-    const line = error.stack?.match(/application\.spec\.ts:(\d+)/)?.[1]
+    const line = error.stack?.match(/(?:application\.spec|reports)\.ts:(\d+)/)?.[1]
     if (line) record('FAIL browser assertion line ' + line)
   }
 })
@@ -43,7 +68,11 @@ async function logout(page: Page, path: string) {
   record('PASS logout 401 and protected redirect')
 }
 
-test('B6 local dashboard and API retain one project across API restart', async ({ browser }) => {
+const journey = process.env.R5_CLI
+  ? 'R5 private reports'
+  : 'B6 local dashboard and API retain one project across API restart'
+test(journey, async ({ browser }) => {
+  if (process.env.R5_CLI) return verifyReports(browser, origin, upstream, login, record)
   let blocked = 0
   async function session() {
     const page = await browser.newPage({ serviceWorkers: 'block' })
@@ -70,6 +99,58 @@ test('B6 local dashboard and API retain one project across API restart', async (
   }
   const head = await session()
   await login(head, 'head')
+  const badge = 'Pipeline test — no security coverage'
+  const jobs = await head.request.get(api + '/scans')
+  expect(jobs.status()).toBe(200)
+  const { items } = await jobs.json()
+  expect(items).toHaveLength(1)
+  const jobId: string = items[0].id
+  expect(jobId).toMatch(/^[a-f0-9-]{36}$/)
+  const jobPath = '/scans/' + jobId
+
+  async function pipelineHistory() {
+    const counts = await head.request.get(api + '/dashboard/summary')
+    expect(counts.status()).toBe(200)
+    expect(await counts.json()).toMatchObject({
+      real_completed_scans: 0,
+      orchestration_test_completed_scans: 1,
+      simulation_completed_scans: 0,
+    })
+    await expect(
+      head.getByText('0 queued · 0 real completed · 1 pipeline test · 0 simulations'),
+    ).toBeVisible()
+    const card = head.locator('a[href="' + jobPath + '"]')
+    await expect(card.getByText(badge, { exact: true })).toBeVisible()
+    await card.click()
+    await expect(head).toHaveURL(origin + jobPath)
+    for (const refresh of [false, true]) {
+      if (refresh) await head.reload()
+      await expect(head.getByText(badge, { exact: true })).toBeVisible()
+      await expect(
+        head.getByText(
+          'Local pipeline test completed with a fake supervisor. No security assessment was performed.',
+          { exact: true },
+        ),
+      ).toBeVisible()
+      await expect(head.getByText('Cleanup completed', { exact: true })).toBeVisible()
+      const detail = await head.request.get(api + jobPath)
+      expect(detail.status()).toBe(200)
+      expect((await detail.json()).job).toMatchObject({
+        id: jobId,
+        execution_mode: 'orchestration_test',
+        status: 'completed',
+        cleanup_status: 'completed',
+        dispatch_attempts: 0,
+        result_summary: {
+          execution_path: 'fake_supervisor',
+          coverage: 'unavailable',
+          is_security_assessment: false,
+        },
+      })
+    }
+    record('PASS O8 head dashboard exclusion badge completion cleanup and reload')
+  }
+  await pipelineHistory()
   await head.goto(origin + '/projects/new/details')
   await head.getByLabel('Project Name').fill('B6 fixture')
   await head.getByLabel('Target URL').fill('https://project.invalid')
@@ -100,7 +181,9 @@ test('B6 local dashboard and API retain one project across API restart', async (
   for (const label of ['Max Concurrency', 'Max Duration', 'Rate Limit'])
     await head.getByLabel('Increase ' + label).click()
   await next.click()
-  const approve = head.getByRole('button', { name: /approve scope & create project/i })
+  const approve = head.getByRole('button', {
+    name: /approve scope & create project/i,
+  })
   await expect(approve).toBeEnabled()
   await approve.click()
   await expect(head).toHaveURL(origin + path)
@@ -128,6 +211,17 @@ test('B6 local dashboard and API retain one project across API restart', async (
   const dev = await session()
   await login(dev, 'developer')
   async function denied() {
+    const list = await dev.request.get(api + '/scans')
+    expect(list.status()).toBe(200)
+    expect((await list.json()).items).toEqual([])
+    const summary = await dev.request.get(api + '/dashboard/summary')
+    expect(summary.status()).toBe(200)
+    expect((await summary.json()).orchestration_test_completed_scans).toBe(0)
+    expect((await dev.request.get(api + jobPath)).status()).toBe(403)
+    await dev.goto(origin + jobPath)
+    await expect(dev.getByText('Unable to load scan job', { exact: true })).toBeVisible()
+    await expect(dev.getByText(badge)).toHaveCount(0)
+    record('PASS O8 unrelated developer hidden and 403')
     await dev.goto(origin + path)
     await expect(dev.getByText('Project not found', { exact: true })).toBeVisible()
     await expect(dev.getByText('B6 fixture')).toHaveCount(0)
@@ -143,6 +237,8 @@ test('B6 local dashboard and API retain one project across API restart', async (
   await expect.poll(() => existsSync('ready'), { timeout: 35000 }).toBe(true)
   expect(await verifyProject()).toEqual(saved)
   await denied()
+  await head.goto(origin + '/dashboard')
+  await pipelineHistory()
   await head.goto(origin + '/audit-logs')
   const logs = await head.request.get(api + '/audit-logs?project_id=' + id)
   expect(logs.status()).toBe(200)
@@ -157,10 +253,22 @@ test('B6 local dashboard and API retain one project across API restart', async (
   }
   record('PASS audit history')
   expect((await head.request.get(api + '/findings')).status()).toBe(404)
+  const scoped = api + path + '/findings'
+  const findings = await head.request.get(scoped)
+  expect(findings.status()).toBe(200)
+  expect(await findings.json()).toEqual([])
+  expect((await dev.request.get(scoped)).status()).toBe(403)
+  // The list now exists. Exercise a scoped outage separately from a real empty response.
+  await head.route(scoped + '?*', (route) => route.fulfill({ status: 404, json: {} }))
+  const unavailable = head.waitForResponse((r) => r.url().startsWith(scoped + '?'))
   await head.goto(origin + '/findings?projectId=' + id)
-  await expect(head.getByText('Findings unavailable', { exact: true })).toBeVisible()
-  await expect(head.getByText(/0 open|0 Critical|No findings match/i)).toHaveCount(0)
-  record('PASS findings unavailable 404')
+  expect((await unavailable).status()).toBe(404)
+  await expect(head.getByRole('alert').filter({ hasText: 'Data unavailable.' })).toBeVisible()
+  await expect(head.getByText(/0 open|0 Critical|No findings match|0 of 0 findings/i)).toHaveCount(0)
+  await head.unroute(scoped + '?*')
+  await head.getByRole('button', { name: 'Retry', exact: true }).click()
+  await expect(head.getByText('0 of 0 findings', { exact: true })).toBeVisible()
+  record('PASS scoped findings 200 and 403 with simulated 404 and recovery')
   await logout(head, path)
   await logout(dev, path)
   expect(blocked).toBe(0)

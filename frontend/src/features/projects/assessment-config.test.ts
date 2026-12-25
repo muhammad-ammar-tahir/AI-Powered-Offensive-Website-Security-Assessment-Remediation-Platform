@@ -97,13 +97,11 @@ describe('Assessment configuration persistence & scan launch payload', () => {
       }),
     )
 
-    expect(putMock).toHaveBeenCalledWith(
-      `/projects/${createdProject.id}/scan-config`,
-      config,
-    )
+    expect(putMock).toHaveBeenCalledWith(`/projects/${createdProject.id}/scan-config`, config)
 
     const scanJob = await scansService.start({
       projectId: createdProject.id,
+      acknowledgeRisk: true,
       assessmentConfig: parsed.data,
     })
 
@@ -115,6 +113,24 @@ describe('Assessment configuration persistence & scan launch payload', () => {
     )
     expect(scanJob.depth).toBe('deep')
     expect(scanJob.profile).toBe('active')
+  })
+
+  it.each([
+    ['deep', 'passive'],
+    ['blackbox', 'active'],
+  ] as const)('requires explicit consent for %s / %s without posting', async (depth, profile) => {
+    const assessmentConfig = {
+      depth,
+      profile,
+      modules: ['httpx'],
+      concurrency: 2,
+      durationSeconds: 600,
+      rateLimit: 10,
+    }
+    await expect(
+      scansService.start({ projectId: 'fixture', assessmentConfig }),
+    ).rejects.toMatchObject({ status: 422 })
+    expect(apiClient.post).not.toHaveBeenCalled()
   })
 
   it('rejects invalid AssessmentConfigSchema payloads', () => {

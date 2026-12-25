@@ -13,6 +13,7 @@ settings = get_settings()
 async_engine = create_async_engine(
     settings.DATABASE_URL,
     pool_pre_ping=True,
+    hide_parameters=True,
 )
 
 AsyncSessionLocal = async_sessionmaker(

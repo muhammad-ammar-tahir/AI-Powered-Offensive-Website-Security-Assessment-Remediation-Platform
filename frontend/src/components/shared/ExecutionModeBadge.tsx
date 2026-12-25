@@ -11,7 +11,7 @@ const MODE_CONFIG: Record<ScanExecutionMode, { label: string; className: string 
     className: 'border-[#fbbf24]/40 bg-[#fbbf24]/15 text-[#fbbf24]',
   },
   simulation: {
-    label: 'Simulation — no real testing',
+    label: 'Simulation — no real testing · coverage unavailable',
     className: 'border-[#fbbf24]/40 bg-[#fbbf24]/15 text-[#fbbf24]',
   },
   real: {

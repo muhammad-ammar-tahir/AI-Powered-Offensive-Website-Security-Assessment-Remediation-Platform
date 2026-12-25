@@ -31,9 +31,23 @@ def job_lifecycle_lock_key(job_id: str) -> int:
 async def acquire_job_lifecycle_lock(
     db: AsyncSession,
     job_id: str,
+    *,
+    wait: bool = False,
 ) -> None:
-    # Caller must retain the transaction until work finishes.
+    """Serialize one job's decisions until transaction end (including rollback).
+
+    Runtime writers wait before job and cleanup writes, then recheck ownership
+    and state. Commit before supervisor calls. Probes use the fail-fast default.
+    """
+
     key = job_lifecycle_lock_key(job_id)
+
+    if wait:
+        await db.execute(
+            text("SELECT pg_advisory_xact_lock(CAST(:lock_key AS bigint))"),
+            {"lock_key": key},
+        )
+        return
 
     acquired = (
         await db.execute(

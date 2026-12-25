@@ -32,7 +32,7 @@ def _set_auth_cookies(
     remember: bool,
 ) -> None:
     settings = get_settings()
-    is_prod = settings.APP_ENV.lower() == "production"
+    is_prod = settings.APP_ENV not in {"development", "test"}
     max_age = settings.SESSION_MAX_AGE_SECONDS if remember else None
 
     response.set_cookie(
@@ -70,7 +70,7 @@ async def login(
 ) -> UserResponse:
     """Authenticate user by email/password and issue session + session-bound CSRF cookies."""
     normalized_email = payload.email.strip().lower()
-    check_login_rate_limit(request, normalized_email)
+    await check_login_rate_limit(request, normalized_email)
 
     client_ip = get_client_ip(request)
     user_agent = request.headers.get("user-agent", "")
@@ -79,19 +79,24 @@ async def login(
         await db.execute(select(User).where(User.email == normalized_email))
     ).scalar_one_or_none()
 
-    password_ok = (
-        await password_verify_async(payload.password, user.password_hash)
-        if user is not None and user.is_active
-        else False
-    )
+    try:
+        password_ok = (
+            await password_verify_async(payload.password, user.password_hash)
+            if user is not None and user.is_active
+            else False
+        )
+    except HTTPException as exc:
+        if exc.status_code != 400:
+            raise
+        password_ok = False
     if user is None or not user.is_active or not password_ok:
-        record_login_failure(request, normalized_email)
+        await record_login_failure(request, normalized_email)
         await AuditService.record(
             db,
             actor_id=user.id if user is not None else None,
-            actor_email=normalized_email,
+            actor_email="withheld",
             action="auth.login",
-            target=normalized_email,
+            target=str(user.id) if user else "unknown",
             ip=client_ip,
             result=AuditResult.FAILURE,
             details={"user_agent": user_agent},

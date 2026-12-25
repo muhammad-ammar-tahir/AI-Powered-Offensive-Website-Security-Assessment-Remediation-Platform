@@ -36,7 +36,7 @@ export function AssignFindingDialog({ finding, open, onOpenChange }: AssignFindi
     if (!finding || !trimmedAssignee) return
     setSubmitting(true)
     try {
-      await findingsService.assign(finding.id, trimmedAssignee)
+      await findingsService.assign(finding.projectId, finding.id, trimmedAssignee)
       await queryClient.invalidateQueries({ queryKey: queryKeys.findings.all })
       toast.success(`Assigned ${finding.id} to ${trimmedAssignee}`)
       setConfirmOpen(false)

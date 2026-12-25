@@ -1,19 +1,58 @@
-# Contributing & Verification Gates
+# Contributing and verification
 
-## Phase 01 disposable verification
+Use the [developer setup](docs/dev-setup.md) for development settings and the
+[operator guide](docs/operator-guide.md) for the compiled stack. Historical
+commands in [progress](docs/progress.md) describe individual revisions.
+Keep test inputs synthetic, providers mocked and network testing disabled.
 
-From `backend/`, use `uv run --frozen python -m scripts.verify_test --preflight`
-for configuration checks alone. Use `uv run --frozen python -m scripts.verify_test`
-for the same checks followed by the disposable backend baseline. The latter
-requires a local Docker socket, Compose v2 with `--wait`, and free loopback ports
-55432 and 56379. Stop on an occupied port. Leave existing services alone.
+## Check the guides offline
 
-The runner renders `tests/test.env.example` into private temporary storage.
-It does not replace `.env.test`. It starts only PostgreSQL and Redis under
-a random project name with tmpfs storage, migrates to head, checks identity
-and logical databases, runs the Celery health task and then the unit, honesty
-and WebSocket tests. It reports counts and test identifiers without raw logs.
-Unexpected skips fail this baseline. The teardown targets only that project.
+From **the repository root**, with Git, Bash, cached Python dependencies,
+the installed frontend dependencies, Playwright Chromium and Docker Compose
+v2 available, run the following. No running application or daemon is needed.
+
+```bash
+bash scripts/verify-operator.sh
+```
+
+Expect CLI help and dashboard URL checks, stopped-stack status 5, CLI tests,
+configuration and readiness checks, collection, parser fixtures and a Chromium
+print check with zero requests. The script uses temporary source copies and
+generated credentials, renders Compose, and substitutes an empty container list.
+It never starts or stops an installation. It uses the existing frontend
+dependency directory for the offline preview. The source setup is temporary
+pending L6. At L6, verify the delivered artifact on a clean host and update
+the README, operator guide and CLI installation examples together.
+
+## Guarded test configuration
+
+From **backend/** after the locked sync, choose either check. These commands
+do not launch services.
+
+```bash
+.venv/bin/python -m scripts.verify_test --b1 --preflight
+.venv/bin/python -m scripts.verify_test --o7 --preflight
+```
+
+The first checks development Compose rendering, startup settings and mocked
+outages. The second classifies collected tests. Collection is not execution.
+The runner renders `tests/test.env.example` into a private temporary file,
+sets `AEGIS_TEST_ENV_FILE` and generates an independent signing key.
+`tests/conftest.py` validates guarded destinations before application imports.
+Preserve existing `.env.test` files. Reject development URLs and missing files.
+
+| Setting | Required test value |
+| --- | --- |
+| APP_ENV | test |
+| DATABASE_URL | PostgreSQL via psycopg, security_test on aegis_test at 127.0.0.1:55432 |
+| REDIS_URL | Authenticated 127.0.0.1:56379 database 0 |
+| CELERY_BROKER_URL and CELERY_RESULT_BACKEND | Same Redis, databases 1 and 2 respectively |
+| SERVICE_AUTH_SECRET | Generated 64 lowercase hex characters |
+
+The service jobs require the local Docker socket, Compose v2 with `--wait`
+and free guarded ports. Each creates PostgreSQL and Redis under a random
+project name and uses tmpfs. Teardown targets only that project. Never run
+unfiltered integration discovery as a service test command.
 
 If interrupted before teardown, use the exact printed project name and same
 local Docker socket. From `backend/`, replace the placeholder below only after
@@ -25,44 +64,57 @@ POSTGRES_PASSWORD=unused REDIS_PASSWORD=unused docker compose --env-file /dev/nu
   -p '<printed-aegis_test_project>' -f tests/compose.test.yaml down --timeout 10
 ```
 
-The O7 privileged integration job requires explicit workflow dispatch.
-A successful Phase 01 baseline does not satisfy the O7 release gate.
+## P5 repeatable CI and O7 integration gate
 
-## O7 Release Gate (Required Before Merge)
+The workflow runs each job separately on Linux. Use uv 0.13.13 with
+Python 3.14.10, Node 24.22.2, npm,
+Docker Compose v2 and Poppler (pdftotext and pdftoppm). Installation needs
+access to the locked dependencies, test images and Playwright Chromium.
+For a local replay from **the repository root**, first check the cached
+PostgreSQL 16 Alpine and Redis 7 Alpine images, uv cache, installed Chromium,
+and frontend/node_modules. Compose can attempt an image pull if missing.
 
-All unit **and** integration gates must pass before merging:
-
-### 1. Backend Unit, Lint & Typecheck
 ```bash
-cd backend
-uv run ruff check app tests
-uv run mypy app tests
-uv run --frozen python -m scripts.verify_test
+bash scripts/ci.sh all --cached
 ```
 
-### 2. Backend Integration Gate (Real Postgres, Redis, Celery Worker, Docker, nftables)
-```bash
-cd backend
-uv run pytest -m integration -v
-```
-> Requires Docker daemon access (`docker` group or root) and `nft` for real container/egress tests.
+Expect one PASS per required job. The runner stops at the first failure.
+This mode compares installed versions and integrity metadata against package-lock.json. It does
+not rehash the installed tree. Hosted tests always run npm ci where required.
 
-### 3. Frontend Unit, Build & Demo E2E
-```bash
-cd frontend
-npx tsc --noEmit
-npm run lint
-npm run build
-npm test
-npx playwright test --project=demo
-```
+Each job copies tracked and non-ignored source files into a private temporary
+directory. Include new source files in the reviewed change before expecting
+the hosted checkout to match. Jobs start with an allowlisted environment,
+private config directory and no inherited API keys or deployment tokens.
+Database jobs use the Phase 01 generator, a unique Compose project and tmpfs.
+Local jobs run sequentially. After teardown the next job allows up to 65 seconds
+for the guarded ports to become free. Occupied ports block the job.
 
-### 4. Frontend Real-Backend Integration E2E (O7)
-With Postgres, Redis, backend (`:8000`), Celery worker, supervisor, firewall, and frontend (`:5173`) running:
-```bash
-cd frontend
-E2E_LIVE_URL=http://127.0.0.1:5173 \
-E2E_API_BASE_URL=http://127.0.0.1:8000/api/v1 \
-npx playwright test --project=integration
-```
+| Required job | Gate |
+| --- | --- |
+| frontend | Typecheck, lint, Vitest, production builds before mock-api and demo previews on 4174 and 4173 |
+| backend | Ruff, mypy, guarded collection and unit tests |
+| ws-delivery | Two socket fixture builds and loopback previews |
+| integration | Readiness, Celery health, both top-level pytest modules, B6 local API browser and restart |
+| cli | Lint, pytest, wheel installed with locked runtime dependencies, unconfigured doctor and status |
+| migrations | Fresh, previous-revision, repeat upgrade and disposable rollback via --b2 |
+| reports | R2 offline exports, queue and access tests, PDF text and raster checks |
+| packages | Synthetic canary and sample login checks on both wheels and the compiled release dashboard |
 
+The workflow's `acceptance` job requires all eight successes. The package job
+blocks open high and critical risks in the [risk register](docs/P6_RISKS.csv). No publishing
+step runs. `backend/scripts/verify_test.py` requires both test_scan_honesty.py
+and test_ws_delivery.py, classifies integration aliases and refuses collection
+skips. The Playwright checker
+requires the configured projects to be nonempty and checks executed counts.
+Live orchestration is discovery-only. B6 uses an independent synthetic
+fixture. The CI runner does not print raw browser errors or upload traces.
+
+### Separate release evidence
+
+The host checks remain required for release. The offline jobs cannot certify
+`test_egress_real.py` (host nftables changes), `test_worker_supervisor_real.py`
+(real job container and bridge), or the Playwright `integration` project
+(live orchestration requiring unsupported network policy). CI inventories
+these checks without starting them. Never substitute a demo result for host
+verification. See `docs/progress.md` for the last measured inventory.

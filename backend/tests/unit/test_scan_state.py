@@ -3,6 +3,8 @@ import json
 import os
 import uuid
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
@@ -18,6 +20,7 @@ from app.models.enums import (
     ScanProfileName,
     ScanStatus,
 )
+from app.repositories.scans import ScanRepository
 from app.services.scan_state import (
     InvalidTransitionError,
     emit_scan_log,
@@ -149,8 +152,8 @@ async def test_valid_transitions_and_events_and_envelopes(
 
     # Verify scan_events rows persisted for job1 with event_id
     events = (
-        await db.execute(select(ScanEvent).where(ScanEvent.job_id == job1.id))
-    ).scalars().all()
+        (await db.execute(select(ScanEvent).where(ScanEvent.job_id == job1.id))).scalars().all()
+    )
     assert len(events) == 3
     assert all(ev.event_id is not None for ev in events)
 
@@ -230,7 +233,9 @@ async def test_redis_pubsub_channel_receives_envelope(
 
 
 @pytest.mark.asyncio
-async def test_racing_claims_and_terminal_writes(scan_state_db: tuple[AsyncSession, Project]) -> None:
+async def test_racing_claims_and_terminal_writes(
+    scan_state_db: tuple[AsyncSession, Project],
+) -> None:
     db, project = scan_state_db
     job = await _new_job(db, project.id)
     schema = await db.scalar(text("SELECT current_schema()"))
@@ -254,8 +259,12 @@ async def test_racing_claims_and_terminal_writes(scan_state_db: tuple[AsyncSessi
                 await barrier.wait()
                 try:
                     await transition(
-                        session, row, target, expected_state=row.status,
-                        worker_id=row.worker_id or claimant, publisher=capture,
+                        session,
+                        row,
+                        target,
+                        expected_state=row.status,
+                        worker_id=row.worker_id or claimant,
+                        publisher=capture,
                     )
                 except InvalidTransitionError:
                     await session.rollback()
@@ -315,7 +324,9 @@ async def test_savepoints_and_outer_rollback(scan_state_db: tuple[AsyncSession, 
     assert await db.scalar(select(ScanEvent.id).where(ScanEvent.job_id == key)) is None
     await transition(db, job, ScanStatus.RUNNING, publisher=capture)
     nested = await db.begin_nested()
-    await emit_scan_log(db, key, scanner="fixture", level="info", message="discard", publisher=capture)
+    await emit_scan_log(
+        db, key, scanner="fixture", level="info", message="discard", publisher=capture
+    )
     await nested.rollback()
     async with db.begin_nested():
         kept = await emit_scan_log(
@@ -360,3 +371,56 @@ async def test_immutable_mode(scan_state_db: tuple[AsyncSession, Project]) -> No
     await db.rollback()
     await db.refresh(job)
     assert job.execution_mode == ScanExecutionMode.SIMULATION
+
+
+@pytest.mark.asyncio
+async def test_late_updates_and_stale_reconciliation(
+    scan_state_db: tuple[AsyncSession, Project],
+) -> None:
+    db, project = scan_state_db
+    job = await _new_job(db, project.id)
+    key = job.id
+    publish = AsyncMock()
+    await transition(db, job, ScanStatus.RUNNING, worker_id="owner", publisher=publish)
+    await db.commit()
+    await flush_published_events(db)
+    first = job.last_heartbeat_at
+    assert first is not None
+    cutoff = datetime.now(UTC)
+    assert not await ScanRepository.record_heartbeat(db, key, "other", container_id="bad")
+    assert await ScanRepository.record_heartbeat(db, key, "owner", container_id="fixture")
+    assert not await ScanRepository.record_heartbeat(db, key, "owner", container_id="other")
+    with pytest.raises(InvalidTransitionError):
+        await transition(db, job, ScanStatus.FAILED, stale_before=cutoff, publisher=publish)
+    await db.refresh(job)
+    assert job.last_heartbeat_at and job.last_heartbeat_at >= cutoff >= first
+    heartbeat = job.last_heartbeat_at
+    await transition(db, job, ScanStatus.COMPLETED, worker_id="owner", publisher=publish)
+    await db.commit()
+    await flush_published_events(db)
+    finished = job.finished_at
+    assert finished and finished >= heartbeat
+    assert not await ScanRepository.record_heartbeat(db, key, "owner", container_id="late")
+    assert not await ScanRepository.record_heartbeat(db, key, "owner")
+    with pytest.raises(InvalidTransitionError):
+        await emit_scan_log(
+            db,
+            key,
+            worker_id="owner",
+            scanner="fixture",
+            level="info",
+            message="late",
+            publisher=publish,
+        )
+    await db.commit()
+    await flush_published_events(db)
+    assert publish.await_count == 2
+    with pytest.raises(ValueError, match="guarded"):
+        job.container_id = "late"
+        await db.flush()
+    await db.rollback()
+    await db.refresh(job)
+    assert job.container_id == "fixture"
+    assert job.last_heartbeat_at == heartbeat
+    assert job.updated_at == job.finished_at == finished
+    assert job.progress == 100 and job.status == ScanStatus.COMPLETED

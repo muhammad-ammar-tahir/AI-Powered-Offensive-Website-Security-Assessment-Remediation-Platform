@@ -29,6 +29,13 @@ function isWebSocketScanEvent(value: unknown): value is WebSocketScanEvent {
   )
 }
 
+function detachListeners(socket: WebSocket) {
+  socket.onopen = null
+  socket.onmessage = null
+  socket.onclose = null
+  socket.onerror = null
+}
+
 function buildWsUrl(baseWsUrl: string, path: string): string {
   const cleanBase = baseWsUrl.replace(/\/$/, '')
   if (!path) return cleanBase
@@ -44,7 +51,9 @@ export function useWebSocket({
   onEnvelope,
   onReconnect,
 }: UseWebSocketOptions = {}) {
-  const baseWsUrl = import.meta.env.VITE_WS_URL?.trim() ?? ''
+  const baseWsUrl = import.meta.env.VITE_RELEASE === 'true'
+    ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`
+    : import.meta.env.VITE_WS_URL?.trim() ?? ''
   const [status, setStatus] = useState<WebSocketConnectionStatus>('idle')
   const [reconnectAttempt, setReconnectAttempt] = useState(0)
   const [latestEvent, setLatestEvent] = useState<ScanEvent | null>(null)
@@ -137,6 +146,7 @@ export function useWebSocket({
       }
 
       socket.onclose = (event) => {
+        detachListeners(connection)
         if (cancelled) return
         setStatus('disconnected')
         // Do not reconnect on authentication/authorization failures (4401/4403/1008)
@@ -161,7 +171,10 @@ export function useWebSocket({
     return () => {
       cancelled = true
       clearTimer()
-      socket?.close()
+      if (socket) {
+        detachListeners(socket)
+        socket.close()
+      }
       if (import.meta.env.VITE_WS_DEBUG === 'true') delete window.__wsState
     }
   }, [baseWsUrl, enabled, path, connectNonce])

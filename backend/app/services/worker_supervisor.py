@@ -1,4 +1,4 @@
-import contextlib
+import logging
 import secrets
 import uuid
 from typing import Annotated, Any
@@ -6,14 +6,16 @@ from typing import Annotated, Any
 import docker
 import httpx
 from docker.errors import NotFound as DockerNotFound
-from fastapi import Depends, FastAPI, Header, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
+from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.session import AsyncSessionLocal
 from app.models import ScanJob
-from app.models.enums import ScanStatus
+from app.models.enums import ScanExecutionMode, ScanStatus
+from app.models.scan_job import ScanCleanupTask
 from app.services.egress_enforcer import (
     EgressEnforcer,
     EgressPolicyError,
@@ -24,13 +26,14 @@ from app.services.egress_enforcer import (
     job_network_name,
     ruleset_sha256,
 )
+from app.services.projects import job_denial_reason
 
 DEFAULT_MEM_LIMIT = "512m"
 DEFAULT_CPU_QUOTA = 100_000
 DEFAULT_CPU_PERIOD = 100_000
 DEFAULT_PIDS_LIMIT = 100
 NON_ROOT_USER = "10001:10001"
-ALLOWED_JOB_STATES = frozenset({ScanStatus.QUEUED, ScanStatus.RUNNING})
+logger = logging.getLogger(__name__)
 
 
 class SupervisorPolicyError(Exception):
@@ -42,20 +45,22 @@ class SupervisorPolicyError(Exception):
 
 
 class ContainerSpawnRequest(BaseModel):
-    """Caller request contains ONLY job_id and non-authoritative hints.
-
-    Security-sensitive fields (image, user, privileged, cap_add, network_mode, binds)
-    are forbidden from the request schema and controlled solely by the supervisor.
-    """
+    """Only the job identity crosses the supervisor boundary."""
 
     model_config = ConfigDict(extra="forbid")
 
-    job_id: str = Field(min_length=1, max_length=128)
-    command: list[str] = Field(default_factory=list)
-    module: str | None = Field(default=None, max_length=64)
+    job_id: str
+
+    @field_validator("job_id")
+    @classmethod
+    def canonical_job_id(cls, value: str) -> str:
+        if str(uuid.UUID(value)) != value or not uuid.UUID(value).int:
+            raise ValueError("Expected canonical job UUID")
+        return value
 
 
 def _require_service_auth(
+    request: Request,
     x_service_token: Annotated[str | None, Header(alias="X-Service-Token")] = None,
 ) -> None:
     if not x_service_token:
@@ -65,7 +70,8 @@ def _require_service_auth(
         )
     expected = get_settings().SERVICE_AUTH_SECRET
     if (
-        len(x_service_token) != 64
+        len(request.headers.getlist("X-Service-Token")) != 1
+        or len(x_service_token) != 64
         or not x_service_token.isascii()
         or not secrets.compare_digest(x_service_token, expected)
     ):
@@ -73,6 +79,10 @@ def _require_service_auth(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid service token",
         )
+    allowed = {"job_id"} if request.method == "DELETE" else set()
+    if any(key not in allowed or len(request.query_params.getlist(key)) != 1
+           for key in request.query_params):
+        raise HTTPException(status_code=422, detail="Unexpected supervisor parameters")
 
 
 class SupervisorService:
@@ -95,6 +105,12 @@ class SupervisorService:
             self._docker_client = docker.from_env()
         return self._docker_client
 
+    @staticmethod
+    async def _require_current_scope(db: AsyncSession, job: ScanJob) -> None:
+        reason = await job_denial_reason(db, job)
+        if reason:
+            raise EgressPolicyError(f"Authorization revoked: {reason}")
+
     async def _load_authoritative_job_and_scope(self, job_id: str) -> tuple[ScopeTarget, str]:
         try:
             parsed_job_id = uuid.UUID(job_id)
@@ -108,21 +124,29 @@ class SupervisorService:
             ).scalar_one_or_none()
             if job is None:
                 raise EgressPolicyError(f"ScanJob {job_id} not found")
-            if job.status not in ALLOWED_JOB_STATES:
+            if job.status != ScanStatus.RUNNING:
                 raise SupervisorPolicyError(
                     [f"ScanJob {job_id} is in state '{job.status.value}', cannot spawn container"]
                 )
+            if job.execution_mode != ScanExecutionMode.ORCHESTRATION_TEST:
+                raise SupervisorPolicyError(["Unsupported execution mode"])
+            cleanup = await db.get(ScanCleanupTask, parsed_job_id)
+            if cleanup is None or cleanup.status != "awaiting_terminal":
+                raise SupervisorPolicyError(["Missing active cleanup obligation"])
             snapshot = job.scope_snapshot
             if not snapshot or not snapshot.get("approved"):
                 raise EgressPolicyError(
                     f"ScanJob {job_id} lacks an approved scope_snapshot"
                 )
             config_snapshot = job.config_snapshot or {}
-            image = str(config_snapshot.get("image") or settings.DEFAULT_SCANNER_IMAGE)
+            if {"command", "image", "mounts", "binds", "privileged"} & config_snapshot.keys():
+                raise SupervisorPolicyError(["Container overrides are forbidden"])
+            image = settings.DEFAULT_SCANNER_IMAGE
             if image not in settings.allowed_scanner_images_set:
                 raise SupervisorPolicyError(
                     [f"Scanner image '{image}' is not in ALLOWED_SCANNER_IMAGES"]
                 )
+            await self._require_current_scope(db, job)
             return ScopeTarget.model_validate(snapshot), image
 
     def _run_container(
@@ -180,9 +204,24 @@ class SupervisorService:
                 ["Network ownership validation failed"]
             )
 
+    async def _record_incomplete_spawn(self, job_id: str, stage: str) -> None:
+        """Preserve discovery by job without reopening terminal cleanup."""
+        logger.warning("Supervisor spawn incomplete job=%s stage=%s", job_id, stage)
+        try:
+            async with self._session_factory() as db:
+                task = await db.get(ScanCleanupTask, uuid.UUID(job_id), with_for_update=True)
+                if task is not None and task.status == "awaiting_terminal":
+                    task.last_error = f"Supervisor spawn incomplete at {stage}"
+                    await db.commit()
+        except Exception:
+            # The claim transaction already recorded the obligation.
+            logger.warning("Cleanup diagnostic unavailable job=%s", job_id)
+
     async def spawn_for_job(self, spec: ContainerSpawnRequest) -> dict[str, str]:
         """Validate job + scope from DB, apply egress rules, and launch hardened container."""
         scope, image = await self._load_authoritative_job_and_scope(spec.job_id)
+        if self._egress_enforcer.has_network_coverage() is not True:
+            raise EgressPolicyError("Network execution unavailable: URL policy coverage unproven")
         allowlist = await self._egress_enforcer.resolve_and_validate(scope)
         bridge_name = job_bridge_name(spec.job_id)
         network_name = job_network_name(spec.job_id)
@@ -194,15 +233,19 @@ class SupervisorService:
         )
 
         client = self._get_client()
+        if getattr(client, "networks", None) is None:
+            raise EgressPolicyError("Network isolation unavailable")
+
+        # The running claim already owns a durable cleanup task. A lost Docker
+        # reply must leave it discoverable by job labels even without an ID.
         created_network = False
-        if hasattr(client, "networks"):
+        stage = "network"
+        try:
             try:
                 network = client.networks.get(network_name)
-                self._validate_network_ownership(
-                    network, spec.job_id
-                )
             except DockerNotFound:
-                client.networks.create(
+                stage = "network_create"
+                network = client.networks.create(
                     network_name,
                     driver="bridge",
                     options={"com.docker.network.bridge.name": bridge_name},
@@ -213,29 +256,44 @@ class SupervisorService:
                 )
                 created_network = True
 
-        # Fail closed: if firewall rules cannot be applied, abort before launching container
-        try:
-            await self._firewall_client.apply_rules(spec.job_id, ruleset)
-        except Exception as exc:
-            if created_network and hasattr(client, "networks"):
-                with contextlib.suppress(Exception):
-                    client.networks.get(network_name).remove()
-            raise EgressPolicyError(
-                f"Fail-closed: firewall rules could not be applied: {exc}"
-            ) from exc
+            self._validate_network_ownership(network, spec.job_id)
+            network_id = network.id
+            if (
+                not isinstance(network_id, str) or not network_id
+                or network.attrs.get("Driver") != "bridge"
+                or (network.attrs.get("Options") or {}).get("com.docker.network.bridge.name")
+                != bridge_name
+            ):
+                raise EgressPolicyError("Network isolation mismatch")
 
-        run_result = self._run_container(
-            job_id=spec.job_id,
-            image=image,
-            network_name=network_name,
-            command=spec.command or None,
-        )
+            stage = "firewall"
+            reply = await self._firewall_client.apply_rules(spec.job_id)
+            if reply.get("status") != "applied":
+                raise EgressPolicyError("Firewall did not confirm isolation")
+
+            stage = "container"
+            run_result = self._run_container(
+                job_id=spec.job_id, image=image, network_name=network_id,
+            )
+        except Exception as exc:
+            if stage != "network":
+                await self._record_incomplete_spawn(spec.job_id, stage)
+            if stage == "firewall" and created_network:
+                try:
+                    network.reload()
+                    self._validate_network_ownership(network, spec.job_id)
+                    if network.id == network_id:
+                        network.remove()
+                except Exception:
+                    logger.warning("Network rollback unconfirmed job=%s", spec.job_id)
+            if isinstance(exc, SupervisorPolicyError):
+                raise
+            raise EgressPolicyError(f"Fail-closed: {stage} isolation or creation failed") from exc
         return {
             **run_result,
             "network": network_name,
             "bridge": bridge_name,
             "ruleset_hash": ruleset_sha256(ruleset),
-            "ruleset": ruleset,
         }
 
     def _discover_job_containers(
@@ -266,6 +324,28 @@ class SupervisorService:
 
         return containers
 
+    async def require_cleanup(self, job_id: str | None, container_id: str | None) -> None:
+        """A service credential alone cannot authorize a resource operation."""
+        try:
+            key = uuid.UUID(job_id or "")
+            if not key.int or str(key) != job_id:
+                raise ValueError
+        except ValueError:
+            raise SupervisorPolicyError(["Invalid job identity"]) from None
+
+        async with self._session_factory() as db:
+            task = await db.get(ScanCleanupTask, key)
+            job = await db.get(ScanJob, key)
+            if (
+                task is None or task.status != "pending"
+                or task.container_id != container_id
+                or (container_id or "").startswith("fixture-")
+                or job is None or job.is_local_fixture
+                or job.status not in {ScanStatus.ABORTED, ScanStatus.COMPLETED, ScanStatus.FAILED}
+                or (job.container_id is not None and job.container_id != container_id)
+            ):
+                raise SupervisorPolicyError(["Cleanup ownership unverified"])
+
     async def stop_and_remove_container(
         self,
         container_id: str | None = None,
@@ -290,7 +370,7 @@ class SupervisorService:
                 ["Cleanup requires a canonical job UUID"]
             )
 
-        container_status = "none"
+        container_status = "not_found"
         client = self._get_client()
         if container_id:
             try:
@@ -343,10 +423,20 @@ class SupervisorService:
             except DockerNotFound:
                 pass
 
-            await self._firewall_client.delete_rules(job_id)
+            receipt = await self._firewall_client.verify_absence(job_id)
+            expected = f"scanner_egress_{parsed_job_id.hex[:16]}"
+            if (
+                not isinstance(receipt, dict)
+                or receipt.get("status") != "verified_absent"
+                or receipt.get("job_id") != job_id
+                or receipt.get("table") != expected
+            ):
+                raise SupervisorPolicyError(["Rule removal unverified"])
             rules_status = "removed"
 
-        return {"container": container_status, "rules": rules_status}
+        return {
+            "container": container_status, "rules": rules_status, "verified_job_id": job_id,
+        }
 
 
 _supervisor_service = SupervisorService()
@@ -356,12 +446,23 @@ def get_supervisor_service() -> SupervisorService:
     return _supervisor_service
 
 
-supervisor_app = FastAPI(title="Scanner Worker Supervisor")
+supervisor_app = FastAPI(
+    title="Scanner Worker Supervisor", docs_url=None, redoc_url=None, openapi_url=None,
+)
 
 
 @supervisor_app.get("/health")
 def supervisor_health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@supervisor_app.get("/ready", dependencies=[Depends(_require_service_auth)])
+def supervisor_readiness(response: Response) -> dict[str, str]:
+    # No rule installer or end-to-end isolation verifier exists in this build.
+    # Neither a reachable inventory service nor a policy mock proves isolation.
+    response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "unavailable", "isolation": "unverified"}
 
 
 @supervisor_app.post(
@@ -392,7 +493,9 @@ async def _cleanup_or_reject(
 ) -> dict[str, str]:
     """Translate cleanup policy violations into controlled API errors."""
     try:
-        return await get_supervisor_service().stop_and_remove_container(
+        service = get_supervisor_service()
+        await service.require_cleanup(job_id, container_id)
+        return await service.stop_and_remove_container(
             container_id,
             job_id=job_id,
         )
@@ -407,6 +510,8 @@ async def _cleanup_or_reject(
 
 
 class JobCleanupRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     container_id: str | None = None
 
 
@@ -438,6 +543,39 @@ async def supervisor_cleanup_job(
     )
 
 
+def offline_evidence(mode: ScanExecutionMode) -> dict[str, object]:
+    return {
+        "execution_path": {
+            ScanExecutionMode.SIMULATION: "local_fixture",
+            ScanExecutionMode.ORCHESTRATION_TEST: "fake_supervisor",
+            ScanExecutionMode.REAL: "rejected",
+        }[mode],
+        "is_security_assessment": False,
+        "coverage": "unavailable",
+    }
+
+
+class LocalPipelineSupervisor:
+    """Exercise only the in-process request/reply lifecycle. No Docker resources."""
+
+    def __init__(self) -> None:
+        self._active: str | None = None
+
+    async def spawn(self, spec: ContainerSpawnRequest) -> dict[str, str]:
+        if self._active is not None:
+            raise RuntimeError("Fixture already active")
+        self._active = spec.job_id
+        return {"status": "created", "container_id": f"fixture-{spec.job_id}"}
+
+    async def cleanup_job(
+        self, job_id: str, *, container_id: str | None = None,
+    ) -> dict[str, str]:
+        if self._active != job_id or container_id != f"fixture-{job_id}":
+            raise RuntimeError("Fixture identity mismatch")
+        self._active = None
+        return {"container": "removed", "rules": "none"}
+
+
 class ScanWorker:
     """HTTP client used by API/Celery workers to request containers from the supervisor sidecar."""
 
@@ -448,10 +586,16 @@ class ScanWorker:
     ) -> None:
         settings = get_settings()
         self._base_url = (supervisor_url or settings.SUPERVISOR_URL).rstrip("/")
-        self._service_token = service_token or settings.SERVICE_AUTH_SECRET
+        self._service_token = (
+            settings.SERVICE_AUTH_SECRET if service_token is None else service_token
+        )
+        if not self._service_token:
+            raise SupervisorPolicyError(["Missing supervisor credential"])
 
     async def spawn(self, spec: ContainerSpawnRequest) -> dict[str, str]:
-        async with httpx.AsyncClient(base_url=self._base_url, timeout=15.0) as client:
+        async with httpx.AsyncClient(
+            base_url=self._base_url, timeout=15.0, trust_env=False,
+        ) as client:
             resp = await client.post(
                 "/containers",
                 json=spec.model_dump(),
@@ -467,7 +611,9 @@ class ScanWorker:
         *,
         container_id: str | None = None,
     ) -> dict[str, str]:
-        async with httpx.AsyncClient(base_url=self._base_url, timeout=15.0) as client:
+        async with httpx.AsyncClient(
+            base_url=self._base_url, timeout=15.0, trust_env=False,
+        ) as client:
             resp = await client.post(
                 f"/jobs/{job_id}/cleanup",
                 json={"container_id": container_id},

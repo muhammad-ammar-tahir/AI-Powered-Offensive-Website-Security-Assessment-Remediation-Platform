@@ -5,6 +5,8 @@ import uuid
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.dependencies import require_job_runtime
+from app.core.config import get_settings
 from app.models import AuthorizedScope, Project, ScanEvent, ScanJob, ScanProfile, User
 from app.models.enums import (
     AuditResult,
@@ -17,12 +19,21 @@ from app.models.enums import (
 from app.repositories.projects import ProjectRepository
 from app.repositories.scans import ScanRepository
 from app.schemas.scans import ScanLaunchRequest
-from app.security.scope_policy import _is_private_network
+from app.security.project_access import require_project_head
+from app.security.scope_policy import classify_network
 from app.services.audit import AuditService
-from app.services.projects import url_fingerprint
+from app.services.projects import (
+    active_head,
+    approved_scope_snapshot,
+    exceeds_limits,
+    url_fingerprint,
+)
+from app.services.scan_cleanup import cleanup_after_commit
 from app.services.scan_state import InvalidTransitionError, flush_published_events, transition
-from app.services.worker_supervisor import ScanWorker
-from app.workers.tasks import run_scan
+from app.services.worker_supervisor import ScanWorker, offline_evidence
+
+if not get_settings().local_only:
+    from app.workers.tasks import run_scan
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +47,7 @@ class ScanLaunchService:
         project_id: uuid.UUID,
     ) -> tuple[AuthorizedScope, ScanProfile, Project]:
         """Enforce active project, approved & fresh scope, private policy, and scan config."""
-        project = await ProjectRepository.get_by_id(db, project_id)
+        project = await ProjectRepository.get_by_id(db, project_id, for_update=True)
         if project is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -49,8 +60,11 @@ class ScanLaunchService:
                 detail=f"Cannot launch scan: project is {project.status.value}",
             )
 
-        scope = await ProjectRepository.get_scope(db, project_id)
-        if scope is None or not scope.approved:
+        scope = await ProjectRepository.get_scope(db, project_id, for_update=True)
+        if (
+            scope is None or not scope.approved or scope.approved_by is None
+            or scope.approved_at is None or scope.revision < 1
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Cannot launch scan: authorized scope is not approved",
@@ -62,17 +76,13 @@ class ScanLaunchService:
                 detail="Cannot launch scan: project URL changed after scope approval",
             )
 
-        if not scope.allow_private:
-            for raw_cidr in scope.cidrs:
-                try:
-                    net = ipaddress.ip_network(raw_cidr.strip(), strict=False)
-                    if _is_private_network(net):
-                        raise HTTPException(
-                            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            detail="Private CIDR target requires explicit allow_private approval",
-                        )
-                except ValueError:
-                    continue
+        for raw_cidr in scope.cidrs:
+            try:
+                kind = classify_network(ipaddress.ip_network(raw_cidr.strip(), strict=False))
+            except ValueError:
+                raise HTTPException(status_code=422, detail="Invalid approved network") from None
+            if kind == "blocked" or (kind == "private" and not scope.allow_private):
+                raise HTTPException(status_code=422, detail="Network outside approved policy")
 
         scan_config = await ProjectRepository.get_scan_config(db, project_id)
         if scan_config is None:
@@ -93,6 +103,8 @@ class ScanLaunchService:
         actor: User,
         client_ip: str,
     ) -> ScanJob:
+        require_job_runtime()
+        await require_project_head(actor)
         if payload.execution_mode == ScanExecutionMode.REAL:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -104,6 +116,8 @@ class ScanLaunchService:
 
         scope, scan_config, project = await ScanLaunchService.assert_can_launch_scan(db, project_id)
 
+        if not await active_head(db, actor.id) or not await active_head(db, scope.approved_by):
+            raise HTTPException(status_code=403, detail="Authorization revoked")
         is_risky = payload.depth == ScanDepth.DEEP or payload.profile == ScanProfileName.ACTIVE
         if is_risky and (
             (confirm_risky_header or "").strip().lower() != "yes" or not payload.acknowledgeRisk
@@ -116,18 +130,34 @@ class ScanLaunchService:
                 ),
             )
 
-        scope_snapshot: dict[str, object] = {
-            "project_url": project.url,
-            "domains": list(scope.domains),
-            "cidrs": list(scope.cidrs),
-            "ports": list(scope.ports),
-            "paths": list(scope.paths),
-            "allow_private": scope.allow_private,
-            "revision": scope.revision,
-            "approved": scope.approved,
-            "approved_url_fingerprint": scope.approved_url_fingerprint,
-        }
+        if payload.concurrency > scope.max_concurrency:
+            raise HTTPException(status_code=422, detail="Concurrency exceeds approved scope limit")
+
+        if exceeds_limits(
+            scope, scan_config, payload.concurrency, payload.durationSeconds, payload.rateLimit,
+        ) or not set(payload.modules).issubset(scan_config.modules):
+            raise HTTPException(status_code=409, detail="Project limits changed. Reload settings.")
+
+        active = await ScanRepository.active_jobs(db, project_id)
+        if any(
+            job.execution_mode == payload.execution_mode
+            and job.depth == payload.depth
+            and job.profile == payload.profile
+            and set(job.modules) == set(payload.modules)
+            and job.concurrency == payload.concurrency
+            and job.duration_seconds == payload.durationSeconds
+            and job.rate_limit == payload.rateLimit
+            for job in active
+        ):
+            raise HTTPException(status_code=409, detail="This job is already queued or running")
+        if sum(job.concurrency for job in active) + payload.concurrency > min(
+            scope.max_concurrency, scan_config.concurrency,
+        ):
+            raise HTTPException(status_code=409, detail="Project concurrency limit reached")
+
+        scope_snapshot = approved_scope_snapshot(project, scope)
         config_snapshot: dict[str, object] = {
+            "execution_path": offline_evidence(payload.execution_mode)["execution_path"],
             "depth": payload.depth.value,
             "profile": payload.profile.value,
             "modules": list(payload.modules),
@@ -135,6 +165,8 @@ class ScanLaunchService:
             "durationSeconds": payload.durationSeconds,
             "rateLimit": payload.rateLimit,
             "acknowledgeRisk": payload.acknowledgeRisk,
+            "confirmed": is_risky and payload.acknowledgeRisk,
+            "profileUpdatedAt": scan_config.updated_at.isoformat(),
         }
 
         job = await ScanRepository.create_job(
@@ -164,6 +196,8 @@ class ScanLaunchService:
             result=AuditResult.SUCCESS,
             details={
                 "project_id": str(project_id),
+                "execution_mode": job.execution_mode.value,
+                **offline_evidence(job.execution_mode),
                 "depth": payload.depth.value,
                 "profile": payload.profile.value,
             },
@@ -174,7 +208,12 @@ class ScanLaunchService:
         try:
             run_scan.delay(str(job.id))
         except Exception as exc:
-            err_msg = f"{type(exc).__name__}: {exc}"[:500]
+            # Broker exceptions can contain credentials. Store only a safe category.
+            err_msg = (
+                "Redis broker connection refused"
+                if isinstance(exc, ConnectionRefusedError)
+                else "Queue dispatch failed"
+            )
             try:
                 await transition(
                     db,
@@ -194,7 +233,11 @@ class ScanLaunchService:
                     target=str(job.id),
                     ip=client_ip,
                     result=AuditResult.FAILURE,
-                    details={"error": err_msg},
+                    details={
+                        "project_id": str(project_id),
+                        "execution_mode": job.execution_mode.value,
+                        **offline_evidence(job.execution_mode),
+                    },
                 )
                 await db.commit()
                 await flush_published_events(db)
@@ -204,7 +247,7 @@ class ScanLaunchService:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=f"Failed to dispatch scan job: {err_msg}",
-            ) from exc
+            ) from None
 
         return job
 
@@ -216,11 +259,17 @@ class ScanLaunchService:
         actor: User,
         client_ip: str,
     ) -> ScanJob:
-        job = await ScanRepository.get_job_by_id(db, job_id)
+        require_job_runtime()
+        await require_project_head(actor)
+        if not await active_head(db, actor.id):
+            raise HTTPException(status_code=403, detail="Authorization revoked")
+        job = await ScanRepository.get_job_by_id(db, job_id, for_update=True)
         if job is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scan job not found")
 
-        container_id = job.container_id
+        if job.status == ScanStatus.ABORTED:
+            return job
+
         try:
             await transition(
                 db,
@@ -245,17 +294,22 @@ class ScanLaunchService:
             target=str(job.id),
             ip=client_ip,
             result=AuditResult.SUCCESS,
-            details={"project_id": str(job.project_id)},
+            details={
+                "project_id": str(job.project_id),
+                "execution_mode": job.execution_mode.value,
+                **offline_evidence(job.execution_mode),
+            },
         )
         await db.commit()
         await flush_published_events(db)
-        await db.refresh(job)
 
+        if job.is_local_fixture:
+            return job
         try:
-            await ScanWorker().cleanup_job(str(job.id), container_id=container_id)
+            await cleanup_after_commit(db, job.id, ScanWorker())
         except Exception:
             logger.warning(
-                "Supervisor cleanup failed during cancel for job %s", job.id, exc_info=True
+                "Supervisor cleanup failed during cancel for job %s", job.id
             )
 
         return job
@@ -319,7 +373,7 @@ class ScanLaunchService:
         *,
         project_id: uuid.UUID,
     ) -> list[ScanJob]:
-        project = await ProjectRepository.get_by_id(db, project_id)
+        project = await ProjectRepository.get_by_id(db, project_id, for_update=True)
         if project is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
         return await ScanRepository.list_by_project(db, project_id)

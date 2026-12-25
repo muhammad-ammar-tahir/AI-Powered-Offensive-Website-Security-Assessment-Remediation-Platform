@@ -1,47 +1,33 @@
-# Authentication API Manual Recipe
+# Local authentication
 
-All endpoints are mounted under `/api/v1/auth`.
+Use the dashboard at the trusted [release origin](operator-guide.md).
+Sign in with a provisioned account. Release databases start without default
+users. For new installations use [private first run](operator-guide.md#first-run).
+Never paste credentials into a command, screenshot, issue or log.
 
-## 1. Sign in (bootstraps `session` and `csrf` cookies)
+The browser sends requests to `/api/v1/auth` using cookies. These are the
+current routes, relative to that prefix.
 
-```bash
-curl -i -X POST localhost:8000/api/v1/auth/login \
-  -H 'content-type: application/json' \
-  -d '{"email":"head@local","password":"devpassword","rememberDevice":false}' \
-  -c cookies.txt
-```
+| Method and path | Behavior |
+| --- | --- |
+| POST `/login` | Accepts email, password and optional rememberDevice. A successful sign-in returns user metadata and sets cookies. |
+| GET `/me` | Checks active session and current role. Anonymous or expired sessions receive 401. |
+| POST `/refresh` | Rotates the session and bound CSRF token. The old session is revoked. |
+| POST `/logout` | Revokes the session and clears cookies. |
 
-- Sets `session` (`HttpOnly`, `SameSite=Lax`, `Secure` in production)
-- Sets `csrf` (readable, `SameSite=Lax`)
-- Returns the authenticated `User` JSON (`id`, `email`, `name`, `role`).
+The default `session` cookie is HttpOnly. The readable `csrf` cookie supplies
+`X-CSRF-Token` on API POST, PUT, PATCH and DELETE requests except login.
+The server checks the session binding. Both cookies use SameSite=Lax and
+Secure in production. Keep the numeric loopback origin consistent. A browser
+that rejects Secure cookies on loopback may fail to retain login. Do not
+disable the flags. Leave **Remember this device** off on shared machines.
 
-## 2. Fetch current user
+A 403 may mean failed CSRF validation, insufficient permissions or a disabled
+operation. It does not imply logout. Invalid login input returns 422. Sign-in
+bodies are limited to 8192 bytes. Five failures per client and account in
+15 minutes can trigger 429. Wait before retrying. A limiter outage can return
+503. Check service health instead of repeatedly submitting credentials.
 
-```bash
-curl -i localhost:8000/api/v1/auth/me -b cookies.txt
-```
-
-## 3. Mutating requests (CSRF header required)
-
-Any `POST`, `PUT`, `PATCH`, or `DELETE` under `/api/v1/*` (except `/api/v1/auth/login`) requires `X-CSRF-Token` matching the `csrf` cookie:
-
-```bash
-CSRF_TOKEN=$(awk '$6=="csrf"{print $7}' cookies.txt)
-
-curl -i -X POST localhost:8000/api/v1/auth/refresh \
-  -H "X-CSRF-Token: ${CSRF_TOKEN}" \
-  -b cookies.txt \
-  -c cookies.txt
-```
-
-## 4. Sign out
-
-```bash
-CSRF_TOKEN=$(awk '$6=="csrf"{print $7}' cookies.txt)
-
-curl -i -X POST localhost:8000/api/v1/auth/logout \
-  -H "X-CSRF-Token: ${CSRF_TOKEN}" \
-  -b cookies.txt \
-  -c cookies.txt
-```
-
+Use [the guarded test workflow](dev-setup.md) to exercise authentication
+with generated data. Keep sessions out of browser storage, terminal history
+and troubleshooting transcripts.

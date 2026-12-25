@@ -77,7 +77,7 @@ async def cleanup_session_factory(
                 )
             ).scalar_one()
 
-            assert revision == "b7d2e91a4c83"
+            assert revision == "c32bb1a980dc"
 
             await conn.execute(CreateSchema(schema))
 

@@ -393,3 +393,71 @@ async def test_seed_requires_explicit_development(
             with pytest.raises(RuntimeError, match="Refusing"):
                 await seed_dev.seed()
             db.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_signing_rotation_and_bad_hash(
+    auth_env: tuple[AsyncClient, async_sessionmaker[AsyncSession]],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client, factory = auth_env
+    password = secrets.token_urlsafe(25)
+    email = f"{uuid.uuid4().hex}@example.invalid"
+    marker = secrets.token_hex(19)
+    async with factory() as db:
+        user = User(email=email, name="Synthetic", password_hash=marker, role=UserRole.HEAD)
+        db.add(user)
+        await db.commit()
+        uid = user.id
+    payload = {"email": email, "password": password}
+    failed = await client.post("/api/v1/auth/login", json=payload)
+    assert failed.status_code == 401 and failed.json() == {"detail": "Invalid email or password"}
+    async with factory() as db:
+        await db.execute(
+            update(User).where(User.id == uid).values(password_hash=password_hash(password))
+        )
+        await db.commit()
+    login = await client.post("/api/v1/auth/login", json=payload)
+    assert login.status_code == 200
+    token = login.cookies["session"]
+    headers = {"X-CSRF-Token": login.cookies["csrf"]}
+    replacement = secrets.token_hex(32)
+    monkeypatch.setattr(get_settings(), "APP_SECRET_KEY", replacement)
+    assert (await client.post("/api/v1/auth/refresh", headers=headers)).status_code == 403
+    # Session hashes are independent of the signing key. Follow the runbook.
+    assert (await client.get("/api/v1/auth/me")).status_code == 200
+    async with factory() as db:
+        await db.execute(
+            update(UserSession)
+            .where(UserSession.user_id == uid)
+            .values(revoked_at=datetime.now(UTC))
+        )
+        await db.commit()
+    assert (await client.get("/api/v1/auth/me")).status_code == 401
+    again = await client.post("/api/v1/auth/login", json=payload)
+    assert again.status_code == 200 and again.cookies["session"] != token
+    fresh = {"X-CSRF-Token": again.cookies["csrf"]}
+    assert (await client.post("/api/v1/auth/refresh", headers=fresh)).status_code == 200
+    observed = caplog.text + failed.text + again.text
+    assert not any(value in observed for value in (replacement, password, marker, token))
+
+
+@pytest.mark.asyncio
+async def test_login_stream_limit(
+    auth_env: tuple[AsyncClient, async_sessionmaker[AsyncSession]],
+) -> None:
+    from app.core.rate_limit import LOGIN_BYTES
+
+    client, _ = auth_env
+    marker = secrets.token_hex(12)
+
+    async def chunks() -> AsyncGenerator[bytes]:
+        yield b" " * LOGIN_BYTES
+        yield marker.encode()
+        pytest.fail("Login body read past limit")
+
+    response = await client.post(
+        "/api/v1/auth/login", content=chunks(), headers={"Content-Type":"application/json"}
+    )
+    assert response.status_code == 413 and marker not in response.text

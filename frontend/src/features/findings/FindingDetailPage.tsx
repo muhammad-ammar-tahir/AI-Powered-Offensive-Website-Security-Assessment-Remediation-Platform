@@ -1,3 +1,5 @@
+import { ImportedFindings } from './ImportedFindings'
+import { isDemo } from '@/mocks/demo-data'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, History, Lock, RefreshCw, ShieldCheck, Sparkles, UserPlus } from 'lucide-react'
@@ -16,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AssignFindingDialog } from '@/features/findings/components/AssignFindingDialog'
+import { EvidencePreview } from '@/features/findings/components/EvidencePreview'
 import { formatRelativeTime } from '@/lib/formatters'
 import { queryKeys } from '@/lib/query-keys'
 import { findingsService } from '@/services/findings.service'
@@ -52,22 +55,11 @@ const STATUS_META: Record<FindingStatus, { label: string; classes: string }> = {
   },
 }
 
-function renderHighlightedEvidence(content: string, payload?: string) {
-  if (!payload) return content
-  const idx = content.indexOf(payload)
-  if (idx === -1) return content
-  const before = content.slice(0, idx)
-  const after = content.slice(idx + payload.length)
-  return (
-    <>
-      {before}
-      <mark className="rounded bg-[#fbbf24]/25 px-1 text-[#fbbf24]">{payload}</mark>
-      {after}
-    </>
-  )
+export function FindingDetailPage() {
+  return isDemo ? <DemoFindingDetailPage /> : <ImportedFindings />
 }
 
-export function FindingDetailPage() {
+function DemoFindingDetailPage() {
   const { findingId = '' } = useParams<{ findingId: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -155,7 +147,7 @@ export function FindingDetailPage() {
     return (
       <div className="space-y-3">
         <pre className="overflow-x-auto rounded-lg border border-[#1e293b] bg-[#090d16] p-4 font-mono text-xs leading-relaxed text-[#f8fafc]">
-          {renderHighlightedEvidence(item.content, item.highlightedPayload)}
+          <EvidencePreview content={item.content} payload={item.highlightedPayload} />
         </pre>
         {item.redacted.length > 0 ? (
           <div className="flex items-center gap-2 rounded-lg border border-[#1e293b] bg-[#090d16] px-3 py-2 text-xs text-[#94a3b8]">

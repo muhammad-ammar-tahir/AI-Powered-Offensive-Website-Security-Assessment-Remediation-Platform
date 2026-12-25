@@ -66,7 +66,9 @@ def test_per_job_bridge_and_nft_table_isolation() -> None:
 
 
 @pytest.mark.asyncio
-async def test_supervisor_fails_closed_when_firewall_apply_fails() -> None:
+async def test_supervisor_fails_closed_when_firewall_apply_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     mock_docker = MagicMock()
     mock_docker.networks.get.side_effect = DockerNotFound("missing")
     mock_network = MagicMock()
@@ -85,7 +87,11 @@ async def test_supervisor_fails_closed_when_firewall_apply_fails() -> None:
         resolver=lambda _host: ["93.184.216.34"],
         head_requester=AsyncMock(return_value=(200, None)),
     )
+    monkeypatch.setattr(enforcer, "has_network_coverage", lambda: True)
+    sessions = MagicMock()
+    sessions.return_value.__aenter__.return_value = AsyncMock()
     supervisor = SupervisorService(
+        session_factory=sessions,
         docker_client=mock_docker,
         egress_enforcer=enforcer,
         firewall_client=mock_fw,
@@ -95,14 +101,26 @@ async def test_supervisor_fails_closed_when_firewall_apply_fails() -> None:
     )
 
     spec = ContainerSpawnRequest(job_id=str(uuid.uuid4()))
+    mock_network.id = "network-id"
+    mock_network.attrs = {
+        "Labels": {"scan-platform": "offensive-assessment", "scan-job-id": spec.job_id},
+        "Driver": "bridge",
+        "Options": {"com.docker.network.bridge.name": job_bridge_name(spec.job_id)},
+    }
     with pytest.raises(EgressPolicyError, match="Fail-closed"):
         await supervisor.spawn_for_job(spec)
 
     mock_docker.containers.run.assert_not_called()
+    mock_fw.apply_rules.assert_awaited_once()
+    mock_network.remove.assert_called_once_with()
 
 
 @pytest.mark.asyncio
-async def test_l7_egress_proxy_enforces_paths_methods_hosts_and_pinned_ip() -> None:
+async def test_l7_egress_proxy_enforces_paths_methods_hosts_and_pinned_ip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Only this loopback transport fixture simulates a covered environment.
+    monkeypatch.setattr(EgressEnforcer, "has_network_coverage", staticmethod(lambda: True))
     seen_hosts: list[str] = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -164,7 +182,11 @@ async def test_l7_egress_proxy_enforces_paths_methods_hosts_and_pinned_ip() -> N
 
 
 @pytest.mark.asyncio
-async def test_default_head_requester_pins_ip_with_host_header() -> None:
+async def test_default_head_requester_pins_ip_with_host_header(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Only this loopback transport fixture simulates a covered environment.
+    monkeypatch.setattr(EgressEnforcer, "has_network_coverage", staticmethod(lambda: True))
     seen_hosts: list[str] = []
 
     class HeadHandler(BaseHTTPRequestHandler):

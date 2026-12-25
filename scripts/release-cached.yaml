@@ -1,0 +1,17 @@
+# Test-only BuildKit inputs prepared in a disposable copy.
+services:
+  postgres:
+    build:
+      network: none
+      additional_contexts:
+        packages: ./packages
+  backend:
+    environment:
+      LOCAL_AI_FIXTURE: "true"
+      AI_OLLAMA_MODEL: fixture
+      AI_INSTALLATION_KEY_FILE: /tmp/test-installation-key
+    build:
+      network: none
+      additional_contexts:
+        dashboard: ./dashboard
+        packages: ./packages

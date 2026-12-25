@@ -55,6 +55,7 @@ async def test_unclaimed_worker_does_not_cleanup(
 
     db.execute.return_value = result
 
+    monkeypatch.setattr(tasks, "job_denial_reason", AsyncMock(return_value=None))
     transition_mock = AsyncMock()
 
     if scenario == "claim_conflict":

@@ -14,7 +14,10 @@ from sqlalchemy.exc import IntegrityError
 
 from app.models import Base
 
-HEAD = "b7d2e91a4c83"
+HEAD = "c32bb1a980dc"
+D3 = "d3b5a4c82f10"
+D1 = "d1a674b39e20"
+PRIOR = "b7d2e91a4c83"
 PREVIOUS = "93e710b912f0"
 LEGACY = "ea990decab85"
 CLEANUP = "scan_cleanup_tasks"
@@ -26,6 +29,14 @@ def test_revision_chain() -> None:
     assert scripts.get_heads() == [HEAD]
     assert [rev.revision for rev in scripts.walk_revisions()] == [
         HEAD,
+        "b21ad946af12",
+        "a5c03ec25ba1",
+        "a4c651e923bd",
+        "a1b7e643fc02",
+        "d4a6f2b50c13",
+        D3,
+        D1,
+        PRIOR,
         PREVIOUS,
         LEGACY,
         "46c86d035b3f",
@@ -81,6 +92,19 @@ def test_fresh_install_and_metadata(db: Connection) -> None:
     command.upgrade(cfg, "head")
     verify_head(db)
     command.check(cfg)
+    command.downgrade(cfg, "d4a6f2b50c13")
+    db.exec_driver_sql(
+        "INSERT INTO ai_provider_configs (id,provider,enabled,redaction_policy) "
+        "VALUES (1,'gemini',true,'[]')"
+    )
+    command.upgrade(cfg, "head")
+    assert db.exec_driver_sql("SELECT owner_id,enabled FROM ai_provider_configs").one() == (
+        None,
+        False,
+    )
+    command.downgrade(cfg, D1)
+    command.upgrade(cfg, "head")
+    verify_head(db)
 
 
 def snapshot(db: Connection) -> list[object]:
@@ -144,12 +168,52 @@ def test_retained_upgrade(db: Connection) -> None:
     db.exec_driver_sql("""UPDATE scan_jobs SET result_summary='{"offline":{"count":2}}'""")
     previous = snapshot(db)
     assert not inspect(db).has_table(CLEANUP)
+    command.upgrade(cfg, PRIOR)
+    assert not inspect(db).has_table("import_batches")
+    assert snapshot(db) == previous
+    other, legacy_finding = uuid4(), uuid4()
+    db.execute(
+        text(
+            "INSERT INTO projects (id,name,url,environment,owner_id,status) "
+            "VALUES (:id,'Other','https://other.invalid','staging',:owner,'active')"
+        ),
+        {"id": other, "owner": owner},
+    )
+    db.execute(
+        text(
+            "INSERT INTO findings (id,project_id,title,severity,status,confidence,component,"
+            "scanner,regressed) VALUES (:id,:project,'Prior fixture','low','open','potential',"
+            "'api','fixture',false)"
+        ),
+        {"id": legacy_finding, "project": other},
+    )
+    prior_row = db.exec_driver_sql("SELECT to_jsonb(f) FROM findings f").scalar_one()
+    previous = snapshot(db)
+    command.upgrade(cfg, D1)
+    if db.exec_driver_sql("SELECT current_schema()").scalar_one() == "b2_upgrade":
+        db.execute(
+            text(
+                "INSERT INTO import_batches (id,project_id,actor_id,created_at,"
+                "source,source_sha256,"
+                "parser_version,status,synthetic,redaction_version,warnings,rejected_lines) VALUES "
+                "(:id,:project,:actor,now()-interval '31 days','nmap_xml',repeat('b',64),"
+                "'nmap-xml/1.0','parsed',true,1,'[]','[]')"
+            ),
+            {"id": job, "project": project, "actor": owner},
+        )
+        db.execute(
+            text(
+                "INSERT INTO import_observations (batch_id,ordinal,project_id,kind,evidence) "
+                "VALUES (:id,0,:project,'inventory','{}')"
+            ),
+            {"id": job, "project": project},
+        )
     command.upgrade(cfg, "head")
     verify_head(db)
     assert snapshot(db) == previous
 
     if db.exec_driver_sql("SELECT current_schema()").scalar_one() == "b2_rollback":
-        # Only the cleanup revision is reversible here, and only while its table is empty.
+        # Roll back only empty import and cleanup tables in this disposable copy.
         assert db.exec_driver_sql("SELECT count(*) FROM scan_cleanup_tasks").scalar_one() == 0
         command.downgrade(cfg, PREVIOUS)
         assert not inspect(db).has_table(CLEANUP)
@@ -176,3 +240,82 @@ def test_retained_upgrade(db: Connection) -> None:
     verify_head(db)
     assert snapshot(db) == previous
     assert db.exec_driver_sql("SELECT * FROM scan_cleanup_tasks").all() == tasks
+
+    assert db.exec_driver_sql("SELECT to_jsonb(f) FROM findings f").scalar_one() == {
+        **prior_row,
+        "status_revision": 0,
+        "risk_expires_at": None,
+    }
+    batch = uuid4()
+    db.execute(
+        text(
+            "INSERT INTO import_batches (id,project_id,actor_id,source,source_sha256,"
+            "parser_version,"
+            "status,synthetic,redaction_version,warnings,rejected_lines) VALUES "
+            "(:id,:project,:actor,'local_json_fixture',repeat('a',64),'fixture-json/1.0',"
+            "'parsed',true,1,'[]','[]')"
+        ),
+        {"id": batch, "project": project, "actor": owner},
+    )
+    with pytest.raises(IntegrityError) as foreign:
+        db.execute(
+            text(
+                "INSERT INTO import_observations "
+                "(batch_id,ordinal,project_id,kind,finding_id,evidence) "
+                "VALUES (:batch,0,:project,'issue',:finding,'{}')"
+            ),
+            {"batch": batch, "project": project, "finding": legacy_finding},
+        )
+    assert getattr(foreign.value.orig, "sqlstate", None) == "23503"
+    observation = text(
+        "INSERT INTO import_observations (batch_id,ordinal,project_id,kind,evidence) "
+        "VALUES (:id,0,:project,'inventory',CAST(:data AS jsonb))"
+    )
+    with pytest.raises(IntegrityError):
+        db.execute(observation, {"id": batch, "project": project, "data": '{"raw":"withheld"}'})
+    db.execute(observation, {"id": batch, "project": project, "data": '{"ports":[443]}'})
+    for table in ("import_batches", "import_observations"):
+        with pytest.raises(IntegrityError):
+            db.exec_driver_sql(f"UPDATE {table} SET project_id=project_id")
+        with pytest.raises(IntegrityError):
+            db.exec_driver_sql(f"DELETE FROM {table}")
+    with pytest.raises(IntegrityError):
+        db.exec_driver_sql("UPDATE import_observations SET evidence='{}',deleted_at=now()")
+    assert db.exec_driver_sql(
+        "SELECT bool_and(o.evidence_ref IS NOT NULL AND "
+        "abs(extract(epoch FROM o.expires_at-b.created_at)-2592000)<60) "
+        "FROM import_observations o JOIN import_batches b ON o.batch_id=b.id"
+    ).scalar_one()
+    with pytest.raises(IntegrityError):
+        db.exec_driver_sql("UPDATE findings SET status='fixed'")
+    audit, source = uuid4(), uuid4()
+    db.execute(
+        text(
+            "INSERT INTO import_batches (id,project_id,actor_id,source,source_sha256,"
+            "parser_version,status,synthetic,redaction_version,warnings,rejected_lines) "
+            "VALUES (:id,:project,:actor,'local_json_fixture',repeat('c',64),"
+            "'fixture-json/1.0','parsed',true,1,'[]','[]')"
+        ),
+        {"id": source, "project": other, "actor": owner},
+    )
+    db.execute(
+        text(
+            "INSERT INTO audit_logs (id,actor_id,actor_email,action,target,ip,result) "
+            "VALUES (:id,:actor,'fixture@example.invalid','finding.status_changed',"
+            ":target,'withheld','success')"
+        ),
+        {"id": audit, "actor": owner, "target": str(legacy_finding)},
+    )
+    db.execute(
+        text(
+            "INSERT INTO finding_transitions (finding_id, revision, project_id, batch_id, actor_id,"
+            "audit_id,timestamp,from_status,to_status,confidence,rationale,reviewed) "
+            "SELECT :finding,1,:project,:source,actor_id,id,timestamp,'open','fixed','potential',"
+            "'remediation_verified',true FROM audit_logs WHERE id=:audit"
+        ),
+        {"finding": legacy_finding, "project": other, "source": source, "audit": audit},
+    )
+    db.exec_driver_sql("UPDATE findings SET status='fixed',status_revision=1")
+    for sql in ("UPDATE finding_transitions SET reviewed=false", "DELETE FROM finding_transitions"):
+        with pytest.raises(IntegrityError):
+            db.exec_driver_sql(sql)

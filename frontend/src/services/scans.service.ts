@@ -12,12 +12,15 @@ import { DEMO_SCAN_ARTIFACTS, DEMO_SCAN_EVENTS, DEMO_SCAN_JOBS, isDemo } from '@
 import type { AssessmentConfig, ScanArtifact, ScanEvent, ScanJob } from '@/types/domain'
 
 export interface CreateScanInput {
+  acknowledgeRisk?: boolean
   projectId: string
   assessmentConfig?: AssessmentConfig | null
   executionMode?: ScanJob['execution_mode']
 }
 
 interface BackendScanJob {
+  cleanup_attempts?: number
+  cleanup_status?: ScanJob['cleanupStatus']
   id: string
   project_id?: string
   projectId?: string
@@ -72,6 +75,8 @@ function mapScanJob(raw: BackendScanJob): ScanJob {
     finishedAt: raw.finishedAt ?? raw.finished_at ?? null,
     progress: raw.progress,
     result_summary: raw.result_summary ?? null,
+    cleanupStatus: raw.cleanup_status ?? null,
+    cleanupAttempts: Number.isSafeInteger(raw.cleanup_attempts) ? raw.cleanup_attempts : 0,
   }
 }
 
@@ -133,6 +138,12 @@ export const scansService = {
       throw new ValidationError('Assessment configuration missing — re-run the wizard')
     }
 
+    const isRisky = parsed.data.depth === 'deep' || parsed.data.profile === 'active'
+    const acknowledged = isRisky && input.acknowledgeRisk === true
+    if (isRisky && !acknowledged) {
+      throw new ValidationError('Explicit confirmation is required for this assessment')
+    }
+
     if (isDemo) {
       if (!isDemoMode) {
         throw new NotImplementedError('Demo scan creation requires VITE_DEMO_MODE=true')
@@ -150,15 +161,14 @@ export const scansService = {
       }
       return { ...job, _demo: true } as ScanJob & { _demo: true }
     }
-    const isRisky = parsed.data.depth === 'deep' || parsed.data.profile === 'active'
     const executionMode = input.executionMode ?? 'orchestration_test'
     const { data } = await apiClient.post<
       | BackendScanJob
       | { job_id: string; status: ScanJob['status']; execution_mode?: ScanJob['execution_mode'] }
     >(
       `/projects/${input.projectId}/scans`,
-      { ...parsed.data, acknowledgeRisk: isRisky, execution_mode: executionMode },
-      isRisky ? { headers: { 'X-Confirm-Risky': 'yes' } } : undefined,
+      { ...parsed.data, acknowledgeRisk: acknowledged, execution_mode: executionMode },
+      acknowledged ? { headers: { 'X-Confirm-Risky': 'yes' } } : undefined,
     )
     if ('job_id' in data) {
       return {

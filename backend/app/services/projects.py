@@ -1,12 +1,20 @@
 import hashlib
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AuthorizedScope, Project, ScanProfile, User
-from app.models.enums import AuditResult, ProjectStatus
+from app.models import AuthorizedScope, Project, ScanJob, ScanProfile, User
+from app.models.enums import (
+    AuditResult,
+    ProjectStatus,
+    ScanDepth,
+    ScanProfileName,
+    ScanStatus,
+    UserRole,
+)
 from app.repositories.projects import ProjectRepository
 from app.schemas.projects import (
     ProjectCreate,
@@ -28,6 +36,94 @@ from app.services.scope_validation import ScopeValidationService
 def url_fingerprint(url: str) -> str:
     """Compute canonical SHA-256 fingerprint of a project target URL."""
     return hashlib.sha256(url.strip().encode("utf-8")).hexdigest()
+
+
+def approved_scope_snapshot(project: Project, scope: AuthorizedScope) -> dict[str, object]:
+    """Capture exactly the authorization checked again by the supervisor."""
+    return {
+        "scope_id": str(scope.id),
+        "approved_by": str(scope.approved_by),
+        "approved_at": scope.approved_at.isoformat() if scope.approved_at else None,
+        "max_concurrency": scope.max_concurrency,
+        "project_url": project.url,
+        "domains": list(scope.domains),
+        "cidrs": list(scope.cidrs),
+        "ports": list(scope.ports),
+        "paths": list(scope.paths),
+        "allow_private": scope.allow_private,
+        "revision": scope.revision,
+        "approved": scope.approved,
+        "approved_url_fingerprint": scope.approved_url_fingerprint,
+    }
+
+
+async def active_head(db: AsyncSession, user_id: uuid.UUID | None) -> bool:
+    if user_id is None:
+        return False
+    user = await db.get(User, user_id, populate_existing=True, with_for_update={"read": True})
+    return user is not None and user.is_active and user.role == UserRole.HEAD
+
+
+def exceeds_limits(
+    scope: AuthorizedScope, profile: ScanProfile, concurrency: int, duration: int, rate: int,
+) -> bool:
+    return not (
+        0 < concurrency <= min(scope.max_concurrency, profile.concurrency)
+        and 0 < duration <= profile.duration_seconds
+        and 0 < rate <= profile.rate_limit
+    )
+
+
+async def job_denial_reason(db: AsyncSession, job: ScanJob) -> str | None:
+    """Revalidate persisted authority under the same project lock as edits."""
+    project = await ProjectRepository.get_by_id(db, job.project_id, for_update=True)
+    if project is None or project.status != ProjectStatus.ACTIVE:
+        return "project_inactive"
+    scope = await ProjectRepository.get_scope(db, job.project_id, for_update=True)
+    if (
+        scope is None or not scope.approved or scope.revision < 1
+        or scope.approved_at is None or scope.approved_by is None
+        or scope.approved_url_fingerprint != url_fingerprint(project.url)
+        or job.scope_snapshot != approved_scope_snapshot(project, scope)
+    ):
+        return "approval_changed"
+    for user_id in {job.created_by, scope.approved_by}:
+        if not await active_head(db, user_id):
+            return "role_revoked"
+    profile = await ProjectRepository.get_scan_config(db, job.project_id)
+    if profile is None or profile.id != job.profile_id:
+        return "configuration_changed"
+    if exceeds_limits(scope, profile, job.concurrency, job.duration_seconds, job.rate_limit):
+        return "limit_reduced"
+    # Serialize the sum with new claims through the project row lock above.
+    other = await db.scalar(
+        select(func.sum(ScanJob.concurrency)).where(
+            ScanJob.project_id == project.id, ScanJob.id != job.id,
+            ScanJob.status == ScanStatus.RUNNING,
+        )
+    )
+    if job.concurrency + (other or 0) > min(scope.max_concurrency, profile.concurrency):
+        return "limit_reduced"
+    if not set(job.modules).issubset(profile.modules):
+        return "configuration_changed"
+    if job.depth == ScanDepth.DEEP or job.profile == ScanProfileName.ACTIVE:
+        consent = job.config_snapshot or {}
+        if (
+            not job.acknowledge_risk or consent.get("acknowledgeRisk") is not True
+            or consent.get("confirmed") is not True
+            or consent.get("profileUpdatedAt") != profile.updated_at.isoformat()
+            or consent.get("depth") != job.depth.value
+            or consent.get("profile") != job.profile.value
+            or consent.get("modules") != job.modules
+            or consent.get("concurrency") != job.concurrency
+            or consent.get("durationSeconds") != job.duration_seconds
+            or consent.get("rateLimit") != job.rate_limit
+        ):
+            return "consent_stale"
+    start = job.started_at or job.created_at
+    if start is None or datetime.now(UTC) >= start + timedelta(seconds=job.duration_seconds):
+        return "budget_expired"
+    return None
 
 
 def _to_scan_config_response(cfg: ScanProfile) -> ScanConfigResponse:

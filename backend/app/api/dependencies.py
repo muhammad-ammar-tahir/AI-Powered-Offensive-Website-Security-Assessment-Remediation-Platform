@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -13,6 +14,37 @@ from app.models import User, UserSession
 from app.models.enums import UserRole
 
 
+def require_job_runtime() -> None:
+    if get_settings().local_only:
+        raise HTTPException(403, "Network testing and scan jobs are disabled")
+
+
+def require_provider_runtime() -> None:
+    settings = get_settings()
+    if settings.local_only and not settings.LOCAL_AI_FIXTURE:
+        raise HTTPException(403, "AI providers are disabled")
+
+
+async def active_session(
+    db: AsyncSession, raw_token: str,
+) -> tuple[UserSession, User] | None:
+    """Resolve the current session and role on every HTTP or socket decision."""
+    token_hash = hash_session_token(raw_token)
+    now = datetime.now(UTC)
+    stmt = (
+        select(UserSession, User).execution_options(populate_existing=True)
+        .join(User, User.id == UserSession.user_id)
+        .where(
+            UserSession.token_hash == token_hash,
+            UserSession.revoked_at.is_(None),
+            UserSession.expires_at > now,
+            User.is_active.is_(True),
+        )
+    )
+    row = (await db.execute(stmt)).first()
+    return (row[0], row[1]) if row else None
+
+
 async def get_current_session_and_user(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -26,19 +58,7 @@ async def get_current_session_and_user(
             detail="Not authenticated",
         )
 
-    token_hash = hash_session_token(raw_token)
-    now = datetime.now(UTC)
-    stmt = (
-        select(UserSession, User)
-        .join(User, User.id == UserSession.user_id)
-        .where(
-            UserSession.token_hash == token_hash,
-            UserSession.revoked_at.is_(None),
-            UserSession.expires_at > now,
-            User.is_active.is_(True),
-        )
-    )
-    row = (await db.execute(stmt)).first()
+    row = await active_session(db, raw_token)
     if row is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -67,6 +87,9 @@ def require_role(
         current_user: Annotated[User, Depends(get_current_user)],
     ) -> User:
         if current_user.role not in normalized:
+            logging.getLogger(__name__).warning(
+                "Access denied reason=role actor=%s", current_user.id,
+            )
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Insufficient role permissions",

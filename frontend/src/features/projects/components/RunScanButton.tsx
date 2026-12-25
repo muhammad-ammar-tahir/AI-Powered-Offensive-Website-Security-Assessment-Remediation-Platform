@@ -42,7 +42,7 @@ export function RunScanButton({
     }
   }, [assessmentConfig])
 
-  const launchScan = async () => {
+  const launchScan = async (acknowledgeRisk: boolean) => {
     const parsed = AssessmentConfigSchema.safeParse(assessmentConfig)
     if (!parsed.success) {
       toast.warning('Assessment configuration missing — re-run the wizard')
@@ -54,8 +54,10 @@ export function RunScanButton({
       const job = await scansService.start({
         projectId: project.id,
         assessmentConfig: parsed.data,
+        acknowledgeRisk,
       })
-      toast.success(`Scan ${job.id} queued for ${project.name}`)
+      const mode = job.execution_mode === 'simulation' ? 'Simulation' : 'Pipeline test'
+      toast.success(`${mode} queued for ${project.name}. Security coverage unavailable.`)
       setConfirmOpen(false)
       navigate(`/scans/${job.id}`)
     } catch {
@@ -104,7 +106,7 @@ export function RunScanButton({
     if (requiresTypedConfirm) {
       setConfirmOpen(true)
     } else {
-      void launchScan()
+      void launchScan(false)
     }
   }
 
@@ -129,13 +131,13 @@ export function RunScanButton({
         <ConfirmDialog
           open={confirmOpen}
           onOpenChange={setConfirmOpen}
-          title="Confirm High-Impact Assessment Launch"
-          description={`You are launching a ${assessmentConfig.depth} / ${assessmentConfig.profile} assessment against ${project.name}. Confirm authorized scope before starting isolated workers.`}
+          title="Confirm offline pipeline test"
+          description={`Confirm the ${assessmentConfig.depth} / ${assessmentConfig.profile} settings for ${project.name}. This local test uses a fake supervisor. No security assessment will run.`}
           confirmText={project.name}
           confirmLabel="Launch Scan"
           destructive={false}
           loading={starting}
-          onConfirm={launchScan}
+          onConfirm={() => launchScan(true)}
         />
       ) : null}
     </>

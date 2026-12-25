@@ -46,4 +46,40 @@ def configure_logging(app_env: str) -> None:
     root_logger.handlers.clear()
     root_logger.addHandler(handler)
     root_logger.setLevel(logging.INFO)
+    logging.getLogger("uvicorn.access").addFilter(EvidenceAccessFilter())
 
+
+def evidence_path(path: str) -> bool:
+    return any(
+        segment in path.split("/")
+        for segment in (
+            "audit-logs",
+            "reports",
+            "retest",
+            "remediation-tasks",
+            "report-imports",
+            "evidence",
+            "findings",
+            "finding-groups",
+            "ai",
+        )
+    )
+
+
+class EvidenceAccessFilter(logging.Filter):
+    """Uvicorn logs raw request targets, including rejected IDs and query strings."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and len(record.args) == 5:
+            peer, method, target, protocol, status = record.args
+            path = str(target).partition("?")[0]
+            record.args = peer, method, path, protocol, status
+            if evidence_path(path):
+                record.args = (
+                    "[withheld]",
+                    method,
+                    "/api/v1/projects/[evidence]",
+                    protocol,
+                    status,
+                )
+        return True

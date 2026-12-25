@@ -1,14 +1,35 @@
-from typing import Annotated
+import uuid
+from base64 import b64decode
+from datetime import UTC, datetime
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Body, Depends, Query, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import get_current_user
+from app.api.dependencies import (
+    get_current_session_and_user,
+    get_current_user,
+    require_job_runtime,
+    require_provider_runtime,
+)
+from app.api.v1.routers.ai import owned
 from app.core.rate_limit import get_client_ip
 from app.db.session import get_db
-from app.models import Project, User
-from app.models.enums import ProjectStatus, UserRole
+from app.models import Finding, ImportBatch, Project, RemediationTask, Report, User, UserSession
+from app.models.enums import ProjectStatus, ReportType, UserRole
+from app.schemas.ai_recommendation import Recommendation
+from app.schemas.import_batch import (
+    BatchDetail,
+    BatchSummary,
+    FindingDecision,
+    FindingGroup,
+    FindingHistoryEvent,
+    ImportedFinding,
+    ImportedFindingDetail,
+    StoredObservation,
+)
 from app.schemas.projects import (
     PaginatedProjectsResponse,
     ProjectCreate,
@@ -26,7 +47,30 @@ from app.security import (
     get_writable_project,
 )
 from app.security.project_access import require_project_head
+from app.services import (
+    ai_consent,
+    ai_recommendations,
+    finding_history,
+    import_batch,
+    remediation,
+    report_jobs,
+    retest,
+)
+from app.services.audit import AuditService
+from app.services.configuration_import import parse_lynis
+from app.services.evidence import safe_preview
+from app.services.inventory_import import parse_inventory
+from app.services.nuclei_import import DocumentTooLarge, NucleiReader
 from app.services.projects import ProjectService
+from app.services.report_exports import MEDIA
+from app.services.report_import import (
+    MAX_BYTES,
+    DependencyPreview,
+    ImportPreview,
+    InvalidReport,
+    NucleiPreview,
+)
+from app.services.zap_import import parse_json_preview
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -162,7 +206,10 @@ async def update_project_scope(
     return ScopeResponse.model_validate(scope)
 
 
-@router.post("/{project_id}/scope/validate", response_model=ScopeValidationResponse)
+@router.post(
+    "/{project_id}/scope/validate",
+    dependencies=[Depends(require_job_runtime)], response_model=ScopeValidationResponse,
+)
 async def validate_project_scope(
     project_and_user: Annotated[tuple[Project, User], Depends(get_writable_project)],
     request: Request,
@@ -181,7 +228,10 @@ async def validate_project_scope(
     )
 
 
-@router.post("/{project_id}/scope/approve", response_model=ScopeResponse)
+@router.post(
+    "/{project_id}/scope/approve",
+    dependencies=[Depends(require_job_runtime)], response_model=ScopeResponse,
+)
 async def approve_project_scope(
     project_and_user: Annotated[tuple[Project, User], Depends(get_writable_project)],
     request: Request,
@@ -232,3 +282,460 @@ async def update_project_scan_config(
         actor=head_user,
         client_ip=get_client_ip(request),
     )
+
+
+@router.post("/{project_id}/report-imports/preview")
+async def preview_report_import(
+    request: Request,
+    project_and_user: Annotated[tuple[Project, User], Depends(get_writable_project)],
+) -> DependencyPreview | NucleiPreview | ImportPreview:
+    """Preview offline report bytes without creating a report, finding or job."""
+    try:
+        return safe_preview(await _parse_report(request, project_and_user))
+    except InvalidReport as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+async def _parse_report(
+    request: Request, project_and_user: tuple[Project, User],
+) -> DependencyPreview | NucleiPreview | ImportPreview:
+    project, user = project_and_user
+    media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    supported = {
+        "application/json", "application/xml", "application/x-ndjson",
+        "application/jsonl", "text/plain",
+    }
+    if media_type not in supported or "content-encoding" in request.headers:
+        raise HTTPException(415, "Expected uncompressed JSON, XML, JSON Lines or Lynis text")
+    if request.query_params:
+        raise HTTPException(422, "Import options are not supported")
+    if media_type == "application/jsonl":
+        try:
+            reader = NucleiReader(project_id=project.id, actor_id=user.id, project_url=project.url)
+            async for chunk in request.stream():
+                reader.feed(chunk)
+            return reader.finish()
+        except DocumentTooLarge as exc:
+            raise HTTPException(413, str(exc)) from None
+        except InvalidReport as exc:
+            raise HTTPException(422, str(exc)) from None
+    # Stream even when Content-Length is absent or incorrect.
+    document = bytearray()
+    async for chunk in request.stream():
+        if len(chunk) > MAX_BYTES - len(document):
+            raise HTTPException(413, "Report exceeds the byte limit")
+        document.extend(chunk)
+    try:
+        as_of = datetime.now(UTC).date()
+        if media_type == "text/plain":
+            return parse_lynis(
+                bytes(document), project_id=project.id, actor_id=user.id, as_of=as_of,
+            )
+        if media_type == "application/json":
+            return parse_json_preview(
+                bytes(document), project_id=project.id, actor_id=user.id, project_url=project.url,
+                as_of=as_of,
+            )
+        return parse_inventory(
+            bytes(document),
+            source="nmap_xml" if media_type == "application/xml" else "httpx_jsonl",
+            project_id=project.id, actor_id=user.id, project_url=project.url,
+        )
+    except InvalidReport as exc:
+        raise HTTPException(422, str(exc)) from None
+
+
+@router.post("/{project_id}/report-imports")
+async def import_report(
+    request: Request,
+    project_and_user: Annotated[tuple[Project, User], Depends(get_writable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> BatchDetail:
+    preview = await preview_report_import(request, project_and_user)
+    return await import_batch.store_import(db, preview, project_and_user[1])
+
+
+@router.get("/{project_id}/report-imports")
+async def list_imports(
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[BatchSummary]:
+    rows = await db.scalars(
+        select(ImportBatch).where(ImportBatch.project_id == access[0].id)
+        .order_by(ImportBatch.created_at.desc(), ImportBatch.id.desc()).offset(offset).limit(limit)
+    )
+    return [BatchSummary.model_validate(row) for row in rows]
+
+
+@router.get("/{project_id}/report-imports/{batch_id}")
+async def import_detail(
+    batch_id: uuid.UUID,
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> BatchDetail:
+    return await import_batch.get_batch(db, access[0].id, batch_id)
+
+
+@router.get("/{project_id}/findings")
+async def imported_findings(
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[ImportedFinding]:
+    return await import_batch.list_findings(db, access[0].id, offset, limit)
+
+
+@router.get("/{project_id}/findings/{finding_id}")
+async def imported_finding_detail(
+    finding_id: uuid.UUID,
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ImportedFindingDetail:
+    return await import_batch.get_finding(db, access[0].id, finding_id)
+
+
+@router.get("/{project_id}/finding-groups")
+async def imported_finding_groups(
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[FindingGroup]:
+    return await import_batch.finding_groups(db, access[0].id, offset, limit)
+
+
+@router.get("/{project_id}/evidence/{evidence_ref}")
+async def evidence_detail(
+    evidence_ref: uuid.UUID,
+    request: Request,
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> StoredObservation:
+    if request.query_params:
+        raise HTTPException(422, "Evidence options are not supported")
+    return await import_batch.read_evidence(db, access[0].id, evidence_ref)
+
+
+@router.delete("/{project_id}/evidence/{evidence_ref}", status_code=204)
+async def delete_evidence(
+    evidence_ref: uuid.UUID,
+    request: Request,
+    access: Annotated[tuple[Project, User], Depends(get_owned_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    if request.query_params:
+        raise HTTPException(422, "Evidence options are not supported")
+    await import_batch.delete_evidence(db, access[0].id, evidence_ref, access[1])
+    return Response(status_code=204)
+
+
+@router.patch("/{project_id}/findings/{finding_id}/status")
+async def review_imported_finding(
+    finding_id: uuid.UUID,
+    decision: FindingDecision,
+    access: Annotated[tuple[Project, User], Depends(get_owned_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> FindingHistoryEvent:
+    return await finding_history.decide(db, access[0].id, finding_id, access[1], decision)
+
+
+@router.get("/{project_id}/findings/{finding_id}/history")
+async def imported_finding_history(
+    finding_id: uuid.UUID,
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    after: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[FindingHistoryEvent]:
+    return await finding_history.history(db, access[0].id, finding_id, after, limit)
+
+
+@router.post("/{project_id}/findings/{finding_id}/ai/preview")
+async def preview_analysis(
+    project_id: uuid.UUID,
+    finding_id: uuid.UUID,
+    user: Annotated[User, Depends(require_project_head)],
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    auth: Annotated[tuple[UserSession, User], Depends(get_current_session_and_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ai_consent.Preview:
+    preview, _ = await ai_consent.prepare(
+        db, user.id, auth[0].id, access[0], finding_id, await owned(db, user)
+    )
+    return preview
+
+
+@router.post(
+    "/{project_id}/findings/{finding_id}/ai/analyze",
+    dependencies=[Depends(require_provider_runtime)],
+)
+async def analyze_import(
+    finding_id: uuid.UUID,
+    decision: ai_consent.Decision,
+    user: Annotated[User, Depends(require_project_head)],
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    auth: Annotated[tuple[UserSession, User], Depends(get_current_session_and_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Recommendation:
+    try:
+        preview, adapter = await ai_consent.prepare(
+            db, user.id, auth[0].id, access[0], finding_id, await owned(db, user, write=True),
+            decision,
+        )
+    except HTTPException:
+        await AuditService.event(
+            db, user.id, "ai.consent.denied", finding_id, access[0].id, failed=True
+        )
+        await db.commit()
+        raise
+    # Persist the accepted decision before releasing locks or sending anything.
+    await AuditService.event(db, user.id, "ai.consent.granted", finding_id, access[0].id)
+    await db.commit()
+    return await ai_recommendations.analyze(
+        db, user.id, auth[0].id, access[0].id, finding_id, preview, adapter
+    )
+
+
+@router.get("/{project_id}/findings/{finding_id}/ai/recommendation")
+async def latest_recommendation(
+    finding_id: uuid.UUID,
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Recommendation | None:
+    return await ai_recommendations.current(db, access[1], access[0], finding_id)
+
+
+@router.post("/{project_id}/findings/{finding_id}/ai/recommendation/{recommendation_id}/reject")
+async def reject_recommendation(
+    finding_id: uuid.UUID,
+    recommendation_id: uuid.UUID,
+    user: Annotated[User, Depends(require_project_head)],
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Recommendation | None:
+    return await ai_recommendations.current(db, user, access[0], finding_id, recommendation_id)
+
+
+@router.post("/{project_id}/findings/{finding_id}/ai/recommendation/{recommendation_id}/approve")
+async def approve_recommendation(
+    finding_id: uuid.UUID,
+    recommendation_id: uuid.UUID,
+    user: Annotated[User, Depends(require_project_head)],
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Recommendation | None:
+    return await ai_recommendations.current(
+        db, user, access[0], finding_id, recommendation_id, approve=True
+    )
+
+
+class ExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: ReportType
+    request_key: uuid.UUID
+
+
+class ExportStatus(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    project_id: uuid.UUID
+    request_key: uuid.UUID
+    created_at: datetime
+    updated_at: datetime
+    type: ReportType
+    status: str
+    progress: int
+    formats: list[str]
+    expires_at: datetime
+
+
+@router.get("/{project_id}/reports")
+async def list_exports(
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+) -> list[ExportStatus]:
+    rows = await db.scalars(
+        select(Report)
+        .where(
+            Report.project_id == access[0].id,
+            Report.request_key.is_not(None),
+            Report.expires_at > datetime.now(UTC),
+        )
+        .order_by(Report.created_at.desc(), Report.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return [ExportStatus.model_validate(row) for row in rows]
+
+
+@router.get("/{project_id}/reports/summary")
+async def report_summary(
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, int | uuid.UUID]:
+    project = access[0].id
+    now = datetime.now(UTC)
+    tasks = (
+        select(func.count())
+        .select_from(RemediationTask)
+        .join(Finding, Finding.id == RemediationTask.finding_id)
+        .where(Finding.project_id == project, RemediationTask.revision > 0)
+    )
+    metrics = await db.execute(
+        select(
+            select(func.count())
+            .select_from(ImportBatch)
+            .where(ImportBatch.project_id == project, ImportBatch.synthetic.is_(True))
+            .scalar_subquery()
+            .label("imports"),
+            tasks.where(RemediationTask.status == "awaiting_review")
+            .scalar_subquery()
+            .label("review"),
+            tasks.where(RemediationTask.status != "approved", RemediationTask.due_date < now.date())
+            .scalar_subquery()
+            .label("overdue"),
+            select(func.count())
+            .select_from(Report)
+            .where(
+                Report.project_id == project,
+                Report.request_key.is_not(None),
+                Report.expires_at > now,
+                Report.status == "ready",
+            )
+            .scalar_subquery()
+            .label("ready"),
+        )
+    )
+    return {"project_id": project, **dict(metrics.mappings().one())}
+
+
+@router.post("/{project_id}/reports", status_code=202)
+async def request_export(
+    body: ExportRequest,
+    access: Annotated[tuple[Project, User], Depends(get_writable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ExportStatus:
+    row = await report_jobs.enqueue(db, *access, body.request_key, body.type)
+    return ExportStatus.model_validate(row)
+
+
+async def _export(
+    report_id: uuid.UUID,
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Report:
+    row = await db.scalar(
+        select(Report).where(
+            Report.id == report_id,
+            Report.project_id == access[0].id,
+            Report.request_key.is_not(None),
+        )
+    )
+    if not row or not row.expires_at:
+        raise HTTPException(404, "Export unavailable")
+    if row.expires_at <= datetime.now(UTC):
+        raise HTTPException(410, "Export expired")
+    return row
+
+
+@router.get("/{project_id}/reports/{report_id}")
+async def export_status(row: Annotated[Report, Depends(_export)]) -> ExportStatus:
+    return ExportStatus.model_validate(row)
+
+
+@router.get("/{project_id}/reports/{report_id}/download")
+async def download_export(
+    row: Annotated[Report, Depends(_export)],
+    actor: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    format: Literal["html", "pdf", "json", "sarif"],
+) -> Response:
+    if row.status != "ready":
+        raise HTTPException(409, "Export is not ready")
+    data = await db.scalar(
+        select(Report.artifacts[format].astext).where(
+            Report.id == row.id, Report.expires_at > datetime.now(UTC)
+        )
+    )
+    if not data:
+        raise HTTPException(410, "Export unavailable")
+    content = b64decode(data, validate=True)
+    await AuditService.event(db, actor.id, "report.download", row.id, row.project_id)
+    await db.commit()
+    return Response(
+        content,
+        media_type=MEDIA[format],
+        headers={
+            "Content-Disposition": f'attachment; filename="{row.id}.{format}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
+
+
+@router.get("/{project_id}/remediation-members")
+async def remediation_members(
+    access: Annotated[tuple[Project, User], Depends(get_owned_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[remediation.Member]:
+    return await remediation.members(db, access[0].id)
+
+
+@router.get("/{project_id}/remediation-tasks")
+async def remediation_tasks(
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    finding_id: uuid.UUID | None = None,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100),
+) -> list[remediation.TaskView]:
+    return await remediation.listing(db, access[0].id, finding_id, offset, limit)
+
+
+@router.post("/{project_id}/findings/{finding_id}/assign")
+async def assign_finding(
+    finding_id: uuid.UUID,
+    body: remediation.Assignment,
+    access: Annotated[tuple[Project, User], Depends(get_owned_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> remediation.TaskView:
+    return await remediation.change(db, access[0].id, finding_id, access[1], body)
+
+
+@router.patch("/{project_id}/findings/{finding_id}/remediation")
+async def remediation_progress(
+    finding_id: uuid.UUID,
+    body: remediation.Progress,
+    access: Annotated[tuple[Project, User], Depends(get_writable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> remediation.TaskView:
+    return await remediation.change(db, access[0].id, finding_id, access[1], body)
+
+
+@router.post("/{project_id}/findings/{finding_id}/remediation/review")
+async def review_task(
+    finding_id: uuid.UUID,
+    body: remediation.Review,
+    access: Annotated[tuple[Project, User], Depends(get_owned_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> remediation.TaskView:
+    return await remediation.change(db, access[0].id, finding_id, access[1], body)
+
+
+@router.get("/{project_id}/retest")
+async def compare_imports(
+    baseline: uuid.UUID,
+    followup: uuid.UUID,
+    access: Annotated[tuple[Project, User], Depends(get_readable_project)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    response: Response,
+) -> retest.Comparison:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await retest.compare_batches(db, access[0].id, baseline, followup)

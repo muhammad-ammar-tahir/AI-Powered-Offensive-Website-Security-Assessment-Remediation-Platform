@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.models import ScanJob
 from app.models.enums import ScanStatus
 from app.models.scan_job import ScanCleanupTask
+from app.repositories.scans import ScanRepository
 from app.services.scan_state import (
     flush_published_events,
     transition,
@@ -68,7 +69,7 @@ async def cleanup_db(test_database_url: str) -> AsyncIterator[AsyncSession]:
                 )
             ).scalar_one()
 
-            assert revision == "b7d2e91a4c83"
+            assert revision == "c32bb1a980dc"
 
             for table in (
                 "scan_jobs",
@@ -319,8 +320,9 @@ async def test_duplicate_registration_preserves_cleanup_record(
         )
     }
 
+    # Simulate stale input to duplicate registration without editing the terminal row.
+    db.expunge(job)
     job.container_id = "different-container"
-    await db.commit()
 
     await _register_cleanup_obligation(
         db,
@@ -355,18 +357,20 @@ async def test_terminal_registration_preserves_container_identity(
     db = cleanup_db
     job = await create_job(db)
 
-    await change_state(db, job, ScanStatus.RUNNING)
+    await transition(db, job, ScanStatus.RUNNING, worker_id="fixture", publisher=AsyncMock())
     await db.commit()
     await flush_published_events(db)
 
     record = await get_cleanup(db, job.id)
-    record.container_id = "original-container"  # type: ignore[union-attr]  # Fixture inserted this row.
+    assert record is not None
+    record.container_id = "original-container"
 
-    job.container_id = reported_container_id
-
+    assert await ScanRepository.record_heartbeat(
+        db, job.id, "fixture", container_id=reported_container_id
+    )
     await db.commit()
 
-    await change_state(db, job, ScanStatus.COMPLETED)
+    await transition(db, job, ScanStatus.COMPLETED, worker_id="fixture", publisher=AsyncMock())
     await db.commit()
     await flush_published_events(db)
 
@@ -662,6 +666,7 @@ async def test_cleanup_processor_successful_retry(cleanup_db: AsyncSession) -> N
         RuntimeError("Mock temporary failure"),
         {
             "container": "not_found",
+            "verified_job_id": str(record.job_id),
             "rules": "removed",
         },
     ]
@@ -701,3 +706,26 @@ async def test_cleanup_processor_successful_retry(cleanup_db: AsyncSession) -> N
 
     assert worker.cleanup_job.await_count == 2
 
+
+
+@pytest.mark.asyncio
+async def test_local_completion_preserves_prior_resource_identity(
+    cleanup_db: AsyncSession,
+) -> None:
+    db = cleanup_db
+    job = await create_job(db)
+    await change_state(db, job, ScanStatus.RUNNING)
+    record = await get_cleanup(db, job.id)
+    assert record is not None
+    record.container_id = "legacy-resource"
+    await db.flush()
+    await transition(
+        db, job, ScanStatus.COMPLETED, publisher=AsyncMock(),
+        result_summary={"execution_path": "local_fixture"},
+    )
+    await db.commit()
+    await flush_published_events(db)
+    pending = await get_cleanup(db, job.id)
+    assert pending is not None and pending.status == "pending"
+    assert pending.container_id == "legacy-resource"
+    assert pending.completed_at is None and pending.next_attempt_at is not None

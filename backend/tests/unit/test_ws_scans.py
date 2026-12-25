@@ -1,6 +1,7 @@
 import json
+import secrets
 import uuid
-from collections.abc import Generator
+from collections.abc import AsyncIterator, Generator
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -13,6 +14,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.api.v1.routers import ws as ws_router_mod
 from app.core.config import get_settings
 from app.core.security import hash_session_token, password_hash
+from app.db.session import get_db
 from app.main import app
 from app.models import Base, Project, ScanJob, User, UserSession
 from app.models.enums import ProjectStatus, ScanDepth, ScanProfileName, ScanStatus, UserRole
@@ -51,21 +53,21 @@ def ws_env(
             autocommit=False,
             autoflush=False,
         )
-        head_token = "head-ws-token-123"
-        dev_token = "dev-ws-token-456"
+        head_token = secrets.token_hex(32)
+        dev_token = secrets.token_hex(32)
         async with factory() as session:
             await session.execute(text(f'SET search_path TO "{test_schema}"'))
             head = User(
                 email="head@local",
                 name="Head",
-                password_hash=password_hash("devpassword"),
+                password_hash=password_hash(secrets.token_hex(24)),
                 role=UserRole.HEAD,
                 is_active=True,
             )
             dev = User(
                 email="dev@local",
                 name="Dev",
-                password_hash=password_hash("devpassword"),
+                password_hash=password_hash(secrets.token_hex(24)),
                 role=UserRole.DEVELOPER,
                 is_active=True,
             )
@@ -110,6 +112,9 @@ def ws_env(
             session.add(job)
             await session.commit()
             return {
+                "schema": test_schema,
+                "project_id": str(project.id),
+                "dev_id": str(dev.id),
                 "job_id": str(job.id),
                 "head_token": head_token,
                 "dev_token": dev_token,
@@ -138,6 +143,11 @@ def ws_env(
         async def __aexit__(self, *args: object) -> None:
             await self._ctx.__aexit__(*args)
 
+    async def override_db() -> AsyncIterator[AsyncSession]:
+        async with _SchemaSessionCtx() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, override_db)
     monkeypatch.setattr(ws_router_mod, "AsyncSessionLocal", _SchemaSessionCtx)
     get_settings.cache_clear()
 
@@ -233,3 +243,66 @@ def test_ws_closes_on_heartbeat_silence_timeout(
         while True:
             ws.receive_text()
     assert exc_timeout.value.code == 1001
+
+
+def test_withdrawn_membership_blocks_rest_frames_and_reconnect(
+    ws_env: dict[str, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    from threading import Event
+    from unittest.mock import AsyncMock, MagicMock
+
+    from sqlalchemy import delete, insert
+
+    from app.models import ProjectMember
+
+    engine = create_engine(
+        get_settings().DATABASE_URL,
+        execution_options={"schema_translate_map": {None: ws_env["schema"]}},
+    )
+    member = uuid.UUID(ws_env["dev_id"])
+    with engine.begin() as conn:
+        conn.execute(insert(ProjectMember).values(
+            project_id=uuid.UUID(ws_env["project_id"]), user_id=member,
+        ))
+
+    revoked = Event()
+    job = ws_env["job_id"]
+    path = f"/api/v1/ws/scans/{job}"
+    detail = f"/api/v1/scans/{job}"
+
+    async def next_message(**kwargs: object) -> dict[str, str]:
+        while not revoked.is_set():
+            await asyncio.sleep(0.01)
+        return {"type": "message", "data": json.dumps(build_event_envelope(
+            "scan.stage", {"jobId": job, "stage": "must not reach client"},
+        ))}
+
+    sub = AsyncMock()
+    sub.get_message.side_effect = next_message
+    redis_client = MagicMock()
+    redis_client.pubsub.return_value = sub
+    redis_client.aclose = AsyncMock()
+    monkeypatch.setattr("app.api.v1.routers.ws.aioredis.from_url", lambda *a, **kw: redis_client)
+    monkeypatch.setattr(ws_router_mod, "HEARTBEAT_INTERVAL_SECONDS", 0.1)
+    monkeypatch.setattr(ws_router_mod, "WS_REVALIDATE_INTERVAL_SECONDS", 30)
+    client = TestClient(app)
+    client.cookies.set("session", ws_env["dev_token"])
+    try:
+        assert client.get(detail).status_code == 200
+        with client.websocket_connect(path) as ws:
+            assert ws.receive_json() == {"type": "ping"}
+            with engine.begin() as conn:
+                conn.execute(delete(ProjectMember).where(ProjectMember.user_id == member))
+            revoked.set()
+            with pytest.raises(WebSocketDisconnect) as closed:
+                for _ in range(20):
+                    assert ws.receive_json() == {"type": "ping"}
+            assert closed.value.code == 4403
+        assert client.get(detail).status_code == 403
+        with pytest.raises(WebSocketDisconnect) as refused, client.websocket_connect(path):
+            pass
+        assert refused.value.code == 4403
+        sub.subscribe.assert_awaited_once()
+    finally:
+        engine.dispose()

@@ -266,3 +266,53 @@ test('distinguishes invalid settings from a stale draft after reload', async ({ 
   await page.getByRole('button', { name: 'Discard draft and load latest' }).click()
   await checkForm(page, second)
 })
+
+test('head must confirm each risky request and cancellation reports cleanup separately', async ({ page }) => {
+  const { attach, options } = fixture()
+  await attach(page)
+  const requests: boolean[] = []
+  const job = {
+    id: 'fixture-job', project_id: 'beta', ...second, execution_mode: 'simulation',
+    status: 'queued', progress: 0, stage: 'queued', cleanup_status: null as string | null,
+  }
+  await page.route('http://127.0.0.1:4174/api/v1/projects/beta/scans', route => {
+    const request = route.request()
+    requests.push(request.postDataJSON().acknowledgeRisk === true &&
+      request.headers()['x-confirm-risky'] === 'yes')
+    return route.fulfill({ status: 201, json: { job_id: job.id, status: job.status, execution_mode: job.execution_mode } })
+  })
+  await page.route('http://127.0.0.1:4174/api/v1/scans/fixture-job', route =>
+    route.fulfill({ json: { job, events: [], next_cursor: null } }))
+  await page.route('http://127.0.0.1:4174/api/v1/scans/fixture-job/cancel', route => {
+    job.status = 'aborted'
+    job.cleanup_status = 'pending'
+    return route.fulfill({ json: job })
+  })
+  options.role = 'developer'
+  await page.goto('/projects/beta')
+  const run = page.getByRole('button', { name: 'Run Scan' })
+  await expect(run).toBeDisabled()
+  options.role = 'head'
+  await page.reload()
+  await run.click()
+  const confirm = page.getByRole('button', { name: 'Launch Scan' })
+  await expect(confirm).toBeDisabled()
+  await page.locator('#confirm-entity-input').fill('beta')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await run.click()
+  await expect(confirm).toBeDisabled()
+  expect(requests).toEqual([])
+  await page.locator('#confirm-entity-input').fill('beta')
+  await confirm.click()
+  await expect(page).toHaveURL(/\/scans\/fixture-job$/)
+  expect(requests).toEqual([true])
+  await page.getByRole('button', { name: 'Abort Scan' }).click()
+  await page.locator('#confirm-entity-input').fill(job.id)
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Abort Scan' }).click()
+  await expect(page.getByText('Cleanup pending')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Abort Scan' })).toHaveCount(0)
+  job.cleanup_status = 'completed'
+  await page.reload()
+  await expect(page.getByText('Cleanup completed')).toBeVisible()
+  expect(requests).toEqual([true])
+})

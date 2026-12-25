@@ -85,7 +85,13 @@ function SeverityMiniBar({ counts }: { counts?: Record<FindingSeverity, number> 
   )
 }
 
+import { ProjectReports } from './ProjectReports'
+
 export function ReportsPage() {
+  return isDemo ? <DemoReportsPage /> : <ProjectReports />
+}
+
+function DemoReportsPage() {
   const queryClient = useQueryClient()
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null)
   const [generateOpen, setGenerateOpen] = useState(false)
@@ -150,8 +156,6 @@ export function ReportsPage() {
       toast.success(`Prepared ${format.toUpperCase()} download for "${report.title}" (DEMO)`)
       return
     }
-    const url = reportsService.getDownloadUrl(report.id, format)
-    window.open(url, '_blank', 'noopener,noreferrer')
   }
 
   const handleGenerate = async () => {

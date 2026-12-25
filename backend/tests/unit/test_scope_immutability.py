@@ -172,7 +172,18 @@ async def test_url_change_invalidates_scope_and_blocks_scan_until_reapproved(
     )
     assert blocked_launch.status_code == 403
 
-    # Also test fingerprint mismatch directly (e.g. stale approved_url_fingerprint) -> 409
+    mock_delay.assert_not_called()
+    # URL edits clear the approver and timestamp. Restore a complete approval
+    # before isolating the stale-fingerprint conflict.
+    revised = await client.put(
+        f"/api/v1/projects/{pid}/scope",
+        json={"domains": ["two.example.com"], "cidrs": [], "ports": [443], "paths": ["/"]},
+        headers=headers,
+    )
+    assert revised.status_code == 200
+    approved = await client.post(f"/api/v1/projects/{pid}/scope/approve", headers=headers)
+    assert approved.status_code == 200
+    assert approved.json()["approved_url_fingerprint"] != app1.json()["approved_url_fingerprint"]
     async with factory() as db:
         await db.execute(text(f'SET search_path TO "{test_schema}"'))
         sc = (
@@ -180,8 +191,8 @@ async def test_url_change_invalidates_scope_and_blocks_scan_until_reapproved(
                 select(AuthorizedScope).where(AuthorizedScope.project_id == uuid.UUID(pid))
             )
         ).scalar_one()
-        sc.approved = True
-        sc.approved_url_fingerprint = "stale-fingerprint"
+        assert sc.approved and sc.approved_at and sc.approved_by
+        sc.approved_url_fingerprint = app1.json()["approved_url_fingerprint"]
         await db.commit()
 
     stale_launch = await client.post(
@@ -190,13 +201,9 @@ async def test_url_change_invalidates_scope_and_blocks_scan_until_reapproved(
         headers=headers,
     )
     assert stale_launch.status_code == 409
+    mock_delay.assert_not_called()
 
     # 4. Re-approve scope -> launch succeeds and freezes scope_snapshot + config_snapshot
-    await client.put(
-        f"/api/v1/projects/{pid}/scope",
-        json={"domains": ["two.example.com"], "cidrs": [], "ports": [443], "paths": ["/"]},
-        headers=headers,
-    )
     app2 = await client.post(f"/api/v1/projects/{pid}/scope/approve", headers=headers)
     assert app2.status_code == 200
 
@@ -232,7 +239,12 @@ async def test_url_change_invalidates_scope_and_blocks_scan_until_reapproved(
 
 
 @pytest.mark.asyncio
-async def test_supervisor_and_firewall_reject_unauthenticated_service_calls() -> None:
+async def test_supervisor_and_firewall_reject_unauthenticated_service_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import secrets
+
+    monkeypatch.setenv("FIREWALL_AUTH_SECRET", secrets.token_hex(32))
     transport = ASGITransport(app=supervisor_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://supervisor") as sup_client:
         no_tok = await sup_client.post("/containers", json={"image": "busybox:latest"})
@@ -254,12 +266,6 @@ async def test_supervisor_and_firewall_reject_unauthenticated_service_calls() ->
     spec.loader.exec_module(firewall_mod)
 
     fw_client = TestClient(firewall_mod.firewall_app)
-    assert fw_client.post("/rules", json={"job_id": "j1", "ruleset": "x"}).status_code == 401
-    assert (
-        fw_client.post(
-            "/rules",
-            json={"job_id": "j1", "ruleset": "x"},
-            headers={"X-Service-Token": "wrong-secret"},
-        ).status_code
-        == 403
-    )
+    endpoint = f"/jobs/{uuid.uuid4()}/rules/absence"
+    assert fw_client.get(endpoint).status_code == 401
+    assert fw_client.get(endpoint, headers={"X-Service-Token": "wrong-secret"}).status_code == 403

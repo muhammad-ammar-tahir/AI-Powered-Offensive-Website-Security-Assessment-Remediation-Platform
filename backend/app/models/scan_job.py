@@ -10,7 +10,9 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    event,
     func,
+    inspect,
 )
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -113,6 +115,29 @@ class ScanJob(UUIDTimestampMixin, Base):
     scope_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
     config_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
     result_summary: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
+
+
+    @property
+    def is_local_fixture(self) -> bool:
+        """Legacy jobs may still own resources, even with no saved container ID."""
+        if self.container_id is not None:
+            return False
+        return any(
+            (source or {}).get("execution_path") in {"local_fixture", "fake_supervisor"}
+            for source in (self.config_snapshot, self.result_summary)
+        ) and self.execution_mode in {
+            ScanExecutionMode.SIMULATION, ScanExecutionMode.ORCHESTRATION_TEST,
+        }
+
+
+@event.listens_for(ScanJob, "before_update")
+def _guard_job_edits(_mapper: object, _connection: object, job: ScanJob) -> None:
+    """Lifecycle changes must use the conditional state and heartbeat writes."""
+    changes = {attr.key for attr in inspect(job).attrs if attr.history.has_changes()}
+    if "execution_mode" in changes:
+        raise ValueError("execution_mode is immutable")
+    if changes:
+        raise ValueError("Use guarded job updates")
 
 
 class ScanCleanupTask(Base):

@@ -1,3 +1,4 @@
+import { ImportMetrics } from './components/ImportMetrics'
 import { Bell, FolderPlus, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
@@ -99,6 +100,7 @@ export function DashboardPage() {
       ) : (
         <div className="space-y-6">
           <DashboardKpiRow projects={projects} scans={scans} findings={findings} />
+          {!isDemo && <ImportMetrics projects={projects} />}
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className="lg:col-span-7">

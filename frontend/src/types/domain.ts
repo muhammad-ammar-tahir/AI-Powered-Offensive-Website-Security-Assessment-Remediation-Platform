@@ -48,6 +48,8 @@ export type ScanExecutionMode = 'orchestration_test' | 'simulation' | 'real'
 
 export interface ScanResultSummary {
   mode: ScanExecutionMode
+  coverage?: 'unavailable'
+  execution_path?: 'local_fixture' | 'fake_supervisor' | 'rejected'
   findings_count: number
   is_security_assessment: boolean
   result_label?: string
@@ -64,6 +66,8 @@ export interface AssessmentConfig {
 }
 
 export interface ScanJob {
+  cleanupAttempts?: number
+  cleanupStatus?: 'awaiting_terminal' | 'pending' | 'completed' | null
   id: string
   projectId: string
   depth: ScanDepth
@@ -153,8 +157,11 @@ export interface AiRedactionPolicy {
 
 export interface AiProviderConfig {
   provider: AiProviderName
+  modelConfigured?: boolean
   maskedKey: string
-  updatedAt: string
+  updatedAt: string | null
+  state?: 'empty' | 'locked' | 'revoked' | 'enabled' | 'disabled'
+  baseUrl?: string | null
   redactionPolicy: AiRedactionPolicy
   enabled?: boolean
 }
@@ -230,6 +237,7 @@ export type WebSocketScanEvent =
     }
   | {
       type: 'scan.log'
+      event_id?: string
       payload: ScanEvent
     }
   | {

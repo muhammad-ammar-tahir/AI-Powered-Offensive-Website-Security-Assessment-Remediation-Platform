@@ -1,0 +1,43 @@
+FROM node:24-slim AS dashboard
+WORKDIR /ui
+COPY frontend/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN VITE_DEMO_MODE=false VITE_API_BASE_URL=/api/v1 VITE_WS_URL= VITE_RELEASE=true npm run build
+
+FROM python:3.14-slim AS packages
+WORKDIR /app
+RUN pip install --no-cache-dir uv==0.13.13
+COPY backend/pyproject.toml backend/uv.lock backend/README.md ./
+COPY backend/src ./src
+RUN uv sync --frozen --no-dev --no-editable
+
+FROM python:3.14-slim AS schema
+WORKDIR /app
+COPY --from=packages /app/.venv/lib/python3.14/site-packages/ /usr/local/lib/python3.14/site-packages/
+COPY backend/app ./app
+COPY backend/migrations ./migrations
+COPY backend/alembic.ini .
+# Render the reviewed revisions without opening a connection or using release secrets.
+RUN APP_ENV=test DATABASE_URL=postgresql+psycopg://offline/aegis \
+    SERVICE_AUTH_SECRET="$(python -c 'import secrets; print(secrets.token_hex(32))')" \
+    python -m alembic upgrade head --sql > /schema.sql.inc
+
+FROM postgres:16 AS database
+COPY --from=schema /schema.sql.inc /docker-entrypoint-initdb.d/
+COPY backend/grants.sql.inc /docker-entrypoint-initdb.d/
+COPY backend/release-init.sql /docker-entrypoint-initdb.d/10-aegis.sql
+USER postgres
+
+FROM python:3.14-slim AS runtime
+WORKDIR /app
+ENV APP_ENV=production LOCAL_REPORT_WORKER=true SUPERVISOR_URL="" FIREWALL_URL=""
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+COPY --from=packages /app/.venv/lib/python3.14/site-packages/ /usr/local/lib/python3.14/site-packages/
+COPY backend/app ./app
+COPY backend/migrations ./migrations
+COPY backend/alembic.ini .
+COPY --from=dashboard /ui/dist ./dashboard
+USER 10001:10001
+EXPOSE 8765
+CMD ["sh", "-ec", "python -m app.release_policy && exec python -m uvicorn app.release:app --host 0.0.0.0 --port 8765 --no-proxy-headers --no-access-log"]

@@ -6,7 +6,8 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from pydantic import BaseModel, Field
 
-from app.security.scope_policy import domain_matches, path_matches
+from app.security.scope_policy import checked_http_url, domain_matches
+from app.services.egress_enforcer import EgressEnforcer, EgressPolicyError
 
 
 class EgressProxyPolicy(BaseModel):
@@ -43,35 +44,22 @@ class L7EgressProxy:
         if upper_method not in {m.upper() for m in self.policy.allowed_methods}:
             return False, f"Method {upper_method} not allowed", None
 
-        parsed = urlparse(target_url)
+        try:
+            parsed = checked_http_url(
+                target_url, self.policy.allowed_ports, self.policy.allowed_paths,
+            )
+        except ValueError:
+            return False, "Invalid or out-of-scope URL", None
         host = (parsed.hostname or "").lower().rstrip(".")
-        if not host:
-            return False, "Missing target host", None
-
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
-        if port not in self.policy.allowed_ports:
-            return False, f"Port {port} not in allowed_ports", None
-
+        if not domain_matches(host, self.policy.allowed_hosts):
+            return False, "Host outside scope", None
         pinned_ip = self.policy.pinned_ips.get(host)
-        host_allowed = domain_matches(host, self.policy.allowed_hosts)
-        if not host_allowed:
-            try:
-                ipaddress.ip_address(host)
-                if host in self.policy.pinned_ips.values():
-                    host_allowed = True
-                    pinned_ip = host
-            except ValueError:
-                host_allowed = False
-
-        if not host_allowed:
-            return False, f"Host {host} not in allowed_hosts", None
-
-        if pinned_ip is None:
-            return False, f"No pinned IP for host {host} (DNS rebinding guard)", None
-
-        req_path = parsed.path or "/"
-        if not path_matches(req_path, self.policy.allowed_paths):
-            return False, f"Path {req_path} not in allowed_paths", None
+        if not pinned_ip:
+            return False, "Missing address pin", None
+        try:
+            ipaddress.ip_address(pinned_ip)
+        except ValueError:
+            return False, "Invalid address pin", None
 
         return True, "allowed", pinned_ip
 
@@ -150,6 +138,9 @@ class L7EgressProxy:
             if parsed.scheme == "https":
                 extensions["sni_hostname"] = parsed.hostname
 
+            if EgressEnforcer.has_network_coverage() is not True:
+                await self._send_forbidden(writer, "URL policy coverage unavailable")
+                return
             async with httpx.AsyncClient(follow_redirects=False, timeout=15.0) as client:
                 upstream = await client.request(
                     method=method.upper(),
@@ -192,6 +183,8 @@ class L7EgressProxy:
                 await writer.wait_closed()
 
     async def start(self) -> int:
+        if EgressEnforcer.has_network_coverage() is not True:
+            raise EgressPolicyError("Proxy unavailable without URL policy coverage")
         self._server = await asyncio.start_server(
             self._handle_client,
             self._bind_host,

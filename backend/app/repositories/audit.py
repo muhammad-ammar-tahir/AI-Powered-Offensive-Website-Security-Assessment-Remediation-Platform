@@ -2,7 +2,7 @@ import base64
 import uuid
 from datetime import datetime
 
-from sqlalchemy import and_, or_, select, tuple_
+from sqlalchemy import and_, or_, select, text, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AuditLog
@@ -27,14 +27,22 @@ class AuditRepository:
     """Data access helpers for append-only audit logs."""
 
     @staticmethod
-    async def get_latest_hash_chain(db: AsyncSession) -> str:
+    async def get_latest_hash_chain(db: AsyncSession) -> tuple[str, datetime | None]:
+        """Serialize appends, including genesis, until the caller commits or rolls back."""
+        # Two-int keys are disjoint from the bigint job lifecycle locks. The head
+        # SELECT needs its own READ COMMITTED snapshot *after* any lock wait.
+        isolation = await db.scalar(text(
+            "SELECT current_setting('transaction_isolation'), pg_advisory_xact_lock(1096107081, 1)"
+        ))
+        if isolation != "read committed":
+            raise RuntimeError("Audit appends require READ COMMITTED")
         stmt = (
-            select(AuditLog.hash_chain)
+            select(AuditLog.hash_chain, AuditLog.timestamp)
             .order_by(AuditLog.timestamp.desc(), AuditLog.id.desc())
             .limit(1)
         )
-        latest = (await db.execute(stmt)).scalar_one_or_none()
-        return latest if latest else "GENESIS"
+        latest = (await db.execute(stmt)).one_or_none()
+        return (latest[0], latest[1]) if latest is not None else ("GENESIS", None)
 
     @staticmethod
     async def create(
@@ -47,8 +55,8 @@ class AuditRepository:
         ip: str,
         result: AuditResult,
         details: dict[str, object] | None = None,
-        timestamp: datetime | None = None,
-        hash_chain: str = "",
+        timestamp: datetime,
+        hash_chain: str,
     ) -> AuditLog:
         entry = AuditLog(
             actor_id=actor_id,
@@ -59,10 +67,12 @@ class AuditRepository:
             result=result,
             details=details,
             hash_chain=hash_chain,
+            timestamp=timestamp,
         )
-        if timestamp is not None:
-            entry.timestamp = timestamp
         db.add(entry)
+        # Sessions disable autoflush. A second append in this transaction must
+        # see this event, and a rollback must still discard it.
+        await db.flush()
         return entry
 
     @staticmethod

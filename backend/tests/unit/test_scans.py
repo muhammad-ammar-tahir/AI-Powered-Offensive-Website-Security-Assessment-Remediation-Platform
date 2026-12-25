@@ -1,11 +1,12 @@
+import asyncio
 import uuid
 from collections.abc import AsyncGenerator
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.api.v1.routers.projects import get_project_service
@@ -13,10 +14,13 @@ from app.core.rate_limit import reset_rate_limiter
 from app.core.security import password_hash
 from app.db.session import get_db
 from app.main import app
-from app.models import Base, User
+from app.models import AuthorizedScope, Base, User
 from app.models.enums import UserRole
 from app.services.projects import ProjectService
 from app.services.scope_validation import ScopeValidationService
+from tests.unit.test_projects import DRAFT, SETTINGS
+from tests.unit.test_projects import access_project as access_project
+from tests.unit.test_projects import projects_env as projects_env
 
 
 def _mock_dns_resolver(_hostname: str) -> list[str]:
@@ -111,6 +115,8 @@ async def test_scan_launch_guards_and_cancel_lifecycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client = scans_env
+    cleanup = AsyncMock(side_effect=TimeoutError("fixture cleanup unavailable"))
+    monkeypatch.setattr("app.services.scans.ScanWorker.cleanup_job", cleanup)
     mock_delay = MagicMock()
     monkeypatch.setattr("app.services.scans.run_scan.delay", mock_delay)
 
@@ -120,7 +126,7 @@ async def test_scan_launch_guards_and_cancel_lifecycle(
     # Create project
     proj_resp = await client.post(
         "/api/v1/projects",
-        json={"name": "Scan Target", "url": "https://scan.example.com", "environment": "staging"},
+        json={"name": "Scan Target", "url": "https://scan.invalid", "environment": "staging"},
         headers=headers,
     )
     assert proj_resp.status_code == 201
@@ -148,7 +154,7 @@ async def test_scan_launch_guards_and_cancel_lifecycle(
     # Approve scope
     await client.put(
         f"/api/v1/projects/{project_id}/scope",
-        json={"domains": ["scan.example.com"], "cidrs": [], "ports": [443], "paths": ["/"]},
+        json={"domains": ["scan.invalid"], "cidrs": [], "ports": [443], "paths": ["/"]},
         headers=headers,
     )
     app_resp = await client.post(f"/api/v1/projects/{project_id}/scope/approve", headers=headers)
@@ -220,7 +226,7 @@ async def test_scan_launch_guards_and_cancel_lifecycle(
     assert detail_resp.status_code == 200
     assert detail_resp.json()["job"]["status"] == "queued"
 
-    # 6. Cancel transitions queued -> aborted, and second cancel returns 409
+    # 6. Cancel transitions queued -> aborted, and a retry has no additional effects
     cancel_resp = await client.post(f"/api/v1/scans/{job_id}/cancel", headers=headers)
     assert cancel_resp.status_code == 200
     assert cancel_resp.json()["status"] == "aborted"
@@ -230,7 +236,11 @@ async def test_scan_launch_guards_and_cancel_lifecycle(
     assert detail_after.json()["events_total"] >= 1
 
     cancel_again = await client.post(f"/api/v1/scans/{job_id}/cancel", headers=headers)
-    assert cancel_again.status_code == 409
+    assert cancel_again.status_code == 200
+    assert cancel_again.json() == cancel_resp.json()
+    assert cancel_again.json()["cleanup_status"] == "completed"
+    assert (await client.get(f"/api/v1/scans/{job_id}")).json() == detail_after.json()
+    cleanup.assert_not_called()
 
     # 7. Developer cannot launch or cancel scans -> 403
     dev_csrf = await _login(client, "dev@local")
@@ -241,3 +251,121 @@ async def test_scan_launch_guards_and_cancel_lifecycle(
     )
     assert dev_launch.status_code == 403
 
+    mock_delay.assert_called_once_with(job_id)
+
+
+@pytest.fixture
+def fake_queue(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    queue = MagicMock()
+    monkeypatch.setattr("app.services.scans.run_scan.delay", queue)
+    monkeypatch.setattr("app.services.scans.ScanWorker.cleanup_job", AsyncMock())
+    return queue
+
+
+@pytest.mark.asyncio
+async def test_policy_denials_never_enqueue(
+    access_project: tuple[AsyncClient, dict[str, User], str],
+    fake_queue: MagicMock,
+) -> None:
+    client, _, path = access_project
+    assert (await client.put(path + "/scan-config", json=SETTINGS)).status_code == 200
+    body = {**SETTINGS, "execution_mode": "simulation"}
+    invalid: list[dict[str, object]] = [
+        {"execution_mode": "real"},
+        {"depth": "deep"},
+        {"profile": "active"},
+        {"profile": "active", "acknowledgeRisk": "yes"},
+        {"modules": ["unknown"]},
+        {"modules": ["httpx", "httpx"]},
+        {"concurrency": 5},
+        {"concurrency": 21},
+        {"rateLimit": 201},
+        {"durationSeconds": 299},
+        {"durationSeconds": 28801},
+        {"concurrency": True},
+    ]
+    for change in invalid:
+        denied = await client.post(
+            path + "/scans", json={**body, **change}, headers={"X-Confirm-Risky": "yes"}
+        )
+        assert denied.status_code == 422, change
+        fake_queue.assert_not_called()
+    assert (await client.put(path + "/scope", json=DRAFT)).status_code == 200
+    assert (await client.post(path + "/scans", json=body)).status_code == 403
+    assert (await client.get(path + "/scans")).json()["total"] == 0
+    client.cookies.clear()
+    assert (await client.get(path + "/scans")).status_code == 401
+    assert (await client.post(path + "/scans", json=body)).status_code == 403
+    fake_queue.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_duplicate_and_member_permissions(
+    access_project: tuple[AsyncClient, dict[str, User], str],
+    fake_queue: MagicMock,
+) -> None:
+    client, users, path = access_project
+    assert (await client.put(path + "/scan-config", json=SETTINGS)).status_code == 200
+    body = {**SETTINGS, "execution_mode": "simulation"}
+    responses = await asyncio.gather(*(client.post(path + "/scans", json=body) for _ in range(2)))
+    assert sorted(r.status_code for r in responses) == [201, 409]
+    key = next(r.json()["job_id"] for r in responses if r.status_code == 201)
+    fake_queue.assert_called_once_with(key)
+    for extra in ({"concurrency": 4}, {"modules": ["testssl", "httpx"]}):
+        assert (await client.post(path + "/scans", json={**body, **extra})).status_code == 409
+    fake_queue.assert_called_once_with(key)
+    job_path = f"/api/v1/scans/{key}"
+    for role in ("owner", "member", "other"):
+        client.headers["X-CSRF-Token"] = await _login(client, users[role].email)
+        expected = 403 if role == "other" else 200
+        assert (await client.get(job_path)).status_code == expected
+        assert (await client.get(path + "/scans")).status_code == expected
+        assert (await client.get("/api/v1/scans")).json()["total"] == int(role != "other")
+        assert (await client.post(path + "/scans", json=body)).status_code == 403
+        assert (await client.post(job_path + "/cancel")).status_code == 403
+        fake_queue.assert_called_once_with(key)
+    client.headers["X-CSRF-Token"] = await _login(client, users["head"].email)
+    assert (await client.get(job_path)).json()["job"]["status"] == "queued"
+    cancels = await asyncio.gather(*(client.post(job_path + "/cancel") for _ in range(2)))
+    assert [r.status_code for r in cancels] == [200, 200]
+    assert cancels[0].json() == cancels[1].json()
+    detail = (await client.get(job_path)).json()
+    assert detail["job"]["status"] == "aborted"
+    assert detail["job"]["cleanup_status"] == "completed"
+    assert detail["events_total"] == 1
+    fake_queue.assert_called_once_with(key)
+
+
+@pytest.mark.asyncio
+async def test_stale_fingerprint_and_queue_failure(
+    access_project: tuple[AsyncClient, dict[str, User], str],
+    projects_env: tuple[AsyncClient, async_sessionmaker[AsyncSession]],
+    fake_queue: MagicMock,
+) -> None:
+    client, _, path = access_project
+    _, factory = projects_env
+    body = {**SETTINGS, "execution_mode": "simulation"}
+    assert (await client.put(path + "/scan-config", json=SETTINGS)).status_code == 200
+    async with factory() as db:
+        await db.execute(
+            update(AuthorizedScope)
+            .where(AuthorizedScope.project_id == uuid.UUID(path.split("/")[-1]))
+            .values(approved_url_fingerprint="0" * 64)
+        )
+        await db.commit()
+    assert (await client.post(path + "/scans", json=body)).status_code == 409
+    fake_queue.assert_not_called()
+    assert (await client.post(path + "/scope/approve")).status_code == 200
+    marker = uuid.uuid4().hex
+    fake_queue.side_effect = RuntimeError(marker)
+    response = await client.post(path + "/scans", json=body)
+    assert response.status_code == 503 and marker not in response.text
+    jobs = await client.get(path + "/scans")
+    assert jobs.json()["total"] == 1 and marker not in jobs.text
+    job = jobs.json()["items"][0]
+    fake_queue.assert_called_once_with(job["id"])
+    assert job["status"] == "failed" and job["cleanup_status"] == "completed"
+    route = "/api/v1/scans/" + job["id"]
+    assert (await client.post(route + "/cancel")).status_code == 409
+    detail = await client.get(route)
+    assert detail.json()["job"] == job and marker not in detail.text

@@ -1,0 +1,29 @@
+{
+  "base": "4b495bd230ac3809028697dd75df191386deef51",
+  "checksums_sha256": "3b3fdeeb07aa28469895e86d7d70670212f3089185a529f187f3cdc421b373cf",
+  "format": 1,
+  "input_count": 282,
+  "inputs_sha256": "2ea0ce8053f59f292b08bbe16eb4de3b764d99c57c0c9edeb8202c9e54352307",
+  "inventory_sha256": "2f9bd211a873d128adbe0a5d581817e71c748d07ea39efbc963835b2520eadbc",
+  "lock_entries": {
+    "backend": 90,
+    "cli": 26,
+    "frontend": 638
+  },
+  "locks_sha256": {
+    "backend": "bbc2a45f704d7da3346fff3e21da8ac151806f806264fb2a81d1e7b411fa38bb",
+    "cli": "8e84f933524443e9719141464f1f2adea0e6932e1f7ec42d86d7e771c3f811a4",
+    "frontend": "7727c4b47a135d26973ea9e288937b0c126e94c6e96a2579d19b7fd8cb761c9c"
+  },
+  "packages": {
+    "aegis-local_0.2.0-1_amd64.deb": 53456838,
+    "aegis_management-0.2.0-py3-none-any.whl": 21926
+  },
+  "signed": false,
+  "versions": {
+    "backend": "0.1.0",
+    "cli": "0.2.0",
+    "frontend": "0.0.0"
+  },
+  "working_tree": true
+}

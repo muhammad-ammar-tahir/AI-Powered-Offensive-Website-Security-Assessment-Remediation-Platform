@@ -105,6 +105,13 @@ class ScopeValidationService:
         if not target_domains and not cidrs:
             dns_failures.append("No target domain or CIDR specified")
 
+        if self._resolver is default_dns_resolver:
+            errors.append("Live DNS validation unavailable without an authorized resolver")
+            checks.append(ScopeCheckResult(
+                name="dns_resolves", passed=False, detail="Live DNS policy unavailable",
+            ))
+            return ScopeValidationResponse(valid=False, checks=checks, errors=errors)
+
         for domain in target_domains:
             try:
                 resolved_ips = await resolve_targets(domain, self._resolver)
