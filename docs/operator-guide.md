@@ -14,11 +14,13 @@ root with the reviewed artifacts and cached dependencies, the observed
 test commands were
 
 ```bash
-backend/.venv/bin/python scripts/l7_manifest.py dist/l7-local-01 docs/l7
+sha256sum --check --quiet docs/l7/inputs.sha256
+(cd dist/l7-local-01 && sha256sum --check ../../docs/l7/SHA256SUMS)
 bash scripts/verify-candidate.sh dist/l7-local-01
 ```
 
-Expect a matching inventory, initialized doctor and two browser checks
+First verify the [committed candidate](l7/README.md#committed-candidate).
+Expect matching checksums, initialized doctor and two browser checks
 with the same reviewed finding and report after restart. The harness
 installs into a temporary root, uses a new local Compose project and
 removes both. See [candidate scope and recovery](l7/README.md) before

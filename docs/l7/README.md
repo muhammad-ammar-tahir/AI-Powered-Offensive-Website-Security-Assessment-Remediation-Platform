@@ -40,6 +40,17 @@ enumerate installed OS libraries or attest to vulnerability status.
 The open P6 risks are mutable base images and dependency advisory coverage.
 See [the review](../P6_REVIEW.md) for independent review requirements.
 
+## Committed candidate
+
+Commit `30bc398b404390a1c40f8cc3a26cb53b8502e376` captured the candidate
+and verification records. The original manifest identifies the earlier
+build base plus working changes. The original verifier compares its base
+to the current HEAD, so it reports a manifest difference after commit.
+Preserve that record. For this exact snapshot check the committed records,
+the complete tracked tree outside the three updated guides, the listed
+inputs and the local package bytes. Use a clean working tree. Stop if
+any check fails or untracked build inputs are present.
+
 ## Local reproduction
 
 [YOU RUN] From the trusted checkout root
@@ -49,7 +60,8 @@ any mismatch. Run only in a disposable test environment with the local
 dependency caches and preloaded images described in the matrix.
 
 ```bash
-backend/.venv/bin/python scripts/l7_manifest.py dist/l7-local-01 docs/l7
+test -z "$(git status --porcelain --untracked-files=all)"
+git diff --quiet 30bc398b404390a1c40f8cc3a26cb53b8502e376 -- . ':!CONTRIBUTING.md' ':!docs/l7/README.md' ':!docs/operator-guide.md'
 sha256sum --check --quiet docs/l7/inputs.sha256
 (cd dist/l7-local-01 && sha256sum -c ../../docs/l7/SHA256SUMS)
 bash scripts/verify-deb.sh dist/l7-local-01/aegis-local_0.2.0-1_amd64.deb local
@@ -57,7 +69,7 @@ bash scripts/verify-deb.sh dist/l7-local-01/aegis-local_0.2.0-1_amd64.deb contai
 bash scripts/verify-candidate.sh dist/l7-local-01
 ```
 
-Expect a matching inventory and two OK package lines. The unpack checks
+Expect silent Git and input checks and two OK package lines. The unpack checks
 expect doctor exit 2 before initialization. The candidate journey requires
 a successful initialized doctor, two matching Chromium sessions, disposable
 teardown and alternate-root package removal. The harness supplies generated

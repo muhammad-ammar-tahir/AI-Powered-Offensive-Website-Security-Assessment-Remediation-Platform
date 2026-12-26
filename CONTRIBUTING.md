@@ -118,3 +118,17 @@ The host checks remain required for release. The offline jobs cannot certify
 (live orchestration requiring unsupported network policy). CI inventories
 these checks without starting them. Never substitute a demo result for host
 verification. See `docs/progress.md` for the last measured inventory.
+
+## Phase-group commits
+
+When a related group of phases passes its acceptance checks, create a
+local commit for that group. Include its tests and sanitized evidence in
+`docs/progress.md`. Report blocked gates separately and never describe a
+partial release as accepted.
+
+Review the staged diff and run `git diff --cached --check`. Keep unrelated
+edits, environment files, private evidence and generated packages out of
+the commit. Use an imperative subject such as
+`fix(reports): preserve project access checks on export`. Explain the
+reason, phase IDs and verification in the body. Report the resulting
+commit ID. Pushing, tagging and publishing require separate authorization.
