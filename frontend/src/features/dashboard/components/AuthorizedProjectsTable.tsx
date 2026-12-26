@@ -1,5 +1,5 @@
-import { ExternalLink, Play } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { ArrowUpRight, FileSearch } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,20 +12,17 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAuth } from '@/features/auth'
 import { formatRelativeTime } from '@/lib/formatters'
-import type { AuthorizedScope, Finding, Project } from '@/types/domain'
+import type { Finding, Project } from '@/types/domain'
 
 interface AuthorizedProjectsTableProps {
   projects: Project[]
   findings: Finding[] | null
-  scopeByProjectId: Map<string, AuthorizedScope>
 }
 
 const PROJECT_STATUS_STYLES: Record<Project['status'], { label: string; classes: string }> = {
   active: {
-    label: 'Approved',
+    label: 'Active',
     classes: 'border-[#34d399]/40 bg-[#34d399]/15 text-[#34d399]',
   },
   paused: {
@@ -42,15 +39,7 @@ const PROJECT_STATUS_STYLES: Record<Project['status'], { label: string; classes:
   },
 }
 
-export function AuthorizedProjectsTable({
-  projects,
-  findings,
-  scopeByProjectId,
-}: AuthorizedProjectsTableProps) {
-  const navigate = useNavigate()
-  const { currentUser } = useAuth()
-  const isHead = currentUser?.role === 'head'
-
+export function AuthorizedProjectsTable({ projects, findings }: AuthorizedProjectsTableProps) {
   const openFindingsCountByProject = new Map<string, number>()
   for (const f of findings ?? []) {
     if (f.status === 'open' || f.status === 'in_remediation') {
@@ -62,7 +51,7 @@ export function AuthorizedProjectsTable({
   }
 
   return (
-    <Card className="border-[#1e293b] bg-[#0f172a]">
+    <Card className="gap-0 py-0">
       <CardHeader className="flex flex-row items-center justify-between border-b border-[#1e293b] px-5 py-4">
         <CardTitle className="text-base font-semibold text-[#f8fafc]">
           Authorized Projects
@@ -100,8 +89,6 @@ export function AuthorizedProjectsTable({
           </TableHeader>
           <TableBody>
             {projects.map((project) => {
-              const scope = scopeByProjectId.get(project.id)
-              const scopeApproved = scope?.approved === true
               const openCount = findings
                 ? (openFindingsCountByProject.get(project.id) ?? 0)
                 : 'Unavailable'
@@ -137,43 +124,16 @@ export function AuthorizedProjectsTable({
                         className="h-8 border-[#1e293b] bg-[#090d16] text-xs text-[#f8fafc] hover:bg-[#162033]"
                       >
                         <Link to={`/projects/${project.id}`}>
-                          <ExternalLink className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                          <ArrowUpRight className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                           View
                         </Link>
                       </Button>
 
-                      {isHead && scopeApproved ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => navigate(`/scans`)}
-                          className="h-8 bg-[#22d3ee] text-xs font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
-                        >
-                          <Play className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                          Scan
-                        </Button>
-                      ) : (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="inline-block">
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled
-                                className="h-8 bg-[#22d3ee] text-xs font-semibold text-[#090d16] disabled:opacity-40"
-                              >
-                                <Play className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                                Scan
-                              </Button>
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {!isHead
-                              ? 'Head of Security role required to start scans'
-                              : 'Scope must be approved before launching a scan'}
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
+                      <Button asChild variant="outline" size="sm">
+                        <Link to={'/findings?projectId=' + encodeURIComponent(project.id)}>
+                          <FileSearch aria-hidden="true" /> Findings
+                        </Link>
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>

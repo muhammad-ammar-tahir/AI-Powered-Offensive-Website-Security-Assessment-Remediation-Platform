@@ -2352,3 +2352,33 @@ matched byte for byte. Wheel installation and removal passed.
 - Platform owner must finish L6 on dedicated guests. No full native VM
   path, RPM candidate, distinct signed upgrade pair or hosted CI proof.
   No supported configuration. No publishing or production signing.
+
+## 2026-12-26 — Reference-based workspace redesign
+
+- Based on 74e7224. Adapted the local design guides and HTML examples to
+  the React layout, login, dashboard and project evidence workflows.
+  Workspace search uses authorized projects and role-filtered routes.
+  Dashboard activity uses recorded progress. Active status no longer
+  implies scope approval. Unavailable findings remain unavailable.
+- Registration uses the signed-in owner. The offline release goes from
+  project creation to its findings and clears the submitted draft.
+  It skips DNS and assessment steps. No execution capability was added.
+- `bash scripts/ci.sh frontend --cached` passed in a disposable copy.
+  Typecheck, lint, one suite guard, Vitest 57/57 across 13 files,
+  mock-api 24/24, demo 5/5, no skips. Both builds passed with a Vite
+  chunk size warning. At 375 px, nine demo pages had no page overflow.
+- `bash scripts/verify-release.sh --installed` passed with Chromium
+  159.0.8154.6, generated accounts, local API, temporary storage and
+  a mock provider. Checked registration, owner, draft removal, project
+  selection, evidence, role access, restart, socket delivery and teardown.
+- From backend, `.venv/bin/python -m scripts.verify_test --r5` and
+  `.venv/bin/python -m scripts.verify_test --b6` each passed one Chromium
+  journey with zero skips and 14 setup checks. R5 also passed seven
+  report tests with two warnings. Browser and CLI exports matched.
+  B6 verified all six wizard settings after restart, denial, audit,
+  pipeline labels, findings recovery and logout. Initial port guard
+  refusals cleared after waiting for loopback connections to expire.
+  Both disposable projects were torn down.
+- Local verification only. No real scanning, live provider, publishing,
+  or installed package changes. Existing L7 artifacts predate this work.
+  Native Linux acceptance remains open.

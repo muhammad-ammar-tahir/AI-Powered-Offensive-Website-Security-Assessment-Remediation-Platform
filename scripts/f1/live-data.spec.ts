@@ -156,3 +156,52 @@ for (const [mode, path] of [
     expect(state.requests).not.toContain('findings')
   })
 }
+
+test('workspace search follows authorized projects and hides admin pages from developers', async ({
+  page,
+}) => {
+  const state = await mock(page)
+  await page.route('**/api/v1/auth/me', (route) =>
+    route.fulfill({
+      json: {
+        id: 'developer',
+        name: 'Fixture Developer',
+        email: 'fixture@example.test',
+        role: 'developer',
+      },
+    }),
+  )
+  await page.goto('/projects/new/details')
+  const owner = page.getByLabel('Owner', { exact: true })
+  await expect(owner).toHaveValue('Fixture Developer')
+  await expect(owner).not.toBeEditable()
+  await page.goto('/dashboard')
+  await expect(page.getByRole('table').getByText(project.name)).toBeVisible()
+  await expect(page.getByRole('table').getByText('Approved')).toHaveCount(0)
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('textbox')).toBeFocused()
+  await expect(
+    dialog.getByRole('link', { name: /AI Settings|Audit Logs/ }),
+  ).toHaveCount(0)
+  await dialog.getByRole('textbox').fill('fixture.example.test')
+  await expect(
+    dialog.getByRole('link', { name: /Fixture project/ }),
+  ).toHaveAttribute('href', '/projects/' + project.id)
+  await page.keyboard.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await page.getByRole('table').getByRole('link', { name: 'Findings' }).click()
+  await expect(page).toHaveURL('/findings?projectId=' + project.id)
+  await expect(
+    page.getByRole('combobox', { name: 'Project', exact: true }),
+  ).toHaveValue(project.id)
+  state.empty = true
+  await page.reload()
+  await expect(page.getByText('No accessible projects.')).toBeVisible()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.getByRole('button', { name: 'Search projects and pages' }).click()
+  await expect(dialog.getByText('No matching projects')).toBeVisible()
+  await dialog.getByRole('link', { name: 'Reports', exact: true }).click()
+  await expect(page.getByText('No authorized projects')).toBeVisible()
+  await expect(dialog).not.toBeVisible()
+})

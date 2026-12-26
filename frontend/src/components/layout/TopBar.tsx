@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
-import { Bell, LogOut } from 'lucide-react'
+import { WorkspaceSearch } from './WorkspaceSearch'
+import { ChevronDown, LogOut } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -12,7 +13,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb'
-import { Button } from '@/components/ui/button'
+import { isDemoMode } from '@/lib/demo'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,6 +26,11 @@ import { useAuth } from '@/features/auth'
 import type { User } from '@/types/domain'
 
 const SEGMENT_LABELS: Record<string, string> = {
+  details: 'Project details',
+  scope: 'Authorized scope',
+  config: 'Assessment settings',
+  review: 'Review',
+  retest: 'Compare batches',
   dashboard: 'Dashboard',
   projects: 'Projects',
   new: 'Register Project',
@@ -53,63 +59,58 @@ export function TopBar({ user }: TopBarProps) {
   const { logout } = useAuth()
   const { pathname } = useLocation()
   const segments = pathname.split('/').filter(Boolean)
-  const isDemoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+
   const roleLabel =
     user?.role === 'head' ? 'Head of Security' : user?.role === 'developer' ? 'Developer' : 'Guest'
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#1e293b] bg-[#0f172a] px-4 sm:px-6">
-      <Breadcrumb>
-        <BreadcrumbList>
-          {segments.length === 0 ? (
-            <BreadcrumbItem>
-              <BreadcrumbPage className="text-[#f8fafc]">Dashboard</BreadcrumbPage>
-            </BreadcrumbItem>
-          ) : (
-            segments.map((segment, index) => {
-              const href = '/' + segments.slice(0, index + 1).join('/')
-              const label = SEGMENT_LABELS[segment] ?? segment
-              const isLast = index === segments.length - 1
+    <header className="sticky top-0 z-30 flex min-h-16 gap-3 items-center justify-between border-b bg-sidebar/95 backdrop-blur px-4 py-2 sm:px-6 xl:px-8">
+      <div className="hidden min-w-0 lg:block">
+        <Breadcrumb>
+          <BreadcrumbList>
+            {segments.length === 0 ? (
+              <BreadcrumbItem>
+                <BreadcrumbPage className="text-[#f8fafc]">Dashboard</BreadcrumbPage>
+              </BreadcrumbItem>
+            ) : (
+              segments.map((segment, index) => {
+                const href =
+                  index === 0 && segment === 'retest'
+                    ? '/retesting'
+                    : '/' + segments.slice(0, index + 1).join('/')
+                const label = SEGMENT_LABELS[segment] ?? 'Details'
+                const isLast = index === segments.length - 1
 
-              return (
-                <Fragment key={href}>
-                  {index > 0 && <BreadcrumbSeparator className="text-[#334155]" />}
-                  <BreadcrumbItem>
-                    {isLast ? (
-                      <BreadcrumbPage className="font-medium text-[#f8fafc]">
-                        {label}
-                      </BreadcrumbPage>
-                    ) : (
-                      <BreadcrumbLink asChild className="text-[#94a3b8] hover:text-[#f8fafc]">
-                        <Link to={href}>{label}</Link>
-                      </BreadcrumbLink>
-                    )}
-                  </BreadcrumbItem>
-                </Fragment>
-              )
-            })
-          )}
-        </BreadcrumbList>
-      </Breadcrumb>
+                return (
+                  <Fragment key={href}>
+                    {index > 0 && <BreadcrumbSeparator className="text-[#334155]" />}
+                    <BreadcrumbItem>
+                      {isLast ? (
+                        <BreadcrumbPage className="font-medium text-[#f8fafc]">
+                          {label}
+                        </BreadcrumbPage>
+                      ) : (
+                        <BreadcrumbLink asChild className="text-[#94a3b8] hover:text-[#f8fafc]">
+                          <Link to={href}>{label}</Link>
+                        </BreadcrumbLink>
+                      )}
+                    </BreadcrumbItem>
+                  </Fragment>
+                )
+              })
+            )}
+          </BreadcrumbList>
+        </Breadcrumb>
+      </div>
+      <WorkspaceSearch role={user?.role} />
+      <span className="mr-auto text-sm font-semibold tracking-widest lg:hidden">AEGIS</span>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 lg:ml-auto">
         {isDemoMode && (
           <Badge className="border border-[#ef4444]/40 bg-[#ef4444]/15 text-[11px] font-semibold uppercase tracking-wider text-[#ef4444]">
             DEMO
           </Badge>
         )}
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Notifications unavailable"
-          disabled
-          title="Notifications unavailable"
-          className="h-9 w-9 rounded-lg border border-[#1e293b] bg-[#090d16] text-[#94a3b8] hover:bg-[#162033] hover:text-[#f8fafc]"
-        >
-          <Bell className="h-4 w-4" aria-hidden="true" />
-        </Button>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -123,23 +124,18 @@ export function TopBar({ user }: TopBarProps) {
                   {getInitials(user?.name)}
                 </AvatarFallback>
               </Avatar>
-              <div className="hidden sm:block">
-                <p className="text-xs font-medium leading-tight text-[#f8fafc]">
+              <div className="hidden max-w-44 truncate sm:block">
+                <p className="truncate text-xs font-medium leading-tight text-[#f8fafc]">
                   {user?.name ?? '—'}
                 </p>
                 <p className="text-[11px] leading-tight text-[#94a3b8]">{roleLabel}</p>
               </div>
-              <Badge
-                variant="outline"
-                className="hidden border-[#22d3ee]/30 bg-[#22d3ee]/10 text-[10px] font-medium uppercase tracking-wide text-[#22d3ee] md:inline-flex"
-              >
-                {user?.role ?? '—'}
-              </Badge>
+              <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
-            className="w-52 border-[#1e293b] bg-[#0f172a] text-[#f8fafc]"
+            className="w-52 break-words border-[#1e293b] bg-[#0f172a] text-[#f8fafc]"
           >
             <DropdownMenuLabel className="font-normal">
               <p className="text-sm font-medium">{user?.name ?? '—'}</p>

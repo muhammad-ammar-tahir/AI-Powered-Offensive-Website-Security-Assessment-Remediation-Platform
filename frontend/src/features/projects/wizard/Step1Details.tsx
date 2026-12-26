@@ -1,3 +1,6 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
+import { queryKeys } from '@/lib/query-keys'
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertTriangle, CheckCircle2, Globe, Loader2, XCircle } from 'lucide-react'
@@ -20,12 +23,7 @@ import { useWizard } from '@/features/projects/wizard/wizard-context'
 import { ProjectFormSchema, type ProjectFormValues } from '@/lib/zod-schemas'
 import { projectsService } from '@/services/projects.service'
 
-const OWNER_OPTIONS = [
-  'Identity Platform Team',
-  'FinOps Engineering',
-  'Integrations Core',
-  'Security Operations',
-]
+const localRelease = import.meta.env.VITE_RELEASE === 'true'
 
 interface Step1DetailsProps {
   onValidityChange: (valid: boolean) => void
@@ -33,7 +31,9 @@ interface Step1DetailsProps {
 }
 
 export function Step1Details({ onValidityChange, registerSubmitHandler }: Step1DetailsProps) {
-  const { state, setDetails, setProjectId, setDnsValidation } = useWizard()
+  const { state, clearDraft, setDetails, setProjectId, setDnsValidation } = useWizard()
+  const client = useQueryClient()
+  const navigate = useNavigate()
   const [validatingDns, setValidatingDns] = useState(false)
   const [dnsError, setDnsError] = useState<string | null>(null)
 
@@ -59,23 +59,29 @@ export function Step1Details({ onValidityChange, registerSubmitHandler }: Step1D
       setDetails({
         name: values.name ?? '',
         url: values.url ?? '',
-        owner: values.owner ?? 'Identity Platform Team',
+        owner: values.owner ?? state.details.owner,
         environment: values.environment ?? 'staging',
         description: values.description ?? '',
       })
     })
     return () => subscription.unsubscribe()
-  }, [watch, setDetails])
+  }, [watch, setDetails, state.details.owner])
 
   useEffect(() => {
     registerSubmitHandler(async () => {
       let accepted = false
       await handleSubmit(async (values) => {
         try {
-          if (state.projectId) {
+          if (!localRelease && state.projectId) {
             await projectsService.update(state.projectId, values)
           } else {
             const created = await projectsService.create(values)
+            if (localRelease) {
+              clearDraft()
+              void client.invalidateQueries({ queryKey: queryKeys.projects.list() })
+              navigate('/findings?projectId=' + encodeURIComponent(created.id), { replace: true })
+              return
+            }
             setProjectId(created.id)
           }
           setDetails(values)
@@ -87,7 +93,16 @@ export function Step1Details({ onValidityChange, registerSubmitHandler }: Step1D
       })()
       return accepted
     })
-  }, [handleSubmit, registerSubmitHandler, setDetails, setProjectId, state.projectId])
+  }, [
+    handleSubmit,
+    registerSubmitHandler,
+    setDetails,
+    setProjectId,
+    state.projectId,
+    clearDraft,
+    client,
+    navigate,
+  ])
 
   const handleValidateDns = async () => {
     const url = getValues('url')
@@ -147,27 +162,29 @@ export function Step1Details({ onValidityChange, registerSubmitHandler }: Step1D
                 className="flex-1 border-[#1e293b] bg-[#090d16] font-mono text-sm text-[#f8fafc] focus-visible:ring-[#22d3ee]"
                 {...register('url')}
               />
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => void handleValidateDns()}
-                disabled={validatingDns || Boolean(errors.url) || !watch('url')}
-                className="border border-[#1e293b] bg-[#090d16] text-xs text-[#f8fafc] hover:bg-[#162033]"
-              >
-                {validatingDns ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Globe className="mr-1.5 h-3.5 w-3.5 text-[#22d3ee]" aria-hidden="true" />
-                )}
-                Validate DNS
-              </Button>
+              {!localRelease && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => void handleValidateDns()}
+                  disabled={validatingDns || Boolean(errors.url) || !watch('url')}
+                  className="border border-[#1e293b] bg-[#090d16] text-xs text-[#f8fafc] hover:bg-[#162033]"
+                >
+                  {validatingDns ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Globe className="mr-1.5 h-3.5 w-3.5 text-[#22d3ee]" aria-hidden="true" />
+                  )}
+                  Validate DNS
+                </Button>
+              )}
             </div>
             {errors.url ? (
               <p role="alert" className="text-xs text-[#ef4444]">
                 {errors.url.message}
               </p>
             ) : null}
-            {state.dnsValidation ? (
+            {!localRelease && state.dnsValidation ? (
               <div className="flex items-center gap-1.5 text-xs">
                 {state.dnsValidation.reachable ? (
                   <>
@@ -197,26 +214,11 @@ export function Step1Details({ onValidityChange, registerSubmitHandler }: Step1D
               <Label htmlFor="project-owner" className="text-xs font-medium text-[#f8fafc]">
                 Owner
               </Label>
-              <Controller
-                name="owner"
-                control={control}
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger
-                      id="project-owner"
-                      className="border-[#1e293b] bg-[#090d16] text-sm text-[#f8fafc]"
-                    >
-                      <SelectValue placeholder="Select owner" />
-                    </SelectTrigger>
-                    <SelectContent className="border-[#1e293b] bg-[#0f172a] text-[#f8fafc]">
-                      {OWNER_OPTIONS.map((owner) => (
-                        <SelectItem key={owner} value={owner}>
-                          {owner}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
+              <Input
+                id="project-owner"
+                readOnly
+                {...register('owner')}
+                className="bg-background text-sm text-muted-foreground"
               />
               {errors.owner ? (
                 <p role="alert" className="text-xs text-[#ef4444]">
@@ -271,12 +273,13 @@ export function Step1Details({ onValidityChange, registerSubmitHandler }: Step1D
           <CardHeader className="px-5 pb-2 pt-5">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold text-[#fbbf24]">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Scope policy notice
+              {localRelease ? 'Local evidence only' : 'Scope policy notice'}
             </CardTitle>
           </CardHeader>
           <CardContent className="px-5 pb-5 text-xs leading-relaxed text-[#fde68a]">
-            Only explicitly authorized assets may be scanned. Loopback, link-local and
-            metadata-service ranges are blocked by default.
+            {localRelease
+              ? 'The URL identifies your project. Registration does not contact it. Import a saved report after creating the project.'
+              : 'Only explicitly authorized assets may be assessed. Approval is required before any assessment.'}
           </CardContent>
         </Card>
       </div>

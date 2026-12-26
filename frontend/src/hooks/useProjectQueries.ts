@@ -9,10 +9,12 @@ import type { AssessmentConfig, AuthorizedScope } from '@/types/domain'
 
 interface UseProjectQueriesOptions {
   includeAssessmentConfigs?: boolean
+  includeScopes?: boolean
 }
 
 export function useProjectQueries({
   includeAssessmentConfigs = false,
+  includeScopes = true,
 }: UseProjectQueriesOptions = {}) {
   const projectsQuery = useQuery({
     queryKey: queryKeys.projects.list(),
@@ -32,7 +34,7 @@ export function useProjectQueries({
   const projects = projectsQuery.data ?? []
 
   const scopeQueries = useQueries({
-    queries: projects.map((project) => ({
+    queries: (includeScopes ? projects : []).map((project) => ({
       queryKey: queryKeys.projects.scope(project.id),
       queryFn: async () => {
         try {

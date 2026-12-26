@@ -1,12 +1,11 @@
 import { ImportMetrics } from './components/ImportMetrics'
-import { Bell, FolderPlus, Plus } from 'lucide-react'
+import { RefreshCw, FolderPlus, Plus, ShieldQuestion } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { EmptyState } from '@/components/shared/EmptyState'
 import { ErrorPanel } from '@/components/shared/ErrorPanel'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { AuthorizedProjectsTable } from '@/features/dashboard/components/AuthorizedProjectsTable'
 import { DashboardKpiRow } from '@/features/dashboard/components/DashboardKpiRow'
@@ -16,47 +15,31 @@ import { useDashboardData } from '@/features/dashboard/hooks/useDashboardData'
 import { isDemo } from '@/mocks/demo-data'
 
 export function DashboardPage() {
-  const { projects, scans, findings, scopeByProjectId, isLoading, error, refetchAll } =
-    useDashboardData()
+  const { projects, scans, findings, isLoading, error, refetchAll } = useDashboardData()
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Security Operations Overview"
-        subtitle="Controlled assessments across authorized application scope."
+        subtitle="Project access, assessment activity and evidence review."
         actions={
           <>
-            {isDemo ? (
-              <Badge className="border border-[#ef4444]/40 bg-[#ef4444]/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-[#ef4444]">
-                DEMO
-              </Badge>
-            ) : null}
-
             <Button
-              disabled
-              title="Notifications unavailable"
-              type="button"
               variant="outline"
-              size="icon"
-              aria-label="Assessment notifications"
-              className="relative h-9 w-9 border-[#1e293b] bg-[#0f172a] text-[#94a3b8] hover:bg-[#162033] hover:text-[#f8fafc]"
+              aria-label="Refresh dashboard"
+              title="Refresh dashboard"
+              disabled={isLoading}
+              onClick={refetchAll}
             >
-              <Bell className="h-4 w-4" aria-hidden="true" />
-              {findings?.some((f) => f.severity === 'critical' && f.status === 'open') ? (
-                <span
-                  className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#22d3ee]"
-                  aria-hidden="true"
-                />
-              ) : null}
+              <RefreshCw aria-hidden="true" />
             </Button>
-
             <Button
               asChild
               className="bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90"
             >
               <Link to="/projects/new">
                 <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                New Assessment
+                {import.meta.env.VITE_RELEASE === 'true' ? 'Register Project' : 'New Assessment'}
               </Link>
             </Button>
           </>
@@ -87,7 +70,7 @@ export function DashboardPage() {
         <EmptyState
           icon={FolderPlus}
           title="No projects registered yet"
-          description="Register a deployed target and approve its authorized scope before running controlled assessments."
+          description="Create a project to organize authorized scope and review saved evidence."
           action={
             <Button
               asChild
@@ -110,16 +93,29 @@ export function DashboardPage() {
               {findings ? (
                 <FindingsBySeverityCard findings={findings} />
               ) : (
-                <ErrorPanel title="Findings unavailable" onRetry={refetchAll} />
+                <section className="flex h-full flex-col items-center justify-center rounded-xl border bg-card p-6 text-center">
+                  <ShieldQuestion
+                    className="mb-3 size-7 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <h2 className="font-semibold">Findings unavailable</h2>
+                  <p className="mt-2 max-w-xs text-sm text-muted-foreground">
+                    Risk totals require assessment data. Imported evidence is reviewed separately.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Button variant="outline" onClick={refetchAll}>
+                      Retry
+                    </Button>
+                    <Button asChild>
+                      <Link to="/findings">Review imports</Link>
+                    </Button>
+                  </div>
+                </section>
               )}
             </div>
           </div>
 
-          <AuthorizedProjectsTable
-            projects={projects}
-            findings={findings}
-            scopeByProjectId={scopeByProjectId}
-          />
+          <AuthorizedProjectsTable projects={projects} findings={findings} />
         </div>
       )}
     </div>

@@ -1,3 +1,6 @@
+import { PageHeader } from '@/components/shared/PageHeader'
+import { queryKeys } from '@/lib/query-keys'
+import { ProjectPicker } from '@/components/shared/ProjectPicker'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -19,7 +22,7 @@ const formats: Record<string, ReportType> = {
   'Lynis text': 'text/plain',
 }
 const control = 'rounded-md border border-slate-700 bg-slate-900 p-2 text-sm'
-const panel = 'space-y-3 border-slate-800 bg-slate-900 p-5 break-words'
+const panel = 'gap-3 p-5 break-words'
 const link = 'text-cyan-300 underline underline-offset-4'
 function Retry({ retry }: { retry: () => void }) {
   return (
@@ -36,7 +39,7 @@ export function ImportedFindings() {
   const { findingId } = useParams()
   const [params, setParams] = useSearchParams()
   const projects = useQuery({
-    queryKey: ['finding-projects'],
+    queryKey: queryKeys.projects.list(),
     queryFn: () => projectsService.list(),
   })
   if (projects.isError) return <Retry retry={() => void projects.refetch()} />
@@ -44,26 +47,20 @@ export function ImportedFindings() {
   const project = projects.data.find((p) => p.id === params.get('projectId'))
   return (
     <div className="space-y-5 text-slate-200">
-      <h1 className="text-2xl font-semibold">Imported findings</h1>
-      <p className="text-amber-300">
+      <PageHeader
+        title="Imported findings"
+        subtitle="Inspect source records, review evidence and track remediation."
+      />
+      <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
         Synthetic records only · Coverage unavailable · Excluded from dashboard metrics
       </p>
-      <label>
-        Project{' '}
-        <select
-          className={control}
-          value={project?.id ?? ''}
-          onChange={(e) => setParams({ projectId: e.target.value })}
-          disabled={!!findingId}
-        >
-          <option value="">Select a project</option>
-          {projects.data.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ProjectPicker
+        projects={projects.data}
+        project={project}
+        placeholder="Select a project"
+        disabled={!!findingId}
+        onSelect={(projectId) => setParams({ projectId })}
+      />
       {project && (
         <nav className="flex flex-wrap gap-4" aria-label="Project evidence">
           <Link className={link} to={'/retest/' + project.id}>
@@ -293,7 +290,7 @@ function Records({ project }: { project: string }) {
           {matches.slice((page - 1) * size, page * size).map((row) => {
             const group = groups.get(row.id)
             return (
-              <Card key={row.id} className={panel}>
+              <Card key={row.id} className="gap-2 break-words p-5 hover:ring-primary/40">
                 <Link className={link} to={'/findings/' + row.id + '?' + params}>
                   {group?.m.rule ?? row.title} · {row.id}
                 </Link>
@@ -303,7 +300,7 @@ function Records({ project }: { project: string }) {
                 </p>
                 {group ? (
                   <details>
-                    <summary className="cursor-pointer">
+                    <summary className="cursor-pointer text-sm font-medium text-primary">
                       Review group · {group.g.members.length} source records
                     </summary>
                     <p>{group.g.mergeReason}</p>

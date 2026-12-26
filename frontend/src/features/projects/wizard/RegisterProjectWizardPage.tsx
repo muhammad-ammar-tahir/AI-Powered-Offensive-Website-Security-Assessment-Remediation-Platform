@@ -80,7 +80,11 @@ function WizardContent({ currentStep }: { currentStep: WizardStepSlug }) {
 export function RegisterProjectWizardPage() {
   const location = useLocation()
   const { step } = useParams<{ step: string }>()
-  if (!step || !VALID_STEPS.includes(step as WizardStepSlug)) {
+  if (
+    (import.meta.env.VITE_RELEASE === 'true' && step !== 'details') ||
+    !step ||
+    !VALID_STEPS.includes(step as WizardStepSlug)
+  ) {
     return <Navigate to="/projects/new/details" replace />
   }
 

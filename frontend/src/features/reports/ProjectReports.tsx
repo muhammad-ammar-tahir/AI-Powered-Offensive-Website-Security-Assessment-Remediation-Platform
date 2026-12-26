@@ -1,3 +1,5 @@
+import { Download, FileText } from 'lucide-react'
+import { ProjectPicker } from '@/components/shared/ProjectPicker'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -31,21 +33,12 @@ export function ProjectReports() {
         <p>No authorized projects</p>
       ) : (
         <>
-          <label>
-            Report project{' '}
-            <select
-              className={control}
-              value={project?.id ?? ''}
-              onChange={(e) => set({ projectId: e.target.value })}
-            >
-              <option value="">Choose project</option>
-              {projects.data.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ProjectPicker
+            projects={projects.data}
+            project={project}
+            label="Report project"
+            onSelect={(projectId) => set({ projectId })}
+          />
           {project ? (
             <Workspace key={project.id} project={project.id} />
           ) : params.get('projectId') ? (
@@ -192,14 +185,18 @@ function ReportRow({ row, retry, busy }: { row: ExportRow; retry: () => void; bu
   const delayed = pending && new Date().getTime() - Date.parse(row.updated_at) >= 180000
   return (
     <Card className="space-y-2 break-words p-5">
-      <h3>
+      <h3 className="flex flex-wrap items-center gap-2 font-mono text-sm">
+        <FileText aria-hidden="true" className="size-5 text-primary" />
         {row.type} · {row.id}
       </h3>
       <p>
         Created {new Date(row.created_at).toLocaleString()} · Expires{' '}
         {new Date(row.expires_at).toLocaleString()}
       </p>
-      <p role="status">
+      <p
+        role="status"
+        className="w-fit rounded-full border bg-background px-3 py-1 font-mono text-xs"
+      >
         {row.status} · {row.progress}%
       </p>
       {pending && (
@@ -215,12 +212,12 @@ function ReportRow({ row, retry, busy }: { row: ExportRow; retry: () => void; bu
           {row.formats.map((format) => (
             <a
               key={format}
-              className={link}
+              className="inline-flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm font-medium text-primary hover:bg-primary/15"
               download={row.id + '.' + format}
               href={service.downloadUrl(row.project_id, row.id, format)}
               aria-label={'Download ' + format.toUpperCase() + ' for ' + row.id}
             >
-              Download {format.toUpperCase()}
+              <Download className="size-4" aria-hidden="true" /> Download {format.toUpperCase()}
             </a>
           ))}
         </div>

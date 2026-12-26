@@ -56,19 +56,19 @@ const PROVIDERS: Array<{
   {
     id: 'groq',
     name: 'Groq',
-    note: 'Ultra-low latency inference for remediation summaries',
+    note: 'Groq cloud inference for remediation summaries',
     icon: Zap,
   },
   {
     id: 'openrouter',
     name: 'OpenRouter',
-    note: 'Unified routing across approved enterprise LLM endpoints',
+    note: 'Cloud model routing through OpenRouter',
     icon: Network,
   },
   {
     id: 'ollama',
     name: 'Local Ollama',
-    note: 'Self-hosted on-prem inference with zero external egress',
+    note: 'Locally configured Ollama service',
     icon: Server,
   },
 ]

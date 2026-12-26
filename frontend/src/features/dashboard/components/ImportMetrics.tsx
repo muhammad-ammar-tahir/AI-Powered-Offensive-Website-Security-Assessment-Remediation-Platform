@@ -1,3 +1,4 @@
+import { ProjectPicker } from '@/components/shared/ProjectPicker'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -18,29 +19,22 @@ export function ImportMetrics({ projects }: { projects: Project[] }) {
   })
   const totals = summary.data
   return (
-    <Card className="space-y-3 p-5" aria-label="Import metrics">
-      <h2>Synthetic evidence · Excluded from risk metrics</h2>
-      <label>
-        Evidence project{' '}
-        <select
-          className="rounded border border-slate-700 bg-slate-900 p-2"
-          value={project?.id ?? ''}
-          onChange={(e) => set(e.target.value)}
-        >
-          <option value="">Choose project</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
+    <Card className="gap-3 bg-background p-4" aria-label="Import metrics">
+      <h2 className="text-sm font-medium text-slate-300">
+        Synthetic evidence · Excluded from risk metrics
+      </h2>
+      <ProjectPicker
+        projects={projects}
+        project={project}
+        label="Evidence project"
+        onSelect={set}
+      />
       {project && (
         <>
           {summary.isError ? (
             <Button onClick={() => void summary.refetch()}>Metrics unavailable. Retry</Button>
           ) : totals ? (
-            <p role="status">
+            <p role="status" className="font-mono text-sm text-slate-200">
               {totals.imports} batches · {totals.ready} ready reports · {totals.review} awaiting
               review · {totals.overdue} overdue tasks · Coverage unavailable
             </p>

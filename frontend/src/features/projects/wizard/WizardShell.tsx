@@ -34,60 +34,73 @@ export function WizardShell({
   onContinue,
   children,
 }: WizardShellProps) {
+  const localRelease = import.meta.env.VITE_RELEASE === 'true'
   const activeIdx = WIZARD_STEPS.findIndex((s) => s.slug === currentStep)
   const stepNumber = activeIdx >= 0 ? activeIdx + 1 : 1
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Register Assessment Project"
-        subtitle="Define deployed target metadata and authorized testing boundaries."
+        title={localRelease ? 'Register Project' : 'Register Assessment Project'}
+        subtitle={
+          localRelease
+            ? 'Create a workspace for imported evidence and reports.'
+            : 'Define deployed target metadata and authorized testing boundaries.'
+        }
         actions={
-          <span className="rounded-full border border-[#1e293b] bg-[#0f172a] px-3 py-1 font-mono text-xs text-[#94a3b8] tabular-nums">
-            Step {stepNumber} of 4
-          </span>
+          !localRelease && (
+            <span className="rounded-full border border-[#1e293b] bg-[#0f172a] px-3 py-1 font-mono text-xs text-[#94a3b8] tabular-nums">
+              Step {stepNumber} of {WIZARD_STEPS.length}
+            </span>
+          )
         }
       />
 
-      <nav
-        aria-label="Wizard steps"
-        className="rounded-xl border border-[#1e293b] bg-[#0f172a] p-4"
-      >
-        <ol className="grid gap-3 sm:grid-cols-4">
-          {WIZARD_STEPS.map((step, index) => {
-            const isCompleted = index < activeIdx
-            const isCurrent = step.slug === currentStep
-            return (
-              <li key={step.slug} className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums',
-                    isCurrent
-                      ? 'border-[#22d3ee] bg-[#22d3ee]/15 text-[#22d3ee]'
-                      : isCompleted
-                        ? 'border-[#34d399] bg-[#34d399]/15 text-[#34d399]'
-                        : 'border-[#1e293b] bg-[#090d16] text-[#94a3b8]',
-                  )}
-                >
-                  {isCompleted ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : step.number}
-                </span>
-                <span
-                  className={cn(
-                    'text-xs font-medium',
-                    isCurrent
-                      ? 'text-[#f8fafc]'
-                      : isCompleted
-                        ? 'text-[#34d399]'
-                        : 'text-[#94a3b8]',
-                  )}
-                >
-                  {step.label}
-                </span>
-              </li>
-            )
-          })}
-        </ol>
-      </nav>
+      {!localRelease && (
+        <nav
+          aria-label="Wizard steps"
+          className="rounded-xl border border-[#1e293b] bg-[#0f172a] p-4"
+        >
+          <ol className="grid gap-3 sm:grid-cols-4">
+            {WIZARD_STEPS.map((step, index) => {
+              const isCompleted = index < activeIdx
+              const isCurrent = step.slug === currentStep
+              return (
+                <li key={step.slug} className="flex items-center gap-3">
+                  <span
+                    className={cn(
+                      'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums',
+                      isCurrent
+                        ? 'border-[#22d3ee] bg-[#22d3ee]/15 text-[#22d3ee]'
+                        : isCompleted
+                          ? 'border-[#34d399] bg-[#34d399]/15 text-[#34d399]'
+                          : 'border-[#1e293b] bg-[#090d16] text-[#94a3b8]',
+                    )}
+                  >
+                    {isCompleted ? (
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      step.number
+                    )}
+                  </span>
+                  <span
+                    className={cn(
+                      'text-xs font-medium',
+                      isCurrent
+                        ? 'text-[#f8fafc]'
+                        : isCompleted
+                          ? 'text-[#34d399]'
+                          : 'text-[#94a3b8]',
+                    )}
+                  >
+                    {step.label}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+        </nav>
+      )}
 
       <div>{children}</div>
 
@@ -117,7 +130,7 @@ export function WizardShell({
               </>
             ) : (
               <>
-                {continueLabel}
+                {localRelease ? 'Create project' : continueLabel}
                 <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
               </>
             )}

@@ -1,4 +1,4 @@
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Pie, PieChart, ResponsiveContainer } from 'recharts'
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { Finding, FindingSeverity } from '@/types/domain'
@@ -12,11 +12,11 @@ const SEVERITY_META: Array<{
   label: string
   color: string
 }> = [
-  { key: 'critical', label: 'Critical', color: '#ef4444' },
-  { key: 'high', label: 'High', color: '#fbbf24' },
-  { key: 'medium', label: 'Medium', color: '#22d3ee' },
-  { key: 'low', label: 'Low', color: '#34d399' },
-  { key: 'info', label: 'Info', color: '#94a3b8' },
+  { key: 'critical', label: 'Critical', color: 'var(--accent-red)' },
+  { key: 'high', label: 'High', color: 'var(--accent-amber)' },
+  { key: 'medium', label: 'Medium', color: 'var(--accent-cyan)' },
+  { key: 'low', label: 'Low', color: 'var(--accent-emerald)' },
+  { key: 'info', label: 'Info', color: 'var(--text-secondary)' },
 ]
 
 export function FindingsBySeverityCard({ findings }: FindingsBySeverityCardProps) {
@@ -33,63 +33,43 @@ export function FindingsBySeverityCard({ findings }: FindingsBySeverityCardProps
   }
 
   const total = findings.length
-  const chartData = [
-    {
-      name: 'Findings',
-      ...counts,
-    },
-  ]
-
+  const chartData = SEVERITY_META.map(({ key, label, color }) => ({
+    name: label,
+    count: counts[key],
+    fill: color,
+  })).filter((entry) => entry.count > 0)
   return (
-    <Card className="border-[#1e293b] bg-[#0f172a]">
-      <CardHeader className="flex flex-row items-center justify-between border-b border-[#1e293b] px-5 py-4">
-        <CardTitle className="text-base font-semibold text-[#f8fafc]">
-          Findings by Severity
-        </CardTitle>
-        <span className="font-mono text-xs text-[#94a3b8] tabular-nums">{total} total</span>
+    <Card className="h-full gap-0 py-0">
+      <CardHeader className="border-b px-5 py-4">
+        <CardTitle>Findings by Severity</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-5 p-5">
-        <div className="h-12 w-full">
-          {total === 0 ? (
-            <div className="flex h-full items-center justify-center rounded-lg border border-[#1e293b] bg-[#090d16] text-xs text-[#94a3b8]">
-              No findings recorded
+      <CardContent className="flex flex-1 flex-wrap items-center justify-evenly gap-6 p-5">
+        {total === 0 ? (
+          <p className="text-sm text-muted-foreground">No findings recorded</p>
+        ) : (
+          <div className="relative size-40">
+            <div className="absolute inset-0 grid place-content-center text-center">
+              <span className="font-mono text-3xl font-semibold">{total}</span>
+              <span className="text-xs text-muted-foreground">Total findings</span>
             </div>
-          ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={chartData}
-                layout="vertical"
-                margin={{ top: 4, right: 0, bottom: 4, left: 0 }}
-              >
-                <XAxis type="number" hide domain={[0, total]} />
-                <YAxis type="category" dataKey="name" hide />
-                <Tooltip
-                  cursor={false}
-                  contentStyle={{
-                    backgroundColor: '#090d16',
-                    borderColor: '#1e293b',
-                    borderRadius: '8px',
-                    color: '#f8fafc',
-                    fontSize: '12px',
-                  }}
+              <PieChart accessibilityLayer={false}>
+                <Pie
+                  data={chartData}
+                  dataKey="count"
+                  innerRadius="75%"
+                  outerRadius="98%"
+                  startAngle={90}
+                  endAngle={-270}
+                  paddingAngle={3}
+                  stroke="none"
+                  isAnimationActive={false}
                 />
-                {SEVERITY_META.map((item) => (
-                  <Bar
-                    key={item.key}
-                    dataKey={item.key}
-                    name={item.label}
-                    stackId="severity"
-                    fill={item.color}
-                    barSize={20}
-                    isAnimationActive={false}
-                  />
-                ))}
-              </BarChart>
+              </PieChart>
             </ResponsiveContainer>
-          )}
-        </div>
-
-        <ul className="space-y-2.5">
+          </div>
+        )}
+        <ul className="min-w-32 flex-1 space-y-3">
           {SEVERITY_META.map((item) => {
             const count = counts[item.key]
             return (

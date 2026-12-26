@@ -176,6 +176,28 @@ for value in ("${password}", "${devPassword}"):
   stage = 'CSRF'
   expect((await page.request.post(api + '/auth/logout')).status()).toBe(403)
   console.log('PASS non-root core, assets, JSON, login, secure cookies, CSRF denial')
+  stage = 'offline project registration'
+  await page.goto(origin + '/projects/new/details')
+  const ownerField = page.getByLabel('Owner', { exact: true })
+  await expect(ownerField).toHaveValue('Local')
+  await expect(ownerField).not.toBeEditable()
+  await expect(page.getByRole('button', { name: /Validate DNS/i })).toHaveCount(0)
+  await page.getByLabel('Project Name').fill('Synthetic offline review')
+  await page.getByLabel('Target URL').fill('https://review.invalid')
+  const [registration] = await Promise.all([
+    page.waitForResponse((r) => r.url() === api + '/projects' && r.request().method() === 'POST'),
+    page.getByRole('button', { name: 'Create project', exact: true }).click(),
+  ])
+  expect(registration.status()).toBe(201)
+  const registered = await registration.json()
+  await expect(page).toHaveURL(origin + '/findings?projectId=' + registered.id)
+  await expect(page.getByRole('combobox', { name: 'Project', exact: true })).toHaveValue(
+    registered.id,
+  )
+  expect(
+    await page.evaluate(() => JSON.stringify(sessionStorage).includes('Synthetic offline review')),
+  ).toBe(false)
+  console.log('PASS offline registration, signed-in owner, draft cleanup and findings selection')
   stage = 'source preview redaction'
   const projectId = (await (await page.request.get(api + '/scans/' + job)).json()).job.project_id
   const marker = secret()

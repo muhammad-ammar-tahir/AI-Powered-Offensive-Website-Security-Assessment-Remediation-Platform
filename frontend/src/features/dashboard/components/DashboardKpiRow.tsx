@@ -1,8 +1,6 @@
 import { AlertOctagon, FolderKanban, Radar, ShieldAlert, type LucideIcon } from 'lucide-react'
 
-import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
-import { isDemo } from '@/mocks/demo-data'
 import type { Finding, Project, ScanJob } from '@/types/domain'
 
 interface DashboardKpiRowProps {
@@ -49,14 +47,14 @@ export function DashboardKpiRow({ projects, scans, findings }: DashboardKpiRowPr
       value: activeProjects,
       subtext: `${pendingScopeProjects} pending scope approval`,
       icon: FolderKanban,
-      accentClass: 'text-[#22d3ee]',
+      accentClass: 'text-primary',
     },
     {
       label: 'Running Scans',
       value: runningScans,
       subtext: `${queuedScans} queued · ${realCompletedScans} real completed · ${pipelineTests} pipeline test${pipelineTests === 1 ? '' : 's'} · ${simulations} simulation${simulations === 1 ? '' : 's'}`,
       icon: Radar,
-      accentClass: 'text-[#22d3ee]',
+      accentClass: 'text-violet-400',
     },
     {
       label: 'Open Findings',
@@ -75,30 +73,24 @@ export function DashboardKpiRow({ projects, scans, findings }: DashboardKpiRowPr
   ]
 
   return (
-    <section aria-label="Key security metrics" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+    <section aria-label="Key security metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {items.map((item) => {
         const Icon = item.icon
         return (
-          <Card
-            key={item.label}
-            className="border-[#1e293b] bg-[#0f172a] transition-colors hover:border-[#22d3ee]/30"
-          >
+          <Card key={item.label} className="gap-0 bg-card py-0">
             <CardContent className="p-5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-medium text-[#94a3b8]">
-                  <Icon className={`h-4 w-4 shrink-0 ${item.accentClass}`} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </div>
-                {isDemo ? (
-                  <Badge className="border border-[#ef4444]/40 bg-[#ef4444]/15 px-1.5 py-0 text-[10px] font-semibold uppercase tracking-wider text-[#ef4444]">
-                    DEMO
-                  </Badge>
-                ) : null}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-slate-300">{item.label}</span>
+                <span
+                  className={`grid size-9 place-items-center rounded-lg bg-current/10 ${item.accentClass}`}
+                >
+                  <Icon className="size-[18px]" aria-hidden="true" />
+                </span>
               </div>
-              <p className="mt-3 text-3xl font-bold tracking-tight text-[#f8fafc] tabular-nums">
+              <p className="mt-1 font-mono text-3xl font-semibold tracking-tight text-[#f8fafc] tabular-nums">
                 {item.value}
               </p>
-              <p className="mt-1.5 text-xs text-[#94a3b8] tabular-nums">{item.subtext}</p>
+              <p className="mt-2 text-xs leading-5 text-[#94a3b8] tabular-nums">{item.subtext}</p>
             </CardContent>
           </Card>
         )

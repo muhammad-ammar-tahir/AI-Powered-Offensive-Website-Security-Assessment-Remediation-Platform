@@ -1,3 +1,5 @@
+import { PageHeader } from '@/components/shared/PageHeader'
+import { ProjectPicker } from '@/components/shared/ProjectPicker'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
@@ -20,9 +22,12 @@ export function BatchComparison() {
   const [selected, setSelected] = useState<string>()
   const project = projects.data?.find((p) => p.id === (selected ?? projectId))
   return (
-    <main className="space-y-4 text-slate-200">
-      <h1 className="text-2xl font-semibold">Compare saved evidence</h1>
-      <p>
+    <div className="space-y-5 text-slate-200">
+      <PageHeader
+        title="Compare saved evidence"
+        subtitle="Review differences between two authorized report batches."
+      />
+      <p className="text-sm text-muted-foreground">
         Synthetic imports only. Comparisons use import order and exact package versions. Assessment
         coverage is unavailable.
       </p>
@@ -31,21 +36,12 @@ export function BatchComparison() {
         <Button onClick={() => void projects.refetch()}>Retry loading projects</Button>
       ) : (
         <>
-          <label>
-            Project
-            <select
-              className={control}
-              value={project?.id ?? ''}
-              onChange={(e) => setSelected(e.target.value)}
-            >
-              <option value="">Choose project</option>
-              {projects.data?.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ProjectPicker
+            projects={projects.data ?? []}
+            project={project}
+            disabled={!projects.data}
+            onSelect={setSelected}
+          />
           {projects.data && !project && (selected ?? projectId) && <p>Project unavailable.</p>}
           {project && currentUser && (
             <Pair
@@ -56,7 +52,7 @@ export function BatchComparison() {
           )}
         </>
       )}
-    </main>
+    </div>
   )
 }
 

@@ -66,7 +66,11 @@ export function ProjectsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Projects"
-        subtitle="Manage deployed targets and authorized assessment scope."
+        subtitle={
+          isLoading || error
+            ? undefined
+            : `${filteredRows.length} of ${rows.length} projects · ${filteredRows.filter((row) => row.scopeApproved).length} with approved scope`
+        }
         actions={
           <>
             {isDemo ? (
@@ -87,7 +91,7 @@ export function ProjectsPage() {
         }
       />
 
-      <div className="flex flex-col gap-3 rounded-xl border border-[#1e293b] bg-[#0f172a] p-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-[#1e293b] bg-[#0f172a] p-4 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
         <div className="flex flex-1 flex-wrap items-center gap-3">
           <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
             <Search
@@ -133,7 +137,7 @@ export function ProjectsPage() {
             </SelectTrigger>
             <SelectContent className="border-[#1e293b] bg-[#0f172a] text-[#f8fafc]">
               <SelectItem value="all">All Statuses</SelectItem>
-              <SelectItem value="active">Approved</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
               <SelectItem value="paused">Paused</SelectItem>
               <SelectItem value="pending_scope">Pending Scope</SelectItem>
               <SelectItem value="archived">Archived</SelectItem>

@@ -1,6 +1,7 @@
+import { Brand } from '@/components/layout/Sidebar'
 import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { AlertCircle, Eye, EyeOff, Loader2, Lock, Shield } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff, Loader2, Lock, ArrowRight } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -58,31 +59,25 @@ export function LoginPage() {
   }
 
   return (
-    <main
-      className="flex min-h-screen w-full flex-col items-center justify-center bg-[#090d16] px-4 py-12"
-      style={{
-        backgroundImage:
-          'radial-gradient(circle at 50% 44%, rgba(34, 211, 238, 0.08) 0%, rgba(9, 13, 22, 0) 58%)',
-      }}
-    >
-      <div className="w-full max-w-[420px] rounded-xl border border-[#1e293b] bg-[#0f172a] p-6 sm:p-8">
-        <div className="flex flex-col items-center text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#22d3ee]/30 bg-[#22d3ee]/10 text-[#22d3ee]">
-            <Shield className="h-5 w-5" aria-hidden="true" />
+    <main className="login-canvas flex min-h-dvh w-full items-center justify-center px-4 py-10">
+      <div className="relative w-full max-w-md rounded-2xl border border-slate-700/80 bg-card p-6 shadow-xl sm:p-9">
+        <div>
+          <div className="flex items-center justify-between">
+            <Brand />
+            {isDemoMode && <span className="mt-3 text-xs font-semibold text-red-400">DEMO</span>}
           </div>
-          {isDemoMode && <span className="mt-3 text-xs font-semibold text-red-400">DEMO</span>}
-          <h1 className="mt-4 text-xl font-bold tracking-tight text-[#f8fafc]">
+          <h1 className="mt-8 text-2xl font-bold tracking-tight text-[#f8fafc]">
             Sign in to your workspace
           </h1>
           <p className="mt-1.5 text-sm text-[#94a3b8]">
-            Authorized security testing only. All activity is logged.
+            Use your authorized account to review project evidence.
           </p>
         </div>
 
         <form
           onSubmit={(e) => void handleSubmit(onSubmit)(e)}
           noValidate
-          className="mt-6 space-y-4"
+          className="mt-7 space-y-5"
         >
           {submitError ? (
             <div
@@ -102,9 +97,9 @@ export function LoginPage() {
               id="login-email"
               type="email"
               autoComplete="email"
-              placeholder="name@company.com"
+              placeholder="you@organization.com"
               aria-invalid={Boolean(errors.email)}
-              className="border-[#1e293b] bg-[#090d16] text-sm text-[#f8fafc] placeholder:text-[#94a3b8]/60 focus-visible:ring-[#22d3ee]"
+              className="h-11 border-slate-700 bg-background text-sm text-[#f8fafc] placeholder:text-[#94a3b8]/60 focus-visible:ring-[#22d3ee]"
               {...register('email')}
             />
             {errors.email ? (
@@ -125,7 +120,7 @@ export function LoginPage() {
                 autoComplete="current-password"
                 placeholder="••••••••"
                 aria-invalid={Boolean(errors.password)}
-                className="border-[#1e293b] bg-[#090d16] pr-10 text-sm text-[#f8fafc] placeholder:text-[#94a3b8]/60 focus-visible:ring-[#22d3ee]"
+                className="h-11 border-slate-700 bg-background pr-10 text-sm text-[#f8fafc] placeholder:text-[#94a3b8]/60 focus-visible:ring-[#22d3ee]"
                 {...register('password')}
               />
               <button
@@ -172,7 +167,7 @@ export function LoginPage() {
           <Button
             type="submit"
             disabled={busy}
-            className="w-full bg-[#22d3ee] font-semibold text-[#090d16] hover:bg-[#22d3ee]/90 focus-visible:ring-[#22d3ee]"
+            className="h-11 w-full bg-primary font-semibold text-[#090d16] hover:bg-[#22d3ee]/90 focus-visible:ring-[#22d3ee]"
           >
             {busy ? (
               <>
@@ -180,14 +175,16 @@ export function LoginPage() {
                 Signing In...
               </>
             ) : (
-              'Sign In'
+              <>
+                Sign In <ArrowRight aria-hidden="true" />
+              </>
             )}
           </Button>
         </form>
 
         <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-[#1e293b] pt-4 text-xs text-[#94a3b8]">
           <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Session encrypted · Audit logging enabled</span>
+          <span>Authorized access only</span>
         </div>
       </div>
     </main>

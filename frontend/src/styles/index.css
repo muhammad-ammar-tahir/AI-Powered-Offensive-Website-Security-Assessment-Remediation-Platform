@@ -110,35 +110,98 @@
 }
 
 .dark {
-  --background: #090d16;
-  --foreground: #f8fafc;
-  --card: #0f172a;
-  --card-foreground: #f8fafc;
-  --popover: #0f172a;
-  --popover-foreground: #f8fafc;
-  --primary: #22d3ee;
-  --primary-foreground: #090d16;
-  --secondary: #162033;
-  --secondary-foreground: #f8fafc;
-  --muted: #162033;
-  --muted-foreground: #94a3b8;
-  --accent: #162033;
-  --accent-foreground: #f8fafc;
-  --destructive: #ef4444;
-  --border: #1e293b;
-  --input: #1e293b;
-  --ring: #22d3ee;
-  --chart-1: #22d3ee;
-  --chart-2: #a78bfa;
-  --chart-3: #34d399;
-  --chart-4: #fbbf24;
-  --chart-5: #ef4444;
-  --sidebar: #0f172a;
-  --sidebar-foreground: #f8fafc;
-  --sidebar-primary: #22d3ee;
-  --sidebar-primary-foreground: #090d16;
-  --sidebar-accent: #162033;
-  --sidebar-accent-foreground: #f8fafc;
-  --sidebar-border: #1e293b;
-  --sidebar-ring: #22d3ee;
+  color-scheme: dark;
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --card: var(--bg-card);
+  --card-foreground: var(--text-primary);
+  --popover: var(--bg-card);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--accent-cyan);
+  --primary-foreground: var(--bg-canvas);
+  --secondary: var(--bg-card-elevated);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--bg-card-elevated);
+  --muted-foreground: var(--text-secondary);
+  --accent: var(--bg-card-elevated);
+  --accent-foreground: var(--text-primary);
+  --destructive: var(--accent-red);
+  --border: var(--border-subtle);
+  --input: var(--border-subtle);
+  --ring: var(--accent-cyan);
+  --chart-1: var(--accent-cyan);
+  --chart-2: var(--accent-violet);
+  --chart-3: var(--accent-emerald);
+  --chart-4: var(--accent-amber);
+  --chart-5: var(--accent-red);
+  --sidebar: var(--bg-card);
+  --sidebar-foreground: var(--text-primary);
+  --sidebar-primary: var(--accent-cyan);
+  --sidebar-primary-foreground: var(--bg-canvas);
+  --sidebar-accent: var(--bg-card-elevated);
+  --sidebar-accent-foreground: var(--text-primary);
+  --sidebar-border: var(--border-subtle);
+  --sidebar-ring: var(--accent-cyan);
+}
+
+.login-canvas {
+  background-color: var(--bg-surface-lowest);
+  background-image:
+    radial-gradient(
+      ellipse at 50% 42%,
+      color-mix(in srgb, var(--primary) 11%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(circle, var(--border-subtle) 1px, transparent 1px);
+  background-size:
+    auto,
+    24px 24px;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  a,
+  button:enabled,
+  select:enabled,
+  summary {
+    cursor: pointer;
+  }
+  .workspace :where(select, input, label, pre, progress) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .workspace :where(h1, h2, h3, p, summary) {
+    overflow-wrap: anywhere;
+  }
+  .workspace :where(h2, h3) {
+    font-weight: 600;
+  }
+  .workspace :where(select) {
+    font-size: 0.875rem;
+  }
+  [data-slot='table-header'] {
+    background: var(--bg-surface-lowest);
+  }
+  [data-slot='table-body'] [data-slot='table-row']:hover {
+    background: var(--bg-card-elevated);
+  }
+}
+
+.workspace progress {
+  appearance: none;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--border-strong);
+}
+.workspace progress::-webkit-progress-bar {
+  background: var(--border-strong);
+}
+.workspace progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.workspace progress::-moz-progress-bar {
+  background: var(--primary);
 }

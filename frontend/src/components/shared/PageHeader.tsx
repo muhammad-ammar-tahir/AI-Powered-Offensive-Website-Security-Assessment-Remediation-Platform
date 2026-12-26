@@ -13,18 +13,18 @@ export function PageHeader({ title, subtitle, actions, className }: PageHeaderPr
   return (
     <div
       className={cn(
-        'flex flex-col gap-3 border-b border-[#1e293b] pb-5 sm:flex-row sm:items-center sm:justify-between',
+        'flex flex-col gap-3 border-b border-[#1e293b] pb-5 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between',
         className,
       )}
     >
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight text-[#f8fafc] sm:text-[30px] sm:leading-9">
+        <h1 className="break-words text-2xl font-semibold tracking-tight text-foreground sm:text-[28px] sm:leading-9">
           {title}
         </h1>
-        {subtitle ? <p className="mt-1 text-sm text-[#94a3b8]">{subtitle}</p> : null}
+        {subtitle ? <p className="mt-1.5 text-sm text-muted-foreground">{subtitle}</p> : null}
       </div>
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5">{actions}</div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">{actions}</div>
       ) : null}
     </div>
   )

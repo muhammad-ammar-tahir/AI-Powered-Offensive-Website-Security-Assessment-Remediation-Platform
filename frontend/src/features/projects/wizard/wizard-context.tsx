@@ -10,7 +10,12 @@ import { projectsService } from '@/services/projects.service'
 import type { AssessmentConfigValues, ProjectFormValues, ScopeFormValues } from '@/lib/zod-schemas'
 import type { DnsValidationResult, ScopeValidationResult } from '@/services/projects.service'
 
-const PREFIX = isDemo ? 'aegis:demo:wizard:v2' : 'aegis:api:wizard:v2'
+const PREFIX =
+  import.meta.env.VITE_RELEASE === 'true'
+    ? 'aegis:release:wizard:v2'
+    : isDemo
+      ? 'aegis:demo:wizard:v2'
+      : 'aegis:api:wizard:v2'
 
 export type WizardStepSlug = 'details' | 'scope' | 'config' | 'review'
 
@@ -31,7 +36,7 @@ const DEFAULT_STATE: WizardState = {
   details: {
     name: '',
     url: '',
-    owner: 'Identity Platform Team',
+    owner: '',
     environment: 'staging',
     description: '',
   },
@@ -66,6 +71,7 @@ function loadInitialState(prefix: string, key: string, initial: WizardState): Wi
     return {
       ...initial,
       ...draft,
+      details: { ...draft.details, owner: initial.details.owner },
       baseUpdatedAt: draft.baseUpdatedAt ?? null,
       config: { ...initial.config, ...draft.config },
     }
@@ -83,6 +89,7 @@ interface WizardContextValue {
   setImpactAcknowledged: (acknowledged: boolean) => void
   setDnsValidation: (result: DnsValidationResult | null) => void
   setScopeValidation: (result: ScopeValidationResult | null) => void
+  clearDraft: (id?: string) => void
   discardDraft: () => void
   saveConfig: (id: string, config: AssessmentConfigValues) => Promise<void>
 }
@@ -112,8 +119,14 @@ function DraftProvider({
   saved,
 }: WizardProps & { storageKey: string; prefix: string }) {
   const client = useQueryClient()
+  const { currentUser } = useAuth()
+  const owner =
+    currentUser?.name.trim() && currentUser.name.trim().length >= 2
+      ? currentUser.name
+      : (currentUser?.email ?? '')
   const [initial] = useState(() => ({
     ...DEFAULT_STATE,
+    details: { ...DEFAULT_STATE.details, owner },
     projectId: projectId ?? null,
     baseUpdatedAt: saved?.updatedAt ?? null,
     config: saved ?? DEFAULT_STATE.config,
@@ -168,14 +181,21 @@ function DraftProvider({
     // A GET started before this PUT must never replace the acknowledged values.
     await client.cancelQueries({ queryKey, exact: true })
     client.setQueryData(queryKey, savedConfig)
-    try {
-      sessionStorage.removeItem(prefix + id)
-      sessionStorage.removeItem(storageKey + ':project')
-      sessionStorage.removeItem(storageKey)
-    } catch {
-      // A storage failure must not turn a successful PUT into a failed save.
-    }
+    clearDraft(id)
   }
+
+  const clearDraft = useCallback(
+    (id?: string) => {
+      try {
+        if (id) sessionStorage.removeItem(prefix + id)
+        sessionStorage.removeItem(storageKey + ':project')
+        sessionStorage.removeItem(storageKey)
+      } catch {
+        // A storage failure must not turn a successful save into a failed save.
+      }
+    },
+    [prefix, storageKey],
+  )
 
   return (
     <WizardContext.Provider
@@ -189,6 +209,7 @@ function DraftProvider({
         setDnsValidation,
         setScopeValidation,
         saveConfig,
+        clearDraft,
         discardDraft: () => {
           if (!state.projectId) return
           sessionStorage.removeItem(prefix + state.projectId)

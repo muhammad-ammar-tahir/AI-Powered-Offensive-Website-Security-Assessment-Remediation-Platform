@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Loader2, Play } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -30,17 +30,17 @@ export function RunScanButton({
   const { currentUser } = useAuth()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [starting, setStarting] = useState(false)
-  const warnedMissingRef = useRef(false)
 
   const isHead = currentUser?.role === 'head'
   const hasConfig = Boolean(assessmentConfig)
 
-  useEffect(() => {
-    if (assessmentConfig === null && !warnedMissingRef.current) {
-      warnedMissingRef.current = true
-      toast.warning('Assessment configuration missing — re-run the wizard')
-    }
-  }, [assessmentConfig])
+  if (import.meta.env.VITE_RELEASE === 'true') {
+    return (
+      <Button asChild variant="outline" size={size}>
+        <Link to={'/findings?projectId=' + encodeURIComponent(project.id)}>Review evidence</Link>
+      </Button>
+    )
+  }
 
   const launchScan = async (acknowledgeRisk: boolean) => {
     const parsed = AssessmentConfigSchema.safeParse(assessmentConfig)
