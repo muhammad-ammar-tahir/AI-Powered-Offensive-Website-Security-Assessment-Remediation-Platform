@@ -13,6 +13,30 @@ Use the media type for the selected format. Every preview is treated as
 synthetic, even if the document was saved from a real environment. No
 document proves project ownership, service availability or a vulnerability.
 
+## Preview and save in Findings
+
+1. Select the intended project. Choose **Report format** and a sanitized local
+   file. Use JSON for a single document, XML for Nmap, the matching JSON
+   Lines option for httpx or Nuclei, and plain text for Lynis. Do not paste
+   credentials, supply remote links or upload archives.
+2. Choose **Preview report**. Check the source, parser version, digest prefix,
+   normalized record count, duplicate warnings and any rejected lines.
+   A partial result saves only accepted records. Discard it to correct the
+   file first. Changing file, format or project clears the preview.
+3. Choose **Import report** to send those same bytes for a fresh authorization
+   and validation check. The preview alone writes no evidence. Imported rows
+   inherit project, original actor, source, digest and parser from the batch.
+   Coverage stays unavailable and synthetic records never count as real metrics.
+
+The API returns an advisory `X-Aegis-Import` header of `new` or `existing`
+on successful preview. A concurrent save can change that answer. On save,
+`created` or `replayed` reports the actual insert outcome. A replay keeps
+the original actor and 30-day evidence expiry, including after deletion.
+Duplicate warnings within a document are separate from replaying a batch.
+For a size error, count whitespace and line endings. Split oversized files
+into independently valid documents. The 64-record limit can apply before
+deduplication. See the per-format rules below.
+
 ## S1 fixture JSON
 
 Use `application/json` for `local_json_fixture`. The S3 variant uses the same media type with a top-level `site` array.
@@ -559,7 +583,7 @@ The six exact warnings in this corpus are
 
 ## D1 stored synthetic imports
 
-Use sanitized fixtures only pending D3. The preview operation above stays
+Use sanitized fixtures only. The preview operation above stays
 read-only. The following routes share the prefix
 `/api/v1/projects/{project_id}` and the existing authenticated project
 policy. The head, owner and members can read and import. A write requires

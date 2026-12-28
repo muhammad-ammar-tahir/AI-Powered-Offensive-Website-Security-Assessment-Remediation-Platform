@@ -240,7 +240,7 @@ export type ReportType =
   | 'application/jsonl'
   | 'text/plain'
 
-// Filter the complete project, never just the first API page.
+// Only for consumers that explicitly require a complete collection.
 async function collect<T>(
   fetchPage: (offset: number, limit: number) => Promise<T[]>,
   key: (row: T) => string,
@@ -306,10 +306,54 @@ const comparison = z.object({
   ),
 })
 
+const importedPage = z.object({
+  findings: z.array(importedFinding),
+  groups: z.array(findingGroup),
+  total: z.int().nonnegative(),
+  matched: z.int().nonnegative(),
+  offset: z.int().nonnegative(),
+  sources: z.array(z.string()),
+})
+
 export const findingsService = {
-  async comparisonBatches(project: string) {
+  async importedPage(
+    projectId: string,
+    filters: {
+      offset: number
+      limit: number
+      severity?: string
+      status?: string
+      source?: string
+      confidence?: string
+      q?: string
+    },
+    signal?: AbortSignal,
+  ) {
+    const { data } = await apiClient.get<unknown>(importBase(projectId) + '/findings', {
+      params: { ...filters, view: 'page' },
+      signal,
+    })
+    const page = checked(importedPage, data)
+    const ids = new Set(page.findings.map((row) => row.id))
+    const last = Math.max(0, Math.ceil(page.matched / filters.limit) - 1) * filters.limit
+    requireResponse(
+      page.matched <= page.total &&
+        page.offset === Math.min(last, filters.offset) &&
+        page.findings.length === Math.min(filters.limit, page.matched - page.offset) &&
+        ids.size === page.findings.length &&
+        page.findings.every(
+          (row) => row.projectId === projectId && page.sources.includes(row.scanner),
+        ) &&
+        page.groups.every(
+          (group) =>
+            group.projectId === projectId && group.members.some((m) => ids.has(m.findingId)),
+        ),
+    )
+    return page
+  },
+  async comparisonBatches(project: string, signal?: AbortSignal) {
     return collect(
-      (offset, limit) => findingsService.listImports(project, offset, limit),
+      (offset, limit) => findingsService.listImports(project, offset, limit, signal),
       (b) => b.id,
     )
   },
@@ -344,7 +388,7 @@ export const findingsService = {
     return { findings, groups }
   },
   async previewReport(projectId: string, document: ArrayBuffer, mediaType: ReportType) {
-    const { data } = await apiClient.post<unknown>(
+    const { data, headers } = await apiClient.post<unknown>(
       importBase(projectId) + '/report-imports/preview',
       document,
       { headers: { 'Content-Type': mediaType } },
@@ -353,9 +397,13 @@ export const findingsService = {
       z.object({
         provenance: z.object({
           project_id: z.literal(projectId),
+          actor_id: z.uuid(),
           source: z.string(),
           synthetic: z.literal(true),
         }),
+        source_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+        parser_version: z.string().min(1),
+        rejected_lines: z.array(z.int().positive()).default([]),
         eligible_for_metrics: z.literal(false),
         coverage: z.literal('unavailable'),
         warnings: z.array(z.string()),
@@ -365,25 +413,38 @@ export const findingsService = {
       }),
       data,
     )
+    const count = result.observations.length + (result.inventory?.length ?? 0)
+    requireResponse(count <= 64)
     return {
+      existing: headers['x-aegis-import'] === 'existing',
+      actorId: result.provenance.actor_id,
+      sourceSha256: result.source_sha256,
+      parserVersion: result.parser_version,
+      rejectedLines: result.rejected_lines,
+      duplicates: result.warnings.filter((w) =>
+        /^(Duplicate (observation|instance) at |Repeated asset at index |Line \d+: duplicate ignored$)/.test(
+          w,
+        ),
+      ).length,
       source: result.provenance.source,
       warnings: result.warnings,
       status: result.import_status,
-      count: result.observations.length + (result.inventory?.length ?? 0),
+      count,
     }
   },
   async importReport(projectId: string, document: ArrayBuffer, mediaType: ReportType) {
-    const { data } = await apiClient.post<unknown>(
+    const { data, headers } = await apiClient.post<unknown>(
       importBase(projectId) + '/report-imports',
       document,
       { headers: { 'Content-Type': mediaType } },
     )
     const result = checked(batchDetail, data)
     requireResponse(result.projectId === projectId)
-    return result
+    return { ...result, replayed: headers['x-aegis-import'] === 'replayed' }
   },
-  async listImports(projectId: string, offset = 0, limit = 50) {
+  async listImports(projectId: string, offset = 0, limit = 50, signal?: AbortSignal) {
     const { data } = await apiClient.get<unknown>(importBase(projectId) + '/report-imports', {
+      signal,
       params: { offset, limit },
     })
     const results = checked(z.array(batch), data)

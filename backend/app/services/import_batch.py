@@ -9,18 +9,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from app.models import Finding, ImportBatch, ImportObservation, User
-from app.models.enums import AuditResult, Confidence, Severity
+from app.models.enums import AuditResult, Confidence, FindingStatus, Severity
 from app.schemas.import_batch import (
     BatchDetail,
     BatchSummary,
     FindingGroup,
     ImportedFinding,
     ImportedFindingDetail,
+    ImportedFindingPage,
     StoredObservation,
 )
 from app.services import evidence as policy
 from app.services.audit import AuditService
-from app.services.correlation import correlate
+from app.services.correlation import correlate, observation_identity, rule_label
 from app.services.evidence import Record, project_evidence, public_observation, safe_preview
 from app.services.finding_history import expire_due
 from app.services.remediation import owners
@@ -44,16 +45,27 @@ async def get_batch(db: AsyncSession, project_id: UUID, batch_id: UUID) -> Batch
     )
 
 
-async def store_import(db: AsyncSession, preview: ImportPreview, actor: User) -> BatchDetail:
+def _import_key(preview: ImportPreview) -> dict[str, UUID | str]:
+    return {
+        "project_id": preview.provenance.project_id,
+        "source_sha256": preview.source_sha256,
+        "parser_version": preview.parser_version,
+    }
+
+
+async def existing_batch_id(db: AsyncSession, preview: ImportPreview) -> UUID | None:
+    return await db.scalar(select(ImportBatch.id).filter_by(**_import_key(preview)))
+
+
+async def store_import(
+    db: AsyncSession, preview: ImportPreview, actor: User
+) -> tuple[BatchDetail, bool]:
+    """Return the batch and whether this transaction won the unique insert."""
     preview = safe_preview(preview)
     p = preview.provenance
     if p.actor_id != actor.id or not p.synthetic or preview.eligible_for_metrics:
         raise HTTPException(403, "Only synthetic imports are supported")
-    key = dict(
-        project_id=p.project_id,
-        source_sha256=preview.source_sha256,
-        parser_version=preview.parser_version,
-    )
+    key = _import_key(preview)
     status = (
         preview.import_status
         if isinstance(preview, (NucleiPreview, DependencyPreview))
@@ -76,8 +88,10 @@ async def store_import(db: AsyncSession, preview: ImportPreview, actor: User) ->
         .returning(ImportBatch.id)
     )
     if batch_id is None:
-        existing = (await db.scalars(select(ImportBatch.id).filter_by(**key))).one()
-        return await get_batch(db, p.project_id, existing)
+        existing = await existing_batch_id(db, preview)
+        if existing is None:
+            raise HTTPException(409, "Import changed. Preview again.")
+        return await get_batch(db, p.project_id, existing), False
 
     records: list[Record] = list(preview.observations)
     if isinstance(preview, DependencyPreview):
@@ -129,7 +143,7 @@ async def store_import(db: AsyncSession, preview: ImportPreview, actor: User) ->
     await db.flush()
     result = await get_batch(db, p.project_id, batch_id)
     await db.commit()
-    return result
+    return result, True
 
 
 def _findings(project_id: UUID) -> Select[Finding, ImportObservation]:
@@ -167,6 +181,82 @@ async def list_findings(
     await expire_due(db, page)
     assigned = await owners(db, project_id, [row.id for row in page])
     return [_summary(row, assigned) for row in page]
+
+
+async def finding_page(
+    db: AsyncSession,
+    project_id: UUID,
+    offset: int,
+    limit: int,
+    *,
+    severity: Severity | None,
+    status: FindingStatus | None,
+    confidence: Confidence | None,
+    source: str | None,
+    q: str,
+) -> ImportedFindingPage:
+    base = _findings(project_id)
+    # Apply the existing audited expiry transition before counting or filtering.
+    due = await db.scalars(
+        base.where(
+            Finding.status == FindingStatus.ACCEPTED_RISK, Finding.risk_expires_at <= policy.now()
+        )
+    )
+    await expire_due(db, list(due))
+    totals = await db.execute(
+        base.with_only_columns(Finding.scanner, func.count()).group_by(Finding.scanner)
+    )
+    counts = {scanner: count for scanner, count in totals}
+    query = base.order_by(Finding.first_seen.desc(), Finding.id.desc())
+    if severity is not None:
+        query = query.where(Finding.severity == severity)
+    if status is not None:
+        query = query.where(Finding.status == status)
+    if confidence is not None:
+        query = query.where(Finding.confidence == confidence)
+    if source is not None:
+        query = query.where(Finding.scanner == source)
+    if q:
+        # Only search public labels. A raw JSON predicate would reveal withheld rules.
+        needle = q.lower()
+        matches = []
+        for finding, obs in await db.execute(query):
+            rule = rule_label(obs) if policy.state(obs) == "available" else ""
+            label = f"{finding.id} {finding.component} Synthetic review: {finding.scanner} {rule}"
+            if needle in label.lower():
+                matches.append((finding, obs))
+        matched = len(matches)
+    else:
+        matched = await db.scalar(query.order_by(None).with_only_columns(func.count())) or 0
+    offset = min(offset, max(0, matched - 1) // limit * limit)
+    if q:
+        rows = matches[offset : offset + limit]
+    else:
+        rows = [(f, o) for f, o in await db.execute(query.offset(offset).limit(limit))]
+    ids = {f.id for f, _ in rows}
+    active = [(f, o) for f, o in rows if policy.state(o) == "available"]
+    # Singleton identities cannot have off-page peers. Otherwise correlate the
+    # unfiltered project once so aliases, disagreements and source links survive.
+    if any(
+        rule_label(o) and observation_identity(f.scanner, o.evidence, rule_label(o), set())
+        for f, o in active
+    ):
+        pairs = await db.execute(base)
+        active = [(f, o) for f, o in pairs if policy.state(o) == "available"]
+    groups = [
+        group
+        for group in correlate(project_id, active)
+        if any(member.finding_id in ids for member in group.members)
+    ]
+    assigned = await owners(db, project_id, list(ids))
+    return ImportedFindingPage(
+        findings=[_summary(f, assigned) for f, _ in rows],
+        groups=groups,
+        total=sum(counts.values()),
+        matched=matched,
+        sources=sorted(counts),
+        offset=offset,
+    )
 
 
 async def get_finding(

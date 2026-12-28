@@ -53,7 +53,7 @@ it('keeps credentials and unexpected fields out of cached metadata and errors', 
     redactionPolicy,
     apiKey: marker,
   })
-  client.setQueryData(queryKeys.ai.config, saved)
+  client.setQueryData(queryKeys.ai.config('fixture'), saved)
   expect(
     JSON.stringify(
       client
@@ -63,11 +63,15 @@ it('keeps credentials and unexpected fields out of cached metadata and errors', 
     ).includes(marker),
   ).toBe(false)
   expect(saved).toEqual(metadata)
+  expect(client.getQueryData(queryKeys.ai.config('other-head'))).toBeUndefined()
   const failure = await aiService.getConfig().catch((e: unknown) => e)
   expect(failure).toMatchObject({ status: 502 })
   expect(JSON.stringify(failure).includes(marker)).toBe(false)
   await expect(aiService.testConnection()).rejects.toThrow()
   client.clear()
+  // A response completing after logout must not recreate the old identity's cache.
+  client.setQueriesData({ queryKey: queryKeys.ai.config('fixture'), exact: true }, saved)
+  expect(client.getQueryCache().getAll()).toHaveLength(0)
 })
 
 it('checks only explicitly enabled settings and displays bounded availability codes', async () => {
@@ -107,6 +111,33 @@ it('checks only explicitly enabled settings and displays bounded availability co
   })
   await expect(aiService.testConnection(config, true)).rejects.toMatchObject({ status: 502 })
   expect(calls).toBe(2)
+})
+
+it('withholds a preview ticket if the reviewed revision changed', async () => {
+  const project = crypto.randomUUID()
+  const finding = crypto.randomUUID()
+  const path = 'http://localhost/api/v1/projects/' + project + '/findings/' + finding + '/ai/'
+  let sends = 0
+  server.use(
+    http.post(path + 'preview', () =>
+      HttpResponse.json({
+        provider: 'ollama',
+        model: 'fixture',
+        template: 'impact-v2',
+        instructions: 'Use the reviewed summary.',
+        content: '{"synthetic":true}',
+        ticket: 'a'.repeat(64),
+        revision: 2,
+      }),
+    ),
+    http.post(path + 'analyze', () => {
+      sends++
+      return new HttpResponse(null, { status: 403 })
+    }),
+  )
+  await expect(aiService.preview(project, finding, 1)).rejects.toMatchObject({ status: 502 })
+  await expect(aiService.preview(project, finding, 2)).resolves.toMatchObject({ revision: 2 })
+  expect(sends).toBe(0)
 })
 
 it('rejects mismatched evidence or workflow fields in advisory responses', async () => {

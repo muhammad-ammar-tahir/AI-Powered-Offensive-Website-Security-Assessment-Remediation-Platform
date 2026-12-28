@@ -113,6 +113,7 @@ function mapBackendProject(raw: BackendProject, expectedId?: string): Project {
     url: raw.url,
     environment: raw.environment,
     owner: raw.owner ?? raw.owner_id ?? 'Unassigned',
+    ownerId: raw.owner_id ?? undefined,
     status: raw.status,
     scopeSummary: raw.scopeSummary ?? raw.scope_summary ?? new URL(raw.url).hostname,
     createdAt,
@@ -144,7 +145,7 @@ function mapBackendScope(raw: BackendScope, fallbackProjectId: string): Authoriz
 }
 
 export const projectsService = {
-  async list(): Promise<Project[]> {
+  async list(signal?: AbortSignal): Promise<Project[]> {
     if (isDemo) return demoArray(DEMO_PROJECTS)
     const projects: Project[] = []
     const ids = new Set<string>()
@@ -158,7 +159,7 @@ export const projectsService = {
             page: number
             page_size: number
           }
-      >('/projects', { params: { page, page_size: pageSize } })
+      >('/projects', { signal, params: { page, page_size: pageSize } })
       if (Array.isArray(data)) {
         requireResponse(page === 1)
         return data.map((item) => mapBackendProject(item))

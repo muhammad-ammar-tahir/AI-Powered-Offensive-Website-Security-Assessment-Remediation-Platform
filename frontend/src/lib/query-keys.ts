@@ -34,7 +34,7 @@ export const queryKeys = {
     list: () => ['reports', 'list'] as const,
   },
   ai: {
-    config: ['ai', 'config'] as const,
+    config: (actor: string) => ['ai', 'config', actor] as const,
   },
   audit: {
     all: ['audit'] as const,

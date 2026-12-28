@@ -205,3 +205,160 @@ test('workspace search follows authorized projects and hides admin pages from de
   await expect(page.getByText('No authorized projects')).toBeVisible()
   await expect(dialog).not.toBeVisible()
 })
+
+const other = {
+  ...project,
+  id: '78e1b55f-8384-4313-adbc-d3a23658bcc5',
+  name: 'Orchid private workspace',
+  url: 'https://orchid.invalid',
+  owner_id: 'other',
+}
+
+async function noOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+}
+
+test('workspace forgets revoked membership on a selected project and rechecks search', async ({
+  page,
+}) => {
+  await mock(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  let member = true
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let delay = false
+  await page.route('**/api/v1/auth/me', (route) =>
+    route.fulfill({
+      json: {
+        id: 'primary',
+        role: 'developer',
+        name: 'Primary owner',
+        email: 'primary@example.test',
+      },
+    }),
+  )
+  await page.route(/\/api\/v1\/projects\?/, async (route) => {
+    if (delay) await held
+    return route.fulfill({
+      json: [{ ...project, owner_id: 'primary' }, ...(member ? [other] : [])],
+    })
+  })
+  await page.route('**/projects/' + other.id + '/**', (route) =>
+    route.fulfill(member ? { json: [] } : { json: {}, status: 403 }),
+  )
+  await page.goto('/findings')
+  const picker = page.getByRole('combobox', { name: 'Project', exact: true })
+  await expect(picker).toBeVisible()
+  await picker.focus()
+  await page.keyboard.press('End')
+  await expect(picker).toHaveValue(other.id)
+  await expect(page.getByText(/Synthetic records only.*Coverage unavailable/)).toBeVisible()
+  await noOverflow(page)
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('textbox')).toBeFocused()
+  await dialog.getByRole('textbox').fill('orchid')
+  const suggestion = dialog.getByRole('link', { name: /Orchid/ })
+  await expect(suggestion).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(suggestion).toBeFocused()
+  await noOverflow(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  member = false
+  delay = true
+  await page.keyboard.press('Control+k')
+  await expect(dialog.getByText('Loading projects…')).toBeVisible()
+  await expect(suggestion).toHaveCount(0)
+  release()
+  await expect(dialog.getByRole('link', { name: /Fixture project/ })).toBeVisible()
+  await expect(suggestion).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(picker).toHaveValue('')
+  await expect(page.getByText('Project unavailable.')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(other.name)
+  await expect(page.locator('body')).not.toContainText(other.url)
+  await picker.selectOption(project.id)
+  await page.goBack()
+  await expect(page.getByText('Project unavailable.')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(other.name)
+  await noOverflow(page)
+})
+
+test('workspace drops a stale selection after a project denial without signing out', async ({
+  page,
+}) => {
+  await mock(page)
+  let allowed = true
+  await page.route(/\/api\/v1\/projects\?/, (route) =>
+    route.fulfill({ json: allowed ? [project, other] : [project] }),
+  )
+  await page.route('**/projects/' + other.id + '/**', (route) => {
+    allowed = false
+    return route.fulfill({ status: 403, json: {} })
+  })
+  await page.goto('/findings')
+  await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption(other.id)
+  await expect(page.getByText('Project unavailable.')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(other.name)
+  await expect(page.getByRole('button', { name: 'User menu' })).toBeVisible()
+})
+
+test('workspace rechecks a keyboard-opened project even when detail data is cached', async ({
+  page,
+}) => {
+  const state = await mock(page)
+  await page.route('**/projects/' + project.id + '/scan-config', (route) =>
+    route.fulfill({ status: 404, json: { detail: 'Scan configuration not found for project' } }),
+  )
+  await page.goto('/dashboard')
+  await expect(page.getByRole('table')).toBeVisible()
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox').fill(project.url)
+  const link = dialog.getByRole('link', { name: /Fixture project/ })
+  await expect(link).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(link).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: project.name })).toBeVisible()
+  await expect(page.getByText('Pending Approval')).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  state.empty = true
+  await page.keyboard.press('Control+k')
+  await expect(dialog.getByText('No matching projects')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Project not found')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(project.name)
+  await expect(page.locator('body')).not.toContainText(project.url)
+})
+
+test('finding pages cancel pending reads when the selected project changes', async ({ page }) => {
+  const state = await mock(page)
+  await page.route(/\/api\/v1\/projects\?/, (route) => route.fulfill({ json: [project, other] }))
+  const path = '/api/v1/projects/' + project.id + '/findings'
+  const oldPage = (url: string) => new URL(url).pathname === path
+  const pending = page.waitForRequest((r) => oldPage(r.url()))
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  const json = { findings: [], groups: [], total: 0, matched: 0, offset: 0, sources: [] }
+  await page.route('**/projects/' + project.id + '/findings?*', async (route) => {
+    await held
+    await route.fulfill({ json: { ...json, total: 99, sources: ['stale'] } })
+  })
+  await page.route('**/projects/' + other.id + '/findings?*', (route) => route.fulfill({ json }))
+  await page.goto('/findings?projectId=' + project.id)
+  const params = new URL((await pending).url()).searchParams
+  expect(params.get('view')).toBe('page')
+  expect(params.get('limit')).toBe('10')
+  const cancelled = page.waitForEvent('requestfailed', (r) => oldPage(r.url()))
+  await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption(other.id)
+  await expect(page.getByText('0 of 0 findings')).toBeVisible()
+  release()
+  expect((await cancelled).failure()?.errorText).toContain('ABORTED')
+  await expect(page.getByText('0 of 0 findings')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('stale')
+  expect(state.requests.some((path) => path.endsWith('/finding-groups'))).toBe(false)
+})

@@ -18,7 +18,14 @@ from app.api.v1.routers.ai import owned
 from app.core.rate_limit import get_client_ip
 from app.db.session import get_db
 from app.models import Finding, ImportBatch, Project, RemediationTask, Report, User, UserSession
-from app.models.enums import ProjectStatus, ReportType, UserRole
+from app.models.enums import (
+    Confidence,
+    FindingStatus,
+    ProjectStatus,
+    ReportType,
+    Severity,
+    UserRole,
+)
 from app.schemas.ai_recommendation import Recommendation
 from app.schemas.import_batch import (
     BatchDetail,
@@ -28,6 +35,7 @@ from app.schemas.import_batch import (
     FindingHistoryEvent,
     ImportedFinding,
     ImportedFindingDetail,
+    ImportedFindingPage,
     StoredObservation,
 )
 from app.schemas.projects import (
@@ -287,9 +295,20 @@ async def update_project_scan_config(
 @router.post("/{project_id}/report-imports/preview")
 async def preview_report_import(
     request: Request,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
     project_and_user: Annotated[tuple[Project, User], Depends(get_writable_project)],
 ) -> DependencyPreview | NucleiPreview | ImportPreview:
     """Preview offline report bytes without creating a report, finding or job."""
+    preview = await _validated_report(request, project_and_user)
+    existing = await import_batch.existing_batch_id(db, preview)
+    response.headers["X-Aegis-Import"] = "existing" if existing is not None else "new"
+    return preview
+
+
+async def _validated_report(
+    request: Request, project_and_user: tuple[Project, User],
+) -> DependencyPreview | NucleiPreview | ImportPreview:
     try:
         return safe_preview(await _parse_report(request, project_and_user))
     except InvalidReport as exc:
@@ -348,11 +367,14 @@ async def _parse_report(
 @router.post("/{project_id}/report-imports")
 async def import_report(
     request: Request,
+    response: Response,
     project_and_user: Annotated[tuple[Project, User], Depends(get_writable_project)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> BatchDetail:
-    preview = await preview_report_import(request, project_and_user)
-    return await import_batch.store_import(db, preview, project_and_user[1])
+    preview = await _validated_report(request, project_and_user)
+    batch, created = await import_batch.store_import(db, preview, project_and_user[1])
+    response.headers["X-Aegis-Import"] = "created" if created else "replayed"
+    return batch
 
 
 @router.get("/{project_id}/report-imports")
@@ -384,7 +406,18 @@ async def imported_findings(
     db: Annotated[AsyncSession, Depends(get_db)],
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-) -> list[ImportedFinding]:
+    view: Literal["list", "page"] = "list",
+    severity: Severity | None = None,
+    review_status: Annotated[FindingStatus | None, Query(alias="status")] = None,
+    confidence: Confidence | None = None,
+    source: Annotated[str | None, Query(max_length=64)] = None,
+    q: Annotated[str, Query(max_length=256)] = "",
+) -> list[ImportedFinding] | ImportedFindingPage:
+    if view == "page":
+        return await import_batch.finding_page(
+            db, access[0].id, offset, limit, severity=severity, status=review_status,
+            confidence=confidence, source=source, q=q,
+        )
     return await import_batch.list_findings(db, access[0].id, offset, limit)
 
 

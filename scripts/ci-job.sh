@@ -61,9 +61,16 @@ case $1 in
     verify --unit ;;
   migrations) verify --b2 ;;
   reports)
+    echo 'BEGIN reports / R2 integration'
     verify --r2
+    echo 'BEGIN reports / PDF layout'
     (cd backend && .venv/bin/python -m scripts.check_report_pdf) ;;
-  packages) (cd backend && .venv/bin/python -m scripts.verify_packages) ;;
+  packages)
+    echo 'BEGIN packages / offline verification'
+    (cd backend
+     .venv/bin/python -c 'import sys; assert sys.version_info[:3] == (3, 14, 10)'
+     .venv/bin/python -m unittest scripts.test_package_build
+     .venv/bin/python ../scripts/package.py check) ;;
   cli)
     cd cli
     .venv/bin/ruff check src tests

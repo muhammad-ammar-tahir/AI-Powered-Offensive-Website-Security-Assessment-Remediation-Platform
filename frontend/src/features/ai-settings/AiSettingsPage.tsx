@@ -35,6 +35,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { formatDate } from '@/lib/formatters'
+import { useAuth } from '@/features/auth'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 import { isDemo } from '@/mocks/demo-data'
@@ -83,8 +84,11 @@ const REDACTION_ITEMS = {
 export function AiSettingsPage() {
   const queryClient = useQueryClient()
 
+  const { currentUser } = useAuth()
+  const queryKey = queryKeys.ai.config(currentUser?.id ?? '')
   const configQuery = useQuery({
-    queryKey: queryKeys.ai.config,
+    queryKey,
+    enabled: currentUser?.role === 'head',
     queryFn: () => aiService.getConfig(),
   })
 
@@ -170,7 +174,7 @@ export function AiSettingsPage() {
       if (action === 'delete') await aiService.deleteConfig()
       const updated =
         action === 'delete' ? await aiService.getConfig() : await aiService.stopConfig(action)
-      queryClient.setQueryData(queryKeys.ai.config, updated)
+      queryClient.setQueriesData({ queryKey, exact: true }, updated)
       setSelectedProvider(null)
       setEnabledOverride(null)
       setIsRotatingKey(false)
@@ -199,7 +203,7 @@ export function AiSettingsPage() {
       // Write-once: immediately clear key from memory and unmount input
       setApiKey('')
       setIsRotatingKey(false)
-      queryClient.setQueryData(queryKeys.ai.config, updated)
+      queryClient.setQueriesData({ queryKey, exact: true }, updated)
       toast.success('AI provider configuration saved')
     } catch {
       toast.error('Failed to save AI provider configuration')

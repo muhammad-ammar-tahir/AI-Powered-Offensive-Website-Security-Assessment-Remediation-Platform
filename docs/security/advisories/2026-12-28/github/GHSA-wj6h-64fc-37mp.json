@@ -1,0 +1,24 @@
+{
+  "affected": [
+    {
+      "ecosystem": "PyPI",
+      "package": "ecdsa",
+      "ranges": [
+        {
+          "events": [
+            {
+              "introduced": "0"
+            }
+          ],
+          "type": "ECOSYSTEM"
+        }
+      ],
+      "versions": []
+    }
+  ],
+  "id": "GHSA-wj6h-64fc-37mp",
+  "modified": "2025-07-30T18:17:40Z",
+  "severity": "HIGH",
+  "source": "https://raw.githubusercontent.com/github/advisory-database/762e20b56416af1312449b107b38fd1136c8c184/advisories/github-reviewed/2024/01/GHSA-wj6h-64fc-37mp/GHSA-wj6h-64fc-37mp.json",
+  "source_sha256": "020148c72902fd56a3e7e29fa8b1868d724b9cf7b97252455b4dfb8d351b8375"
+}

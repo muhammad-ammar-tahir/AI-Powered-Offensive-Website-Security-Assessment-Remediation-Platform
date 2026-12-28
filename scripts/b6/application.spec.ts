@@ -151,10 +151,14 @@ test(journey, async ({ browser }) => {
     record('PASS O8 head dashboard exclusion badge completion cleanup and reload')
   }
   await pipelineHistory()
-  await head.goto(origin + '/projects/new/details')
+  await head.goto(origin + '/dashboard')
+  await head.getByRole('link', { name: /New Assessment|Register Project/ }).click()
+  await expect(head).toHaveURL(origin + '/projects/new/details')
   await head.getByLabel('Project Name').fill('B6 fixture')
   await head.getByLabel('Target URL').fill('https://project.invalid')
   const next = head.getByRole('button', { name: 'Continue' })
+  const hasDraft = () => head.evaluate(() => JSON.stringify(sessionStorage).includes('B6 fixture'))
+  await expect.poll(hasDraft).toBe(true)
   const created = head.waitForResponse(
     (r) => r.url() === api + '/projects' && r.request().method() === 'POST',
     { timeout: 12000 },
@@ -162,7 +166,11 @@ test(journey, async ({ browser }) => {
   await next.click()
   const response = await created
   expect(response.status()).toBe(201)
-  const id: string = (await response.json()).id
+  const registered = await response.json()
+  const me = await head.request.get(api + '/auth/me')
+  expect(me.status()).toBe(200)
+  expect(registered.owner_id).toBe((await me.json()).id)
+  const id: string = registered.id
   expect(id).toMatch(/^[a-f0-9-]{36}$/)
   const path = '/projects/' + id
   const scopeCalls: string[] = []
@@ -188,6 +196,8 @@ test(journey, async ({ browser }) => {
   await approve.click()
   await expect(head).toHaveURL(origin + path)
   expect(scopeCalls).toEqual(['/scope 200', '/scope/validate 200', '/scope/approve 200'])
+  await expect.poll(hasDraft).toBe(false)
+  expect(await head.evaluate((id) => JSON.stringify(sessionStorage).includes(id), id)).toBe(false)
   record('PASS wizard save')
 
   async function verifyProject() {

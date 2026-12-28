@@ -34,6 +34,7 @@ FILES = (
     "frontend/tsconfig*.json",
     "frontend/vite.config.ts",
     "scripts/package.py",
+    "scripts/check_runtime.py",
     "scripts/check-installed.cjs",
     "docs/P6_RISKS.csv",
     "Dockerfile.release",
@@ -51,15 +52,8 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT).decode().strip()
 
 
-def inventory(folder):
-    files = sorted(
-        git("ls-files", "-co", "--exclude-standard", "--", *FILES).splitlines()
-    )
-    if not files or any(
-        (ROOT / x).is_symlink() or Path(x).name.startswith(".env") for x in files
-    ):
-        raise ValueError("Unexpected build inputs")
-    inputs = "".join(f"{digest(ROOT / x)}  {x}\n" for x in files)
+def locked_inventory():
+    """Use the candidate format even before package artifacts exist."""
     versions = {}
     packages = {}
     locks = {}
@@ -80,19 +74,48 @@ def inventory(folder):
     packages["frontend"] = sorted(
         [key, p["version"]] for key, p in data["packages"].items() if key
     )
+    deps = json.dumps(packages, sort_keys=True, separators=(",", ":")) + "\n"
+    return versions, locks, packages, deps
+
+
+def inventory(folder, reviewed_sha=None):
+    if reviewed_sha:
+        if reviewed_sha != git("rev-parse", "HEAD") or git(
+            "status", "--porcelain", "--untracked-files=all", "--", *FILES
+        ):
+            raise ValueError("Expected clean build inputs at the reviewed commit")
+        if git("ls-files", "--others", "--ignored", "--exclude-standard", "--", *FILES):
+            raise ValueError("Ignored files in reviewed source inputs")
+
+    files = sorted(
+        git("ls-files", "-co", "--exclude-standard", "--", *FILES).splitlines()
+    )
+    if not files or any(
+        (ROOT / x).is_symlink() or Path(x).name.startswith(".env") for x in files
+    ):
+        raise ValueError("Unexpected build inputs")
+    inputs = "".join(f"{digest(ROOT / x)}  {x}\n" for x in files)
+    versions, locks, packages, deps = locked_inventory()
     version = versions["cli"]
+    if reviewed_sha and not {
+        "frontend/src/components/layout/Brand.tsx",
+        "frontend/src/features/dashboard/components/SeverityChart.tsx",
+        "scripts/check_runtime.py",
+    }.issubset(files):
+        raise ValueError("Missing reviewed dashboard or runtime inputs")
     names = [
         f"aegis-local_{version}-1_amd64.deb",
         f"aegis_management-{version}-py3-none-any.whl",
     ]
+    if reviewed_sha and any((folder / name).is_symlink() for name in [*names, "SHA256SUMS"]):
+        raise ValueError("Unexpected package symlink")
     checksums = "".join(f"{digest(folder / name)}  {name}\n" for name in names)
     if checksums != (folder / "SHA256SUMS").read_text():
         raise ValueError("Unexpected package digests")
-    deps = json.dumps(packages, sort_keys=True, separators=(",", ":")) + "\n"
     manifest = {
         "format": 1,
         "base": git("rev-parse", "HEAD"),
-        "working_tree": True,
+        "working_tree": reviewed_sha is None,
         "input_count": len(files),
         "inputs_sha256": hashlib.sha256(inputs.encode()).hexdigest(),
         "versions": versions,
@@ -113,11 +136,22 @@ def inventory(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("packages", type=Path)
-    parser.add_argument("record", type=Path)
+    parser.add_argument("--locks-only", action="store_true", help="Print dependency inventory")
+    parser.add_argument("packages", type=Path, nargs="?")
+    parser.add_argument("record", type=Path, nargs="?")
     parser.add_argument("--create", action="store_true")
+    parser.add_argument("--reviewed-sha", help="Require clean inputs at this full commit")
     args = parser.parse_args()
-    results = inventory(args.packages)
+    if args.reviewed_sha is not None and len(args.reviewed_sha) != 40:
+        parser.error("Expected a full commit ID")
+    if args.locks_only:
+        if args.create or args.packages or args.record or args.reviewed_sha:
+            parser.error("--locks-only cannot create or verify a candidate")
+        print(locked_inventory()[3], end="")
+        raise SystemExit(0)
+    if not args.packages or not args.record:
+        parser.error("packages and record are required for candidate verification")
+    results = inventory(args.packages, args.reviewed_sha)
     if args.create:
         args.record.mkdir(mode=0o700)
     for filename, content in results.items():

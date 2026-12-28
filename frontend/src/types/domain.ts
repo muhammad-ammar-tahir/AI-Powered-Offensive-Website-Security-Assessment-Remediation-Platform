@@ -16,6 +16,7 @@ export interface Project {
   url: string
   environment: ProjectEnvironment
   owner: string
+  ownerId?: string
   status: ProjectStatus
   scopeSummary: string
   createdAt: string

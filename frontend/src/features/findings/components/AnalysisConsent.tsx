@@ -6,11 +6,13 @@ import { Button } from '@/components/ui/button'
 import { aiService } from '@/services/ai.service'
 
 export function AnalysisConsent({
+  actor,
   head,
   project,
   finding,
   revision,
 }: {
+  actor: string
   head: boolean
   project: string
   finding: string
@@ -21,21 +23,33 @@ export function AnalysisConsent({
   const [message, setMessage] = useState('')
   const client = useQueryClient()
   const config = useQuery({
-    queryKey: queryKeys.ai.config,
+    queryKey: queryKeys.ai.config(actor),
     queryFn: () => aiService.getConfig(),
     enabled: head,
     retry: false,
     staleTime: 0,
   })
-  const queryKey = ['ai-recommendation', project, finding, revision, head]
+  const queryKey = ['ai-recommendation', actor, project, finding, revision, head]
   const current = useQuery({
     queryKey,
     queryFn: () => aiService.current(project, finding),
     enabled: revision > 0,
     retry: false,
     gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    // Check the local API while shared advice is displayed. Never trigger generation.
+    refetchInterval: (query) =>
+      !head && query.state.status === 'success' && query.state.data?.state === 'approved'
+        ? 5000
+        : false,
   })
-  const advice = current.data?.revision === revision && !current.isError ? current.data : null
+  const advice =
+    current.data?.revision === revision &&
+    !current.isError &&
+    (head || current.data.state === 'approved')
+      ? current.data
+      : null
   const ready =
     !!revision &&
     !current.isError &&
@@ -48,7 +62,7 @@ export function AnalysisConsent({
     setMessage('')
     try {
       const result = await aiService.review(project, finding, advice.id, decision)
-      client.setQueryData(queryKey, result)
+      client.setQueriesData({ queryKey, exact: true }, result)
     } catch {
       setMessage('Unable to save review. Refresh the finding and retry.')
     } finally {
@@ -59,7 +73,7 @@ export function AnalysisConsent({
     setBusy(true)
     setMessage('')
     try {
-      setPreview(await aiService.preview(project, finding))
+      setPreview(await aiService.preview(project, finding, revision))
     } catch {
       setMessage(
         'Preview unavailable. Check provider settings, current review and evidence availability.',
@@ -76,7 +90,7 @@ export function AnalysisConsent({
       const result = await aiService.decide(project, finding, preview.ticket, consent)
       if (consent) {
         if (result.revision !== revision) setMessage('Finding changed. Refresh before reviewing.')
-        else client.setQueryData(queryKey, result)
+        else client.setQueriesData({ queryKey, exact: true }, result)
       }
     } catch {
       if (consent) void current.refetch()

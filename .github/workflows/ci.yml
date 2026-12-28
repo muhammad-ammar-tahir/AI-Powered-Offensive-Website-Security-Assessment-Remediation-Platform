@@ -77,6 +77,14 @@ jobs:
     steps:
       - *checkout
       - *uv
+      - name: Ensure PDF verification tools
+        run: |
+          if ! command -v pdftotext || ! command -v pdftoppm; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          command -v pdftotext
+          command -v pdftoppm
       - run: bash scripts/ci.sh reports
 
   packages:

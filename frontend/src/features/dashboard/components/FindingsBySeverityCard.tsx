@@ -1,7 +1,9 @@
-import { Pie, PieChart, ResponsiveContainer } from 'recharts'
+import { lazy, Suspense } from 'react'
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { Finding, FindingSeverity } from '@/types/domain'
+
+const SeverityChart = lazy(() => import('./SeverityChart'))
 
 interface FindingsBySeverityCardProps {
   findings: Finding[]
@@ -52,21 +54,15 @@ export function FindingsBySeverityCard({ findings }: FindingsBySeverityCardProps
               <span className="font-mono text-3xl font-semibold">{total}</span>
               <span className="text-xs text-muted-foreground">Total findings</span>
             </div>
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart accessibilityLayer={false}>
-                <Pie
-                  data={chartData}
-                  dataKey="count"
-                  innerRadius="75%"
-                  outerRadius="98%"
-                  startAngle={90}
-                  endAngle={-270}
-                  paddingAngle={3}
-                  stroke="none"
-                  isAnimationActive={false}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+            <Suspense
+              fallback={
+                <span role="status" className="sr-only">
+                  Loading chart…
+                </span>
+              }
+            >
+              <SeverityChart chartData={chartData} />
+            </Suspense>
           </div>
         )}
         <ul className="min-w-32 flex-1 space-y-3">

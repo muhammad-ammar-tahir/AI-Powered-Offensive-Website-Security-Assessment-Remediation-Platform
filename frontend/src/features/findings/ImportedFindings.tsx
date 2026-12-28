@@ -1,5 +1,5 @@
+import { HttpError } from '@/lib/errors'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { queryKeys } from '@/lib/query-keys'
 import { ProjectPicker } from '@/components/shared/ProjectPicker'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { findingsService as service, type ReportType } from '@/services/findings.service'
-import { projectsService } from '@/services/projects.service'
+import { useAuthorizedProjects } from '@/hooks/useProjectQueries'
 import { useAuth } from '@/features/auth'
 import { RemediationPanel } from './components/RemediationPanel'
 import { AnalysisConsent } from './components/AnalysisConsent'
@@ -21,6 +21,50 @@ const formats: Record<string, ReportType> = {
   'httpx JSONL': 'application/x-ndjson',
   'Lynis text': 'text/plain',
 }
+const formatHelp: Record<ReportType, string> = {
+  'application/json':
+    'Fixture v1, single-site ZAP 2.x, Semgrep, redacted Gitleaks, SARIF 2.1.0 (Semgrep or Gitleaks), Trivy schema 2, Dependency-Check 1.1 or testssl.sh. Use one JSON document.',
+  'application/xml':
+    'Nmap XML 1.05 with IPv4 or IPv6 hosts. Remove DTDs, entities and raw banners.',
+  'application/jsonl':
+    'Nuclei HTTP results. Use one JSON object per line, up to 8,192 bytes each. Review any rejected lines before saving.',
+  'application/x-ndjson':
+    'httpx inventory. Use one JSON object per line with a URL and status code.',
+  'text/plain':
+    'Sanitized Lynis report. Use supported key=value lines with a review date when available.',
+}
+
+function importError(error: unknown, format: ReportType) {
+  if (!(error instanceof HttpError)) return 'Check the file and try again.'
+  switch (error.status) {
+    case 401:
+      return 'Sign in again before importing.'
+    case 403:
+      return 'Check project write access and refresh your session.'
+    case 404:
+      return 'Check the selected project and import availability.'
+    case 409:
+      return 'The import changed. Select the file again to refresh the preview.'
+    case 413:
+      return 'Choose a file of at most 65,536 bytes.'
+    case 415:
+      return 'Choose an uncompressed UTF-8 file and its matching format.'
+    case 422:
+      if (error.message === 'Malformed UTF-8 JSON') return 'Check JSON syntax and UTF-8 encoding.'
+      if (error.message === 'Duplicate JSON field') return 'Remove duplicate JSON keys.'
+      if (error.message === 'Conflicting duplicate observation')
+        return 'Resolve conflicting severities for the same rule and component.'
+      if (
+        error.message.startsWith('Too many ') ||
+        error.message === 'Expected 1 to 64 observations'
+      )
+        return 'Check the 64-record limit and split larger reports.'
+      return 'Check the schema and version. ' + formatHelp[format]
+    default:
+      return 'Check the local service and retry.'
+  }
+}
+
 const control = 'rounded-md border border-slate-700 bg-slate-900 p-2 text-sm'
 const panel = 'gap-3 p-5 break-words'
 const link = 'text-cyan-300 underline underline-offset-4'
@@ -38,12 +82,9 @@ function Retry({ retry }: { retry: () => void }) {
 export function ImportedFindings() {
   const { findingId } = useParams()
   const [params, setParams] = useSearchParams()
-  const projects = useQuery({
-    queryKey: queryKeys.projects.list(),
-    queryFn: () => projectsService.list(),
-  })
+  const projects = useAuthorizedProjects()
   if (projects.isError) return <Retry retry={() => void projects.refetch()} />
-  if (!projects.data) return <p role="status">Loading projects…</p>
+  if (!projects.data || !projects.isFetchedAfterMount) return <p role="status">Loading projects…</p>
   const project = projects.data.find((p) => p.id === params.get('projectId'))
   return (
     <div className="space-y-5 text-slate-200">
@@ -89,7 +130,7 @@ export function ImportedFindings() {
           key={project.id + findingId}
           project={project.id}
           id={findingId}
-          owner={project.owner}
+          owner={project.ownerId}
         />
       ) : (
         <Records key={project.id} project={project.id} />
@@ -99,6 +140,7 @@ export function ImportedFindings() {
 }
 
 function ImportForm({ project, onSave }: { project: string; onSave: () => void }) {
+  const { currentUser } = useAuth()
   const [file, setFile] = useState<File>()
   const [format, setFormat] = useState<ReportType>('application/json')
   const [preview, setPreview] = useState<
@@ -124,27 +166,36 @@ function ImportForm({ project, onSave }: { project: string; onSave: () => void }
     try {
       if (!preview) {
         const bytes = await file.arrayBuffer()
-        setPreview({ ...(await service.previewReport(project, bytes, format)), bytes })
+        const review = await service.previewReport(project, bytes, format)
+        if (review.actorId !== currentUser?.id) throw new HttpError(403, 'Session changed')
+        setPreview({ ...review, bytes })
       } else {
+        if (preview.actorId !== currentUser?.id) throw new HttpError(403, 'Session changed')
         const batch = await service.importReport(project, preview.bytes, format)
+        if (
+          batch.sourceSha256 !== preview.sourceSha256 ||
+          batch.parserVersion !== preview.parserVersion ||
+          batch.source !== preview.source
+        )
+          throw new HttpError(409, 'Preview mismatch')
         setPreview(undefined)
+        const expires = batch.observations[0]?.expiresAt
         setMessage(
-          'Saved ' +
-            batch.source +
-            ' · ' +
-            batch.status +
-            ' · ' +
-            batch.observations.length +
-            ' records',
+          [
+            batch.replayed ? 'Already imported. No new records or retention extension.' : 'Saved',
+            batch.source,
+            batch.status,
+            batch.observations.length + ' records',
+            expires && 'Evidence expiry ' + expires.slice(0, 10) + ' UTC',
+            'Coverage unavailable',
+          ]
+            .filter(Boolean)
+            .join(' · '),
         )
         onSave()
       }
-    } catch {
-      setError(
-        preview
-          ? 'Import failed. Check access and retry.'
-          : 'Preview failed. Check format, access and connection, then retry.',
-      )
+    } catch (cause) {
+      setError((preview ? 'Import failed. ' : 'Preview failed. ') + importError(cause, format))
     } finally {
       setBusy(false)
     }
@@ -152,12 +203,17 @@ function ImportForm({ project, onSave }: { project: string; onSave: () => void }
   return (
     <Card className={panel}>
       <h2 className="font-semibold">Import a local report</h2>
+      <p className="text-sm text-muted-foreground">
+        Choose a sanitized UTF-8 file, then preview it before saving. No archives, credentials or
+        raw messages. Maximum 65,536 bytes and 64 records. Format-specific limits apply.
+      </p>
       <div className="flex flex-wrap items-end gap-3">
         <label>
           Report format{' '}
           <select
             disabled={busy}
             className={control}
+            aria-describedby="import-format-help"
             value={format}
             onChange={(e) => {
               clear()
@@ -175,6 +231,7 @@ function ImportForm({ project, onSave }: { project: string; onSave: () => void }
           Local report (up to 64 KiB)
           <Input
             type="file"
+            aria-describedby="import-format-help"
             disabled={busy}
             onChange={(e) => {
               clear()
@@ -182,16 +239,44 @@ function ImportForm({ project, onSave }: { project: string; onSave: () => void }
             }}
           />
         </label>
+        {preview && (
+          <Button disabled={busy} variant="outline" onClick={clear}>
+            Discard preview
+          </Button>
+        )}
         <Button disabled={!file || busy} onClick={() => void submit()}>
           {busy
             ? 'Working…'
             : (error ? 'Retry ' : '') + (preview ? 'Import report' : 'Preview report')}
         </Button>
       </div>
+      <p id="import-format-help" className="text-sm text-muted-foreground">
+        {formatHelp[format]}
+      </p>
       {preview && (
-        <div role="status">
-          Preview · {preview.source} · {preview.status} · {preview.count} records
-          <p>{preview.warnings.length} warnings</p>
+        <div role="status" className="space-y-1 rounded-lg border p-3 text-sm">
+          <p className="font-semibold">
+            Preview · {preview.source} · {preview.status} · {preview.count} records
+          </p>
+          <p>
+            {preview.parserVersion} · SHA-256 prefix {preview.sourceSha256.slice(0, 12)} · Synthetic
+            · Coverage unavailable
+          </p>
+          <p>
+            {preview.existing
+              ? 'Already imported in this project. Saving again returns the original batch and expiry.'
+              : 'Nothing saved yet. New evidence is retained for 30 days by default.'}
+          </p>
+          {preview.status === 'partial' && (
+            <p>Partial import. Only accepted records will be saved.</p>
+          )}
+          {preview.rejectedLines.length > 0 && (
+            <p>Rejected lines: {preview.rejectedLines.join(', ')}</p>
+          )}
+          <p>
+            {preview.warnings.length} warnings · {preview.duplicates} duplicate{' '}
+            {preview.duplicates === 1 ? 'record' : 'records'} merged or ignored
+          </p>
           {preview.warnings.map((w, i) => (
             <p key={i}>{w}</p>
           ))}
@@ -205,9 +290,22 @@ function ImportForm({ project, onSave }: { project: string; onSave: () => void }
 
 function Records({ project }: { project: string }) {
   const [params, set] = useSearchParams()
+  const size = 10
+  const requested = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1)
+  const filters = {
+    offset: Math.min(requested - 1, 1_000_000) * size,
+    limit: size,
+    severity: params.get('Severity') || undefined,
+    status: params.get('Status') || undefined,
+    confidence: params.get('Confidence') || undefined,
+    source: params.get('Source') || undefined,
+    q: params.get('q') || undefined,
+  }
   const data = useQuery({
-    queryKey: ['imported-findings', project],
-    queryFn: () => service.importedProject(project),
+    queryKey: ['imported-findings', project, filters],
+    queryFn: ({ signal }) => service.importedPage(project, filters, signal),
+    gcTime: 0,
+    staleTime: 0,
   })
   const rows = data.data?.findings ?? []
   const groups = new Map(
@@ -217,7 +315,7 @@ function Records({ project }: { project: string }) {
     Severity: ['critical', 'high', 'medium', 'low', 'info'],
     Status: ['open', 'fixed', 'accepted_risk', 'regressed'],
     Confidence: ['potential', 'confirmed', 'informational'],
-    Source: [...new Set(rows.map((r) => r.scanner))].sort(),
+    Source: data.data?.sources ?? (filters.source ? [filters.source] : []),
   }
   function change(key: string, value: string) {
     const next = new URLSearchParams(params)
@@ -226,24 +324,8 @@ function Records({ project }: { project: string }) {
     else next.delete(key)
     set(next, { replace: true })
   }
-  const matches = rows.filter((r) => {
-    const values = {
-      Severity: r.severity,
-      Status: r.reviewStatus,
-      Confidence: r.confidence,
-      Source: r.scanner,
-    }
-    return (
-      Object.entries(values).every(([k, v]) => !params.get(k) || params.get(k) === v) &&
-      [r.id, r.component, r.title, groups.get(r.id)?.m.rule]
-        .join(' ')
-        .toLowerCase()
-        .includes((params.get('q') ?? '').toLowerCase())
-    )
-  })
-  const size = 10
-  const pages = Math.max(1, Math.ceil(matches.length / size))
-  const page = Math.min(pages, Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1))
+  const pages = Math.max(1, Math.ceil((data.data?.matched ?? 0) / size))
+  const page = 1 + (data.data?.offset ?? 0) / size
   return (
     <>
       <ImportForm
@@ -253,41 +335,45 @@ function Records({ project }: { project: string }) {
           void data.refetch()
         }}
       />
+      <div className="flex flex-wrap items-end gap-3">
+        <label>
+          Search findings
+          <Input
+            maxLength={256}
+            value={params.get('q') ?? ''}
+            onChange={(e) => change('q', e.target.value)}
+          />
+        </label>
+        {Object.entries(options).map(([k, items]) => (
+          <label key={k}>
+            {k}{' '}
+            <select
+              className={control}
+              aria-label={k}
+              value={params.get(k) ?? ''}
+              onChange={(e) => change(k, e.target.value)}
+            >
+              <option value="">All</option>
+              {items.map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+        ))}
+        <Button variant="outline" onClick={() => set({ projectId: project })}>
+          Clear filters
+        </Button>
+      </div>
       {data.isError ? (
         <Retry retry={() => void data.refetch()} />
       ) : !data.data ? (
         <p role="status">Loading findings…</p>
       ) : (
         <>
-          <div className="flex flex-wrap items-end gap-3">
-            <label>
-              Search findings
-              <Input value={params.get('q') ?? ''} onChange={(e) => change('q', e.target.value)} />
-            </label>
-            {Object.entries(options).map(([k, items]) => (
-              <label key={k}>
-                {k}{' '}
-                <select
-                  className={control}
-                  aria-label={k}
-                  value={params.get(k) ?? ''}
-                  onChange={(e) => change(k, e.target.value)}
-                >
-                  <option value="">All</option>
-                  {items.map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
-              </label>
-            ))}
-            <Button variant="outline" onClick={() => set({ projectId: project })}>
-              Clear filters
-            </Button>
-          </div>
           <p role="status">
-            {matches.length} of {rows.length} findings
+            {data.data.matched} of {data.data.total} findings
           </p>
-          {matches.slice((page - 1) * size, page * size).map((row) => {
+          {rows.map((row) => {
             const group = groups.get(row.id)
             return (
               <Card key={row.id} className="gap-2 break-words p-5 hover:ring-primary/40">
@@ -337,7 +423,15 @@ function Records({ project }: { project: string }) {
   )
 }
 
-function Detail({ project, id, owner }: { project: string; id: string; owner: string }) {
+function Detail({
+  project,
+  id,
+  owner,
+}: {
+  project: string
+  id: string
+  owner: string | undefined
+}) {
   const [params] = useSearchParams()
   const { currentUser } = useAuth()
   const [after, setAfter] = useState(0)
@@ -412,6 +506,7 @@ function Detail({ project, id, owner }: { project: string; id: string; owner: st
           {currentUser && evidence.isSuccess && row.observation.retentionStatus === 'available' && (
             <Card className={panel}>
               <AnalysisConsent
+                actor={currentUser.id}
                 head={currentUser.role === 'head'}
                 key={row.statusRevision}
                 revision={row.statusRevision}

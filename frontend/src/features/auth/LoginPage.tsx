@@ -1,4 +1,4 @@
-import { Brand } from '@/components/layout/Sidebar'
+import { Brand } from '@/components/layout/Brand'
 import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, Eye, EyeOff, Loader2, Lock, ArrowRight } from 'lucide-react'

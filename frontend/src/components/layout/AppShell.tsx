@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Outlet } from 'react-router-dom'
 
-import { Brand, Sidebar } from '@/components/layout/Sidebar'
+import { Brand } from '@/components/layout/Brand'
+import { Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
 import { useAuth } from '@/features/auth'
 import { apiClient } from '@/lib/api-client'

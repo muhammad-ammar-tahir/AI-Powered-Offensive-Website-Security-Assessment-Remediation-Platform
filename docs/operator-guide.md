@@ -95,7 +95,7 @@ aegis --release doctor
 aegis --release status --json
 ```
 
-Expect `aegis 0.2.0` and the [command list](../cli/README.md). Doctor validates
+Expect `aegis 0.2.1` and the [command list](../cli/README.md). Doctor validates
 the release manifest and Docker access. A stopped backend can pass those checks
 while reporting **Runtime policy unverified**. Status returns `services`, `api`,
 `ok` and `error`. Exit 5 with `not_checked` is expected if the backend is absent.
@@ -167,6 +167,22 @@ disabled capability before retrying. Do not bypass denials with a different
 project ID. Use the [CLI reference](../cli/README.md) for read and export limits.
 
 ## Diagnose and recover
+
+Check [command selection](../cli/README.md#check-command-selection) first.
+The source CLI uses an absolute `AEGIS_ROOT` before the user config file,
+then the editable checkout. Changing directories alone does not select
+an installation. Development uses `compose.infrastructure.yaml` with
+`compose.backend.yaml` and a separate dashboard on port 5173. Release
+uses `compose.release.yaml` on port 8765 by default. For a managed custom
+port, replace `PORT` in diagnostic hints with the original port. An explicit
+`--port` overrides `AEGIS_PORT`. Keep the same operator and checkout.
+
+Doctor checks Compose and local Docker socket access. A stopped release
+can pass doctor with runtime policy unverified. Status exits 5 and returns
+`not_checked` when the backend is stopped, avoiding a probe of another
+application on the same port. Dashboard prints the selected URL without
+checking readiness. Check doctor and status before relying on that URL.
+Neither check starts services or deletes volumes.
 
 | Symptom | Safe action |
 | --- | --- |

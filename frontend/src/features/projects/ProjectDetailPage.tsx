@@ -13,6 +13,7 @@ import { useAuth } from '@/features/auth'
 import { Step3Config } from '@/features/projects/wizard/Step3Config'
 import { WizardProvider } from '@/features/projects/wizard/wizard-context'
 import { RunScanButton } from '@/features/projects/components/RunScanButton'
+import { useAuthorizedProjects } from '@/hooks/useProjectQueries'
 import { formatDate } from '@/lib/formatters'
 import { queryKeys } from '@/lib/query-keys'
 import { projectsService } from '@/services/projects.service'
@@ -28,9 +29,13 @@ export function ProjectDetailPage() {
     (location.state as { scopeApprovedBanner?: boolean } | null)?.scopeApprovedBanner,
   )
 
+  const authorized = useAuthorizedProjects()
   const projectQuery = useQuery({
     queryKey: queryKeys.projects.detail(projectId),
     queryFn: () => projectsService.getById(projectId),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 15_000,
     enabled: Boolean(projectId),
   })
 
@@ -46,7 +51,12 @@ export function ProjectDetailPage() {
     enabled: Boolean(projectId),
   })
 
-  if (projectQuery.isLoading || scopeQuery.isLoading || configQuery.isLoading) {
+  if (
+    !authorized.isFetchedAfterMount ||
+    !projectQuery.isFetchedAfterMount ||
+    scopeQuery.isLoading ||
+    configQuery.isLoading
+  ) {
     return (
       <div className="space-y-6">
         <LoadingSkeleton variant="card" count={2} />
@@ -55,13 +65,18 @@ export function ProjectDetailPage() {
     )
   }
 
-  if (projectQuery.error || !projectQuery.data) {
+  if (
+    authorized.isError ||
+    !authorized.data?.some((p) => p.id === projectId) ||
+    projectQuery.error ||
+    !projectQuery.data
+  ) {
     return (
       <ErrorPanel
         title="Project not found"
         code="PROJECT_DETAIL_FETCH_FAILED"
-        error={projectQuery.error}
-        onRetry={() => void projectQuery.refetch()}
+        error={authorized.error ?? projectQuery.error}
+        onRetry={() => void Promise.all([authorized.refetch(), projectQuery.refetch()])}
       />
     )
   }
@@ -137,7 +152,7 @@ export function ProjectDetailPage() {
         </CardContent>
       </Card>
 
-      {showApprovedBanner ? (
+      {showApprovedBanner && scopeApproved ? (
         <div
           role="status"
           className="flex items-center gap-2.5 rounded-xl border border-[#34d399]/40 bg-[#34d399]/10 px-4 py-3 text-sm font-medium text-[#34d399]"

@@ -1,0 +1,35 @@
+{
+  "inventory_sha256": "2f9bd211a873d128adbe0a5d581817e71c748d07ea39efbc963835b2520eadbc",
+  "locks": {
+    "backend": "bbc2a45f704d7da3346fff3e21da8ac151806f806264fb2a81d1e7b411fa38bb",
+    "cli": "8e84f933524443e9719141464f1f2adea0e6932e1f7ec42d86d7e771c3f811a4",
+    "frontend": "7727c4b47a135d26973ea9e288937b0c126e94c6e96a2579d19b7fd8cb761c9c"
+  },
+  "records_sha256": "49dbafb9c6e8e7c9deaa09617ab22f5921d394d722777f5071b2bc86984fc25c",
+  "sources": {
+    "PyPI": {
+      "affected": 5,
+      "documents": 27478,
+      "github_reviewed": 6840,
+      "locked_pairs": 95,
+      "matched_pairs": 3,
+      "no_match": 468,
+      "package_records": 518,
+      "review": 45,
+      "review_pairs": 13,
+      "sha256": "bbf2f5a534675f6288929d17702fe0754482c8e7418559fdd3710a7fcd647e07",
+      "withdrawn": 657
+    },
+    "npm": {
+      "documents": 234876,
+      "github_reviewed": 8003,
+      "locked_pairs": 628,
+      "matched_pairs": 0,
+      "no_match": 729,
+      "package_records": 700,
+      "review_pairs": 0,
+      "sha256": "6964098d334a03c7695ce61b283c8078df45a64af54b69c470a8169376df8575",
+      "withdrawn": 780
+    }
+  }
+}

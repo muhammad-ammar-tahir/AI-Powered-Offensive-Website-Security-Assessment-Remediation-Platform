@@ -18,7 +18,7 @@ trap 'echo "Guide check failed at fixture line $LINENO" >&2' ERR
 (cd cli && uv sync --locked)
 export AEGIS_ROOT="$PWD"
 export PATH="$AEGIS_ROOT/cli/.venv/bin:$PATH"
-test "$(aegis --version)" = "aegis 0.2.0"
+test "$(aegis --version)" = "aegis 0.2.1"
 aegis --help >help.txt
 for cmd in preflight init doctor start stop status dashboard findings reports backup restore; do
   grep -qw "$cmd" help.txt

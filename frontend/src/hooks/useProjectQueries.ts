@@ -12,14 +12,24 @@ interface UseProjectQueriesOptions {
   includeScopes?: boolean
 }
 
+// Membership can change independently of the current session. Recheck on
+// navigation, search open and tab return, and periodically while visible.
+export function useAuthorizedProjects(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.projects.list(),
+    queryFn: ({ signal }) => projectsService.list(signal),
+    enabled,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 15_000,
+  })
+}
+
 export function useProjectQueries({
   includeAssessmentConfigs = false,
   includeScopes = true,
 }: UseProjectQueriesOptions = {}) {
-  const projectsQuery = useQuery({
-    queryKey: queryKeys.projects.list(),
-    queryFn: () => projectsService.list(),
-  })
+  const projectsQuery = useAuthorizedProjects()
 
   const scansQuery = useQuery({
     queryKey: queryKeys.scans.list(),
@@ -31,8 +41,10 @@ export function useProjectQueries({
     queryFn: () => findingsService.list(),
   })
 
-  const projects = projectsQuery.data ?? []
+  const projects =
+    projectsQuery.isFetchedAfterMount && projectsQuery.isSuccess ? projectsQuery.data : []
 
+  const allowed = new Set(projects.map((project) => project.id))
   const scopeQueries = useQueries({
     queries: (includeScopes ? projects : []).map((project) => ({
       queryKey: queryKeys.projects.scope(project.id),
@@ -73,7 +85,10 @@ export function useProjectQueries({
     }
   })
 
-  const isLoading = projectsQuery.isLoading || scansQuery.isLoading || findingsQuery.isLoading
+  const isLoading =
+    (!projectsQuery.isFetchedAfterMount && projectsQuery.isFetching) ||
+    scansQuery.isLoading ||
+    findingsQuery.isLoading
   const error = projectsQuery.error ?? scansQuery.error ?? null
 
   const refetchAll = () => {
@@ -88,8 +103,10 @@ export function useProjectQueries({
 
   return {
     projects,
-    scans: scansQuery.data ?? [],
-    findings: findingsQuery.isSuccess ? findingsQuery.data : null,
+    scans: (scansQuery.data ?? []).filter((scan) => allowed.has(scan.projectId)),
+    findings: findingsQuery.isSuccess
+      ? findingsQuery.data.filter((finding) => allowed.has(finding.projectId))
+      : null,
     scopeByProjectId,
     configByProjectId,
     isLoading,

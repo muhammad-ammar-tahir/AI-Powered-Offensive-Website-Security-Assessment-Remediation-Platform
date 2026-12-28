@@ -6,10 +6,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { PageHeader } from '@/components/shared/PageHeader'
-import { projectsService } from '@/services/projects.service'
+import { useAuthorizedProjects } from '@/hooks/useProjectQueries'
 import { reportsService as service, type ExportRow } from '@/services/reports.service'
 import { findingsService } from '@/services/findings.service'
-import { queryKeys } from '@/lib/query-keys'
 import type { ReportType } from '@/types/domain'
 
 const control = 'rounded border border-slate-700 bg-slate-900 p-2'
@@ -17,17 +16,14 @@ const link = 'text-cyan-300 underline underline-offset-4'
 
 export function ProjectReports() {
   const [params, set] = useSearchParams()
-  const projects = useQuery({
-    queryKey: queryKeys.projects.list(),
-    queryFn: () => projectsService.list(),
-  })
+  const projects = useAuthorizedProjects()
   const project = projects.data?.find((p) => p.id === params.get('projectId'))
   return (
     <div className="space-y-5 text-slate-200">
       <PageHeader title="Reports" subtitle="Private exports from saved project evidence." />
       {projects.isError ? (
         <Button onClick={() => void projects.refetch()}>Retry loading projects</Button>
-      ) : !projects.data ? (
+      ) : !projects.data || !projects.isFetchedAfterMount ? (
         <p>Loading projects…</p>
       ) : !projects.data.length ? (
         <p>No authorized projects</p>

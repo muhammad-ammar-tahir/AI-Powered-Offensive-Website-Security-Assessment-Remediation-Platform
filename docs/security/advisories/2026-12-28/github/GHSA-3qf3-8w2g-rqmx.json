@@ -1,0 +1,27 @@
+{
+  "affected": [
+    {
+      "ecosystem": "PyPI",
+      "package": "python-jose",
+      "ranges": [
+        {
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "last_affected": "3.5.0"
+            }
+          ],
+          "type": "ECOSYSTEM"
+        }
+      ],
+      "versions": []
+    }
+  ],
+  "id": "GHSA-3qf3-8w2g-rqmx",
+  "modified": "2026-10-05T22:55:01Z",
+  "severity": "CRITICAL",
+  "source": "https://raw.githubusercontent.com/github/advisory-database/762e20b56416af1312449b107b38fd1136c8c184/advisories/github-reviewed/2026/09/GHSA-3qf3-8w2g-rqmx/GHSA-3qf3-8w2g-rqmx.json",
+  "source_sha256": "8d35e0ed2c782433b28bc210ea4b04c190e25b09cadec0572fb9638de176623a"
+}

@@ -48,6 +48,8 @@ test('keyboard login, error recovery and direct wizard navigation at 375px', asy
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Security Operations Overview' })).toBeVisible()
   await page.getByLabel('Key security metrics').waitFor()
+  await expect(page.locator('.recharts-pie-sector').first()).toBeVisible()
+  await expect(page.getByText('Loading chart…')).toHaveCount(0)
   await checkWidth('dashboard')
   for (const [index, step] of ['details', 'scope', 'config', 'review', 'unknown'].entries()) {
     await page.goto('/projects/new/' + step)

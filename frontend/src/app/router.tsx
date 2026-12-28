@@ -3,33 +3,40 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import { NotFoundPage } from '@/app/not-found'
 import { ProtectedRoute } from '@/app/protected-route'
-import { AppShell } from '@/components/layout/AppShell'
 import { LoadingSkeleton } from '@/components/shared/LoadingSkeleton'
-import { LoginPage } from '@/features/auth'
+
+const LoginPage = lazy(() =>
+  import('@/features/auth/LoginPage').then((m) => ({ default: m.LoginPage })),
+)
+const AppShell = lazy(() =>
+  import('@/components/layout/AppShell').then((m) => ({ default: m.AppShell })),
+)
 
 const DashboardPage = lazy(() =>
   import('@/features/dashboard').then((m) => ({ default: m.DashboardPage })),
 )
 const ProjectsPage = lazy(() =>
-  import('@/features/projects').then((m) => ({ default: m.ProjectsPage })),
+  import('@/features/projects/ProjectsPage').then((m) => ({ default: m.ProjectsPage })),
 )
 const ProjectDetailPage = lazy(() =>
-  import('@/features/projects').then((m) => ({ default: m.ProjectDetailPage })),
+  import('@/features/projects/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage })),
 )
 const RegisterProjectWizardPage = lazy(() =>
-  import('@/features/projects').then((m) => ({ default: m.RegisterProjectWizardPage })),
+  import('@/features/projects/wizard/RegisterProjectWizardPage').then((m) => ({
+    default: m.RegisterProjectWizardPage,
+  })),
 )
 const LiveScanPage = lazy(() =>
-  import('@/features/assessments').then((m) => ({ default: m.LiveScanPage })),
+  import('@/features/assessments/LiveScanPage').then((m) => ({ default: m.LiveScanPage })),
 )
 const ScansListPage = lazy(() =>
-  import('@/features/assessments').then((m) => ({ default: m.ScansListPage })),
+  import('@/features/assessments/ScansListPage').then((m) => ({ default: m.ScansListPage })),
 )
 const FindingsPage = lazy(() =>
-  import('@/features/findings').then((m) => ({ default: m.FindingsPage })),
+  import('@/features/findings/FindingsPage').then((m) => ({ default: m.FindingsPage })),
 )
 const FindingDetailPage = lazy(() =>
-  import('@/features/findings').then((m) => ({ default: m.FindingDetailPage })),
+  import('@/features/findings/FindingDetailPage').then((m) => ({ default: m.FindingDetailPage })),
 )
 const ReportsPage = lazy(() =>
   import('@/features/reports').then((m) => ({ default: m.ReportsPage })),

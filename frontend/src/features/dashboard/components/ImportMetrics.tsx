@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { reportsService } from '@/services/reports.service'
 import type { Project } from '@/types/domain'
 
 export function ImportMetrics({ projects }: { projects: Project[] }) {
@@ -12,7 +11,10 @@ export function ImportMetrics({ projects }: { projects: Project[] }) {
   const project = projects.find((p) => p.id === choice)
   const summary = useQuery({
     queryKey: ['import-metrics', choice],
-    queryFn: () => reportsService.summary(choice),
+    queryFn: async () => {
+      const { reportsService } = await import('@/services/reports.service')
+      return reportsService.summary(choice)
+    },
     enabled: !!project,
     retry: false,
     gcTime: 0,

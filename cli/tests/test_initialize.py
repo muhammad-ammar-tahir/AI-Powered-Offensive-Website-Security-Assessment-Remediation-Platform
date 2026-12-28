@@ -201,6 +201,11 @@ def test_custom_port_and_private_prompt(release, monkeypatch):
     assert db["writes"] == 0
     assert invoke(*flags, "init").exit_code == 0
     assert invoke("init").exit_code == 2
+    mismatch = invoke("--release", "doctor")
+    assert mismatch.exit_code == 2
+    assert "Release port mismatch" in mismatch.output
+    assert "AEGIS_PORT" in mismatch.output and "--release --port" in mismatch.output
+    assert "9888" not in mismatch.output
     assert cli.checkout(9888).port == 9888
     (home / ".env.release").chmod(0o644)
     assert invoke(*flags, "init").exit_code == 2

@@ -21,7 +21,7 @@ export async function verifyReports(
       if (
         url.origin !== origin ||
         (r.method() !== 'GET' &&
-          !/^\/api\/v1\/(auth\/login|projects\/[a-f0-9-]+\/(reports|report-imports(\/preview)?|findings\/[a-f0-9-]+\/(assign|remediation)))$/.test(
+          !/^\/api\/v1\/(auth\/login|projects\/[a-f0-9-]+\/(reports|report-imports(\/preview)?|findings\/[a-f0-9-]+\/(assign|remediation(\/review)?)))$/.test(
             url.pathname,
           ))
       ) {
@@ -73,17 +73,17 @@ export async function verifyReports(
   record('P1 local policy and six disabled actions verified')
   const findings = origin + '/findings?projectId=' + shared
   await head.goto(findings)
-  async function upload(rules: string[]) {
+  async function upload(rules: string[], version = '1') {
     const fixture = {
       SchemaVersion: 2,
       Results: [
         {
           Type: 'npm',
-          Packages: [{ Name: 'demo', Version: '1' }],
+          Packages: [{ Name: 'demo', Version: version }],
           Vulnerabilities: rules.map((rule) => ({
             VulnerabilityID: rule,
             PkgName: 'demo',
-            InstalledVersion: '1',
+            InstalledVersion: version,
             Severity: 'HIGH',
           })),
         },
@@ -124,6 +124,32 @@ export async function verifyReports(
   await head.getByLabel('Baseline').selectOption(baseline)
   await head.getByLabel('Follow-up').selectOption(followup)
   await expect(head.getByText(/new 1 · persistent 1 · candidate resolved 1/)).toBeVisible()
+  const base = api + '/projects/' + shared
+  async function read(path: string) {
+    const result = await head.request.get(base + path)
+    expect(result.status()).toBe(200)
+    return result.json()
+  }
+  const comparison = '/retest?baseline=' + baseline + '&followup=' + followup
+  const diff = await read(comparison)
+  expect(diff.coverage).toBe('unavailable')
+  expect(diff.counts).toEqual({
+    new: 1,
+    persistent: 1,
+    candidate_resolved: 1,
+    regressed: 0,
+    unverified: 0,
+  })
+  await expect(head.getByText(/Independent fix review required/)).toBeVisible()
+  await expect(head.getByRole('button', { name: 'Confirm reviewed fix' })).toBeVisible()
+  const issue = (outcome: string) =>
+    '/findings/' + diff.records.find((r) => r.outcome === outcome).baseline_findings[0]
+  const omitted = issue('candidate_resolved')
+  const assigned = issue('persistent')
+  const original = await read(omitted)
+  expect(original).toMatchObject({ status: 'open', status_revision: 0 })
+  expect(await read(omitted + '/history')).toEqual([])
+  record('PASS compatible comparison unavailable coverage omission open pending review')
   await head.getByRole('link', { name: 'Project reports' }).click()
   await expect(head.getByText(/awaiting review · 100% · Overdue/)).toBeVisible()
   await head.getByLabel('Report type').selectOption('technical')
@@ -216,7 +242,97 @@ export async function verifyReports(
   ).toBeVisible()
   await head.getByRole('link', { name: 'Reports and remediation' }).click()
   await expect(head.getByText('ready · 100%', { exact: true })).toBeVisible()
-  expect(blocked).toBe(0)
   record('PASS project denial 403 404 and dashboard totals')
+
+  await head.goto(detail)
+  const [approval] = await Promise.all([
+    head.waitForResponse((r) => r.url() === base + assigned + '/remediation/review'),
+    head.getByRole('button', { name: 'Approve task' }).click(),
+  ])
+  expect(approval.status()).toBe(200)
+  const approved = await approval.json()
+  expect(approved).toMatchObject({
+    status: 'approved',
+    progress: 100,
+    revision: 3,
+  })
+  const stale = await head.request.post(approval.url(), {
+    headers: { 'X-CSRF-Token': csrf.value },
+    data: {
+      expected_revision: approved.revision - 1,
+      decision: 'changes_requested',
+    },
+  })
+  expect(stale.status()).toBe(409)
+  expect((await stale.json()).detail).toContain('Task changed')
+  await head.reload()
+  await expect(head.getByText(/approved · 100%/)).toBeVisible()
+  expect((await read(assigned)).status).toBe('open')
+  record('PASS reviewed remediation stale edit 409 and separate open finding')
+
+  await head.goto(findings)
+  const older = await upload(['VERSIONED'], '2')
+  const newer = await upload(['VERSIONED'], '3')
+  await head.getByRole('link', { name: 'Compare batches' }).click()
+  await head.getByLabel('Baseline').selectOption(older)
+  await head.getByLabel('Follow-up').selectOption(newer)
+  await expect(head.getByText(/candidate resolved 0 · regressed 0 · unverified 2/)).toBeVisible()
+  await expect(head.getByText(/version not inventoried in both batches/)).toHaveCount(2)
+  await expect(head.getByRole('button', { name: 'Confirm reviewed fix' })).toHaveCount(0)
+  record('PASS incompatible versions two unverified with reasons and no fix')
+
+  const downloadBase = base + '/reports/' + row.id + '/download?format='
+  const allowed = await dev.request.get(downloadBase + 'pdf')
+  expect(allowed.status()).toBe(200)
+  // The evidence middleware sets the final response policy for all private evidence.
+  expect(allowed.headers()['cache-control']).toBe('no-store')
+  expect(allowed.headers()['x-content-type-options']).toBe('nosniff')
+  expect(allowed.headers()['content-disposition']).toBe('attachment; filename="' + row.id + '.pdf"')
+  expect((await allowed.body()).equals(readFileSync('cli.pdf'))).toBe(true)
+  await cli(dev, ['export', shared, row.id, '-o', 'member.pdf'])
+  expect(readFileSync('member.pdf').equals(readFileSync('cli.pdf'))).toBe(true)
+  writeFileSync('restart', '')
+  await expect.poll(() => existsSync('ready'), { timeout: 35000 }).toBe(true)
+  expect((await dev.request.get(api + '/auth/me')).status()).toBe(200)
+  await head.goto(origin + '/reports?projectId=' + shared)
+  for (const fmt of ['pdf', 'json']) {
+    const link = head.getByRole('link', {
+      name: 'Download ' + fmt.toUpperCase() + ' for ' + row.id,
+    })
+    const [download] = await Promise.all([head.waitForEvent('download'), link.click()])
+    const bytes = readFileSync(await download.path())
+    const output = 'restart.' + fmt
+    await cli(head, ['export', shared, row.id, '--format', fmt, '-o', output])
+    expect(statSync(output).mode & 0o777).toBe(0o600)
+    expect(bytes.equals(readFileSync(output)) && bytes.equals(readFileSync('cli.' + fmt))).toBe(
+      true,
+    )
+    expect((await dev.request.get(downloadBase + fmt)).status()).toBe(403)
+    const denied = 'revoked.' + fmt
+    await cli(dev, ['export', shared, row.id, '--format', fmt, '-o', denied], 3)
+    expect(existsSync(denied)).toBe(false)
+  }
+  record('PASS restart unchanged private PDF JSON bytes and revoked member denial')
+  expect(
+    (await head.request.get(base + '/evidence/' + original.observation.evidence_ref)).status(),
+  ).toBe(410)
+  expect(await read(omitted)).toMatchObject({
+    status: 'open',
+    status_revision: 0,
+    observation: { retention_status: 'expired', evidence: {} },
+  })
+  expect(await read(omitted + '/history')).toEqual([])
+  const expired = await read(comparison)
+  expect(expired.counts).toEqual({
+    new: 0,
+    persistent: 0,
+    candidate_resolved: 0,
+    regressed: 0,
+    unverified: 4,
+  })
+  await head.goto(detail)
+  await expect(head.getByText('Evidence expired', { exact: true })).toBeVisible()
+  expect(blocked).toBe(0)
+  record('PASS expired evidence 410 four unverified and omitted finding still open')
   writeFileSync('complete', 'ok')
 }

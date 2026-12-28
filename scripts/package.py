@@ -16,7 +16,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
-from scripts.verify_packages import inspect_packages
+from scripts.verify_packages import BuildFailure, inspect_packages
 
 VERSION = tomllib.loads((ROOT / "cli/pyproject.toml").read_text())["project"]["version"]
 EPOCH = int(os.environ.get("SOURCE_DATE_EPOCH", "1704067200"))
@@ -184,6 +184,73 @@ Categories=Utility;
     return tree
 
 
+def verify_runtime(tree, *, negative=False):
+    """Recreate the release image's /app from the actual native payload."""
+    payload = tree / "usr/lib/aegis"
+    backend = payload / "backend"
+    for base, dashboard in (
+        (ROOT, "COPY --from=dashboard /ui/dist ./dashboard"),
+        (payload, "COPY dashboard ./dashboard"),
+    ):
+        runtime = (
+            (base / "Dockerfile.release")
+            .read_text()
+            .split("FROM python:3.14-slim AS runtime\n")[-1]
+        )
+        required = {
+            "WORKDIR /app",
+            "COPY --from=packages /app/.venv/lib/python3.14/site-packages/ /usr/local/lib/python3.14/site-packages/",
+            "COPY backend/app ./app",
+            "COPY backend/migrations ./migrations",
+            "COPY backend/alembic.ini .",
+            "USER 10001:10001",
+            dashboard,
+        }
+        if not required.issubset(runtime.splitlines()) or not any(
+            line.startswith("CMD ")
+            and "python -m app.release_policy && exec python -m uvicorn app.release:app "
+            in line
+            for line in runtime.splitlines()
+        ):
+            raise SystemExit("Release runtime recipe differs from the reviewed layout")
+
+    with TemporaryDirectory(dir=tree.parent) as tmp:
+        layout = Path(tmp)
+        for name in ("app", "migrations"):
+            for src in (ROOT / "backend" / name).rglob("*.py"):
+                if not (backend / src.relative_to(ROOT / "backend")).is_file():
+                    raise SystemExit("Incomplete native backend payload")
+            shutil.copytree(backend / name, layout / name)
+        shutil.copyfile(backend / "alembic.ini", layout / "alembic.ini")
+        shutil.copytree(payload / "dashboard", layout / "dashboard")
+
+        def probe():
+            return subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-B",
+                    "-S",
+                    ROOT / "scripts/check_runtime.py",
+                    backend / "deps",
+                ],
+                cwd=layout,
+                env={"HOME": tmp, "LANG": "C.UTF-8"},
+                capture_output=True,
+                check=False,
+                timeout=60,
+            ).returncode
+
+        if probe() != 0:
+            raise SystemExit("Offline release runtime verification failed")
+        print("PASS staged app.release:app, offline Alembic head, dashboard and assets")
+        if negative:
+            (layout / "app/release.py").unlink()
+            if probe() != 3:
+                raise SystemExit("Missing entry point regression check failed")
+            print("PASS disposable copy without app/release.py rejected")
+
+
 def deb(work, tree):
     put(
         tree / "DEBIAN/control",
@@ -250,7 +317,7 @@ cp -a "%{{_topdir}}/payload/usr" "%{{buildroot}}/"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=["wheel", "deb", "rpm", "all"])
+    parser.add_argument("target", choices=["wheel", "deb", "rpm", "all", "check"])
     parser.add_argument("--desktop", action="store_true")
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
@@ -277,6 +344,9 @@ def main():
         artifacts = [wheel]
         if args.target != "wheel":
             tree = stage(work, wheel, args.desktop)
+            verify_runtime(tree, negative=args.target == "check")
+            if args.target == "check":
+                return
             if args.target in ("all", "rpm"):
                 artifacts.append(rpm(work))
             if args.target in ("all", "deb"):
@@ -289,4 +359,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BuildFailure as exc:
+        raise SystemExit(str(exc)) from None

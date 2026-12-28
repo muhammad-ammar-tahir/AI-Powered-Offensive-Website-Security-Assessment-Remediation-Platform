@@ -87,6 +87,11 @@ def _reason(key: Key, members: list[GroupMember]) -> str:
     return "Same project fixture rule and component."
 
 
+def rule_label(observation: ImportObservation) -> str:
+    data = observation.evidence
+    return str(data.get("rule") or data.get("alert_id") or "")
+
+
 def correlate(
     project_id: UUID, rows: Iterable[tuple[Finding, ImportObservation]]
 ) -> list[FindingGroup]:
@@ -103,7 +108,7 @@ def correlate(
             raise ValueError("Invalid project observation link")
         data = observation.evidence
         source = finding.scanner
-        rule = str(data.get("rule") or data.get("alert_id") or "")
+        rule = rule_label(observation)
         warnings: set[str] = set()
         identity = observation_identity(source, data, rule, warnings) if rule else None
         if not rule:

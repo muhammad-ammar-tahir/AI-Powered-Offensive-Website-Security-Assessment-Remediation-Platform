@@ -34,7 +34,12 @@ const compose = (args, input) =>
       ...files,
       ...args,
     ],
-    { cwd: root, env, input, stdio: 'pipe', encoding: 'utf8', timeout: 1200000 },
+    {
+      cwd: root, env, input, stdio: 'pipe', encoding: 'utf8', timeout: 1200000,
+      // Keep the complete dump check bounded even with 2,000 extra observations.
+      maxBuffer: args.includes('pg_dump') && process.argv.includes('--measure-findings')
+        ? 8 * 1024 * 1024 : 1024 * 1024,
+    },
   )
 const python = (input) => compose(['exec', '-T', 'backend', 'python', '-'], input).trim()
 let stage = 'manifest'
@@ -177,27 +182,100 @@ for value in ("${password}", "${devPassword}"):
   expect((await page.request.post(api + '/auth/logout')).status()).toBe(403)
   console.log('PASS non-root core, assets, JSON, login, secure cookies, CSRF denial')
   stage = 'offline project registration'
-  await page.goto(origin + '/projects/new/details')
+  await page.goto(origin + '/dashboard')
+  await page.getByRole('link', { name: 'Register Project' }).click()
+  await expect(page).toHaveURL(origin + '/projects/new/details')
   const ownerField = page.getByLabel('Owner', { exact: true })
   await expect(ownerField).toHaveValue('Local')
   await expect(ownerField).not.toBeEditable()
   await expect(page.getByRole('button', { name: /Validate DNS/i })).toHaveCount(0)
   await page.getByLabel('Project Name').fill('Synthetic offline review')
   await page.getByLabel('Target URL').fill('https://review.invalid')
+  const hasDraft = () =>
+    page.evaluate(() => JSON.stringify(sessionStorage).includes('Synthetic offline review'))
+  await expect.poll(hasDraft).toBe(true)
   const [registration] = await Promise.all([
     page.waitForResponse((r) => r.url() === api + '/projects' && r.request().method() === 'POST'),
     page.getByRole('button', { name: 'Create project', exact: true }).click(),
   ])
   expect(registration.status()).toBe(201)
+  expect(registration.request().postDataJSON()).not.toHaveProperty('owner_id')
   const registered = await registration.json()
+  expect(registered.id).toMatch(/^[0-9a-f-]{36}$/)
+  const owner = await (await page.request.get(api + '/auth/me')).json()
+  expect(registered.owner_id).toBe(owner.id)
+  const registeredApi = api + '/projects/' + registered.id
   await expect(page).toHaveURL(origin + '/findings?projectId=' + registered.id)
   await expect(page.getByRole('combobox', { name: 'Project', exact: true })).toHaveValue(
     registered.id,
   )
-  expect(
-    await page.evaluate(() => JSON.stringify(sessionStorage).includes('Synthetic offline review')),
-  ).toBe(false)
+  await expect.poll(hasDraft).toBe(false)
   console.log('PASS offline registration, signed-in owner, draft cleanup and findings selection')
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: 'Project', exact: true })).toHaveValue(registered.id)
+  await expect.poll(hasDraft).toBe(false)
+  expect((await (await page.request.get(registeredApi)).json()).owner_id).toBe(owner.id)
+  console.log('PASS N10 dashboard registration, API owner and draft removal after reload')
+  if (process.argv.includes('--measure-findings')) {
+    stage = 'N11 generated finding pages'
+    const headers = {
+      'Content-Type': 'application/jsonl',
+      'X-CSRF-Token': cookies.find((c) => c.name === 'csrf').value,
+    }
+    let count = 0
+    for (const size of [20, 250, 2000]) {
+      while (count < size) {
+        const lines = Array.from({ length: Math.min(size - count, 64) }, () =>
+          JSON.stringify({
+            'template-id': 'fixture-' + String(count++).padStart(4, '0'),
+            'matched-at': 'https://review.invalid/login',
+            info: { severity: 'high' },
+          }),
+        )
+        const saved = await page.request.post(registeredApi + '/report-imports', {
+          headers, data: lines.join('\n'),
+        })
+        expect(saved.status()).toBe(200)
+        expect((await saved.json()).observations).toHaveLength(lines.length)
+      }
+      for (let sample = 1; sample <= 3; sample++) {
+        // Reload clears the query cache. Include only findings and group response bodies.
+        await page.reload()
+        const metrics = await page.evaluate(async ({ base, size }) => {
+          const start = performance.now()
+          while (performance.now() - start < 60000) {
+            if (document.body.innerText.includes(size + ' of ' + size + ' findings') &&
+                document.querySelectorAll('a[href^="/findings/"]').length >= 10) {
+              const entries = performance.getEntriesByType('resource').filter(
+                (r) => r.name.startsWith(base + '/findings?') || r.name.startsWith(base + '/finding-groups?'),
+              )
+              return {
+                requests: entries.length,
+                bytes: entries.reduce((sum, r) => sum + r.decodedBodySize, 0),
+                ms: Math.round(performance.now() - Math.min(...entries.map((r) => r.startTime))),
+              }
+            }
+            await new Promise(requestAnimationFrame)
+          }
+          throw Error('Findings page unavailable')
+        }, { base: registeredApi, size })
+        expect(metrics.bytes).toBeGreaterThan(0)
+        console.log('N11', size, sample, metrics.requests, metrics.bytes, metrics.ms)
+      }
+    }
+    stage = 'N11 last page and empty search'
+    const last = await page.request.get(registeredApi + '/findings?offset=1999&limit=1')
+    expect(last.status()).toBe(200)
+    const [tail] = await last.json()
+    const search = page.getByLabel('Search findings')
+    await search.fill(tail.id)
+    await expect(page.getByText('1 of 2000 findings', { exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: new RegExp(tail.id) })).toBeVisible()
+    await search.fill('no-such-fixture')
+    await expect(page.getByText('0 of 2000 findings', { exact: true })).toBeVisible()
+    await expect(page.locator('a[href^="/findings/"]')).toHaveCount(0)
+    console.log('PASS N11 last-page match and empty search')
+  }
   stage = 'source preview redaction'
   const projectId = (await (await page.request.get(api + '/scans/' + job)).json()).job.project_id
   const marker = secret()
@@ -268,9 +346,48 @@ for value in ("${password}", "${devPassword}"):
       mimeType: 'application/json',
       buffer: Buffer.from(data),
     })
+  stage = 'N13 preview limits'
+  const batchCount = async () => {
+    const response = await page.request.get(imports)
+    expect(response.status()).toBe(200)
+    return (await response.json()).length
+  }
+  const beforePreview = await batchCount()
+  const previewButton = page.getByRole('button', { name: 'Preview report' })
+  const saveButton = page.getByRole('button', { name: 'Import report' })
+  await expect(page.getByText(/single-site ZAP/)).toBeVisible()
+  await choose(' '.repeat(65537))
+  await previewButton.click()
+  await expect(page.getByRole('alert')).toContainText('65,536')
+  await expect(saveButton).toHaveCount(0)
+  const row = { rule: 'missing_label', component: 'api', severity: 'low' }
+  await choose(JSON.stringify({ version: 1, observations: [row, row] }).padEnd(65536))
+  await previewButton.click()
+  await expect(page.getByText(/1 duplicate record merged or ignored/)).toBeVisible()
+  await page.getByRole('button', { name: 'Discard preview' }).click()
+  await expect(saveButton).toHaveCount(0)
+  stage = 'N13 partial preview'
+  const format = page.getByLabel('Report format')
+  await format.selectOption('application/jsonl')
+  const line = JSON.stringify({
+    'template-id': 'fixture-review',
+    type: 'http',
+    info: { severity: 'Medium' },
+    'matched-at': 'https://demo.invalid/api/users/42',
+  })
+  await choose([line, line, '{'].join('\n'))
+  await previewButton.click()
+  await expect(page.getByText(/Partial import/)).toBeVisible()
+  await expect(page.getByText('Rejected lines: 3')).toBeVisible()
+  await format.selectOption('application/json')
+  await expect(saveButton).toHaveCount(0)
+  stage = 'N13 malformed preview'
   await choose('{')
   await page.getByRole('button', { name: 'Preview report' }).click()
   await expect(page.getByText(/Preview failed/)).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('JSON syntax')
+  await expect(saveButton).toHaveCount(0)
+  expect(await batchCount()).toBe(beforePreview)
   stage = 'preview warning'
   await choose(JSON.stringify([{ RuleID: 'fixture-secret', File: 'src/config.py' }]))
   await page.getByRole('button', { name: 'Preview report' }).click()
@@ -282,6 +399,16 @@ for value in ("${password}", "${devPassword}"):
   await expect(page.getByText(/Preview · gitleaks_json/)).toBeVisible()
   await page.getByRole('button', { name: 'Import report' }).click()
   await expect(page.getByText('2 of 2 findings')).toBeVisible()
+  stage = 'N13 replay'
+  const expiry = /Evidence expiry (\d{4}-\d{2}-\d{2}) UTC/
+  const firstExpiry = (await page.getByText(expiry).innerText()).match(expiry)[1]
+  await previewButton.click()
+  await expect(page.getByText(/Already imported in this project/)).toBeVisible()
+  await saveButton.click()
+  await expect(page.getByText(/Already imported. No new records/)).toContainText(firstExpiry)
+  expect(await batchCount()).toBe(beforePreview + 1)
+  expect((await (await page.request.get(projectFindings)).json())).toHaveLength(2)
+  console.log('PASS N13 limits, discard, partial, malformed, replay and expiry')
   stage = 'reviewed group'
   await page.getByLabel('Status', { exact: true }).selectOption('fixed')
   await expect(page.getByText('1 of 2 findings')).toBeVisible()
@@ -398,6 +525,9 @@ else:raise RuntimeError("Mock unavailable")`)
     await expect(page.getByText('AI suggestion · pending')).toBeVisible()
     const advice = await (await page.request.get(reviewedPath + '/ai/recommendation')).json()
     expect(advice.state).toBe('pending')
+    const aiLogs = compose(['logs', '--no-color', 'backend'])
+    for (const value of [safe.ticket, safe.content, advice.guidance.summary])
+      expect(aiLogs.includes(value)).toBe(false)
     await expect(page.getByRole('link', { name: 'Evidence E1' })).toHaveAttribute(
       'href',
       '#source-evidence',
@@ -410,6 +540,15 @@ else:raise RuntimeError("Mock unavailable")`)
     await expect(
       page.locator('section[aria-label="Advisory recommendation"] time'),
     ).toHaveAttribute('datetime', advice.created_at)
+    stage = 'N15 project change'
+    await page.getByText('Back to findings').click()
+    await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption(registered.id)
+    await expect(page.getByRole('region', { name: 'Advisory recommendation' })).toHaveCount(0)
+    await expect(page.getByText('Exact data to send')).toHaveCount(0)
+    await page.goBack()
+    await page.goBack()
+    await expect(page).toHaveURL(findingUrl)
+    await expect(page.getByText('AI suggestion · pending')).toBeVisible()
     stage = 'developer read permissions'
     const dev = await browser.newPage({ serviceWorkers: 'block' })
     await dev.route('**/*', (route) => {
@@ -424,6 +563,72 @@ else:raise RuntimeError("Mock unavailable")`)
     await dev.locator('#login-password').fill(devPassword)
     await dev.getByRole('button', { name: 'Sign In' }).click()
     await expect(dev).toHaveURL(origin + '/dashboard')
+    stage = 'N10 membership grant'
+    // No membership mutation endpoint. Change one fixture row only in this new database.
+    const readProject = () => dev.request.get(registeredApi)
+    expect((await readProject()).status()).toBe(403)
+    const membership = fixtureSql(`
+      SET ROLE aegis_owner;
+      INSERT INTO project_members (id, project_id, user_id, role)
+      SELECT gen_random_uuid(), '${registered.id}', id, 'developer'
+      FROM users WHERE email='dev@example.invalid' RETURNING id;
+    `).trim()
+    expect(membership).toMatch(/^[0-9a-f-]{36}$/)
+    const shared = await readProject()
+    expect(shared.status()).toBe(200)
+    expect((await shared.json()).owner_id).toBe(owner.id)
+    expect((await (await dev.request.get(api + '/auth/me')).json()).id).not.toBe(owner.id)
+    await dev.setViewportSize({ width: 375, height: 812 })
+    await dev.goto(origin + '/findings')
+    const picker = dev.getByRole('combobox', { name: 'Project', exact: true })
+    await picker.selectOption(registered.id)
+    await expect(picker).toHaveValue(registered.id)
+    await expect(dev.getByRole('navigation', { name: 'Project evidence' })).toBeVisible()
+    await expect(dev.getByText(/Synthetic records only.*Coverage unavailable/)).toBeVisible()
+    const fits = () => dev.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+    expect(await fits()).toBe(true)
+    await dev.keyboard.press('Control+k')
+    const dialog = dev.getByRole('dialog')
+    const suggestion = dialog.locator('a').filter({ hasText: registered.name })
+    await expect(suggestion).toBeVisible()
+    expect(await fits()).toBe(true)
+
+    stage = 'N10 live membership revocation'
+    expect(fixtureSql(`
+      SET ROLE aegis_owner;
+      DELETE FROM project_members WHERE id='${membership}' AND project_id='${registered.id}'
+      RETURNING id;
+    `).trim()).toBe(membership)
+    const revoked = Date.now()
+    expect((await readProject()).status()).toBe(403)
+    expect((await dev.request.get(registeredApi + '/findings')).status()).toBe(403)
+    const remaining = await dev.request.get(api + '/projects')
+    expect(remaining.status()).toBe(200)
+    expect((await remaining.json()).items.map((p) => p.id)).toEqual([projectId])
+    // Observe the active list refresh without navigation, reload or a forced UI request.
+    await expect(dialog.locator('a').filter({ hasText: 'Synthetic release fixture' })).toBeVisible()
+    await expect(dev.locator('body')).not.toContainText(registered.name, { timeout: 25000 })
+    await expect(suggestion).toHaveCount(0)
+    await expect(dialog.locator('a').filter({ hasText: 'Synthetic release fixture' })).toBeVisible()
+    await dev.keyboard.press('Escape')
+    await expect(picker).toHaveValue('')
+    await expect(dev.getByText('Project unavailable.')).toBeVisible()
+    await expect(dev.locator('body')).not.toContainText(registered.url)
+    const elapsed = Date.now() - revoked
+    await picker.selectOption(projectId)
+    await dev.goBack()
+    await expect(dev.getByText('Project unavailable.')).toBeVisible()
+    await dev.reload()
+    await expect(dev.getByText('Project unavailable.')).toBeVisible()
+    await expect(dev.locator('body')).not.toContainText(registered.name)
+    await expect(dev.locator('body')).not.toContainText(registered.url)
+    expect(await fits()).toBe(true)
+    expect((await dev.request.get(api + '/auth/me')).status()).toBe(200)
+    expect((await page.request.get(registeredApi)).status()).toBe(200)
+    expect(external).toHaveLength(0)
+    console.log('PASS N10 developer 403/200/403, search and picker cleared, Back, reload, 375px', elapsed, 'ms')
+    await dev.setViewportSize({ width: 1280, height: 720 })
+    stage = 'developer read permissions'
     await dev.goto(findingUrl)
     await expect(dev.getByText(/Read-only · Only guidance/)).toBeVisible()
     expect((await dev.request.get(config)).status()).toBe(403)
@@ -451,6 +656,10 @@ else:raise RuntimeError("Mock unavailable")`)
     stage = 'withdraw advisory'
     await page.getByRole('button', { name: 'Withdraw approval' }).click()
     await expect(page.getByText('AI suggestion · rejected')).toBeVisible()
+    await expect(dev.getByRole('region', { name: 'Advisory recommendation' })).toHaveCount(0, {
+      timeout: 12000,
+    })
+    console.log('PASS N15 open developer view cleared after withdrawal')
     await dev.reload()
     await expect(dev.getByText(/Read-only · Only guidance/)).toBeVisible()
     expect(await (await dev.request.get(reviewedPath + '/ai/recommendation')).json()).toBeNull()
@@ -474,7 +683,12 @@ else:raise RuntimeError("Mock unavailable")`)
     await dev.getByRole('button', { name: 'User menu' }).click()
     await dev.getByRole('menuitem', { name: 'Sign out' }).click()
     await expect(dev).toHaveURL(origin + '/login')
+    await dev.goBack()
+    await expect(dev).toHaveURL(origin + '/login')
+    await expect(dev.getByRole('region', { name: 'Advisory recommendation' })).toHaveCount(0)
+    expect((await dev.request.get(reviewedPath + '/ai/recommendation')).status()).toBe(401)
     await dev.close()
+    console.log('PASS N15 project change and signed out Back navigation')
     stage = 'remediation review after logout'
     await page.reload()
     await page.getByRole('button', { name: 'Approve task' }).click()

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAuth } from '@/features/auth'
 import { AssessmentConfigSchema } from '@/lib/zod-schemas'
 import { scansService } from '@/services/scans.service'
@@ -75,22 +75,24 @@ export function RunScanButton({
         : 'Assessment configuration missing — re-run the wizard'
 
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-block">
-            <Button
-              type="button"
-              size={size}
-              disabled
-              className="bg-[#22d3ee] text-xs font-semibold text-[#090d16] disabled:opacity-40"
-            >
-              <Play className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-              {label}
-            </Button>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent>{disabledReason}</TooltipContent>
-      </Tooltip>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-block">
+              <Button
+                type="button"
+                size={size}
+                disabled
+                className="bg-[#22d3ee] text-xs font-semibold text-[#090d16] disabled:opacity-40"
+              >
+                <Play className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                {label}
+              </Button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{disabledReason}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     )
   }
 

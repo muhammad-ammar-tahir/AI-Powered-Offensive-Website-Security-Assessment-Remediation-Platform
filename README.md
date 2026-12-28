@@ -36,7 +36,7 @@ that a system is clean.
 
 ## Before running the stack
 
-The current CLI version is **0.2.0**. For a new local release, use the
+The current CLI version is **0.2.1**. For a new local release, use the
 [private first-run procedure](docs/operator-guide.md#first-run). The CLI
 checks requirements and creates one head account on an empty database.
 Existing installations should follow the operator guide for their own

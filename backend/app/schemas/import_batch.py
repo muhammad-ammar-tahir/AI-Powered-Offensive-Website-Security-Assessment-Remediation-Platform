@@ -88,6 +88,15 @@ class FindingGroup(BaseModel):
     members: list[GroupMember]
 
 
+class ImportedFindingPage(BaseModel):
+    findings: list[ImportedFinding]
+    groups: list[FindingGroup]
+    total: int
+    matched: int
+    sources: list[str]
+    offset: int
+
+
 class FindingDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_revision: int = Field(ge=0, strict=True)

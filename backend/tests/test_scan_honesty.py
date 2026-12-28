@@ -878,6 +878,9 @@ async def test_import_storage_replay_and_project_access(
         client.post(route, headers=headers, content=body) for _ in range(2)
     ))
     assert first.status_code == retry.status_code == 200
+    assert {first.headers["x-aegis-import"], retry.headers["x-aegis-import"]} == {
+        "created", "replayed"
+    }
     result = first.json()
     assert result == retry.json() and marker not in first.text
     assert result["actor_id"] == str(actor.id) and result["project_id"] == str(project.id)
@@ -925,7 +928,7 @@ async def test_import_storage_replay_and_project_access(
     assert login.status_code == 200
     headers["X-CSRF-Token"] = client.cookies["csrf"]
     for url in (route, f"{route}/{batch_id}", base + "/findings", f"{base}/findings/{fid}",
-                base + "/finding-groups"):
+                base + "/finding-groups", base + "/findings?view=page"):
         assert (await client.get(url)).status_code == 403
     assert (await client.post(route, headers=headers, content=body)).status_code == 403
     own = f"/api/v1/projects/{other.id}"
@@ -964,6 +967,13 @@ async def test_import_storage_replay_and_project_access(
     async with sessions() as db:
         db.add(ProjectMember(project_id=project.id, user_id=outsider.id, role=UserRole.DEVELOPER))
         await db.commit()
+    # A second authorized actor can preview but cannot replace the first actor or expiry.
+    again = await client.post(route + "/preview", headers=headers, content=body)
+    assert again.headers["x-aegis-import"] == "existing"
+    assert again.json()["provenance"]["actor_id"] == str(outsider.id)
+    replay = await client.post(route, headers=headers, content=body)
+    assert replay.headers["x-aegis-import"] == "replayed"
+    assert replay.json() == result
     shared = f"{base}/findings/{fid}"
     assert (await client.get(shared + "/history")).json() == []
     rejected = await client.patch(shared + "/status", json=decision, headers=review_headers)
@@ -985,15 +995,72 @@ async def test_import_storage_replay_and_project_access(
 
 
 @pytest.mark.asyncio
+async def test_import_preview_boundaries(
+    honesty_env: tuple[AsyncClient, async_sessionmaker[AsyncSession], Project, User],
+) -> None:
+    from app.models import ImportBatch, ImportObservation
+    from tests.unit.test_import_contract import FIXTURE, NUCLEI, encoded
+
+    client, sessions, project, _ = honesty_env
+    url = f"/api/v1/projects/{project.id}/report-imports/preview"
+    headers = {"X-CSRF-Token": client.cookies["csrf"], "Content-Type": "application/json"}
+    doc = encoded(FIXTURE).ljust(65536)
+    for raw, code in ((doc, 200), (doc + b" ", 413), (b"{", 422),
+                      (encoded({**FIXTURE, "actor_id": str(uuid.uuid4())}), 422)):
+        assert (await client.post(url, headers=headers, content=raw)).status_code == code
+    headers["Content-Type"] = "application/jsonl"
+    lines = [encoded({**NUCLEI, "template-id": f"fixture-{i}"}) for i in range(65)]
+    valid = await client.post(url, headers=headers, content=b"\n".join(lines[:64]))
+    assert valid.status_code == 200 and len(valid.json()["observations"]) == 64
+    assert (await client.post(url, headers=headers, content=b"\n".join(lines))).status_code == 422
+    async with sessions() as db:
+        for model in (ImportBatch, ImportObservation, Finding, ScanJob):
+            assert await db.scalar(select(func.count()).select_from(model)) == 0
+        assert not await db.scalar(select(AuditLog).where(AuditLog.action == "report.imported"))
+
+
+@pytest.mark.asyncio
 async def test_store_import_adapter_projections(
     honesty_env: tuple[AsyncClient, async_sessionmaker[AsyncSession], Project, User],
 ) -> None:
-    from tests.unit.test_import_contract import ACCEPTED, MARKER
+    from datetime import timedelta
+    from hashlib import sha256
 
-    client, sessions, project, _ = honesty_env
+    from app.models import ImportBatch, ImportObservation
+    from tests.unit.test_import_contract import ACCEPTED, MARKER, REJECTED
+
+    client, sessions, project, actor = honesty_env
     route = f"/api/v1/projects/{project.id}/report-imports"
     types = {"nmap_xml": "application/xml", "httpx_jsonl": "application/x-ndjson",
              "nuclei_jsonl": "application/jsonl", "lynis_report": "text/plain"}
+    async def counts() -> list[int]:
+        async with sessions() as db:
+            return [
+                await db.scalar(select(func.count()).select_from(model)) or 0
+                for model in (ImportBatch, ImportObservation, Finding, ScanJob, AuditLog)
+            ]
+
+    baseline = await counts()
+    for case in ACCEPTED:
+        headers = {"X-CSRF-Token": client.cookies["csrf"],
+                   "Content-Type": types.get(case.source, "application/json")}
+        rejected = await client.post(route + "/preview", headers=headers,
+                                     content=REJECTED[case.source])
+        assert rejected.status_code == 422 and MARKER not in rejected.text
+        assert "x-aegis-import" not in rejected.headers
+        preview = await client.post(route + "/preview", headers=headers, content=case.document)
+        assert preview.status_code == 200 and preview.headers["x-aegis-import"] == "new"
+        assert MARKER not in preview.text
+        parsed = preview.json()
+        assert parsed["coverage"] == "unavailable" and not parsed["eligible_for_metrics"]
+        assert parsed["provenance"] == {
+            "actor_id": str(actor.id), "project_id": str(project.id),
+            "source": case.source, "synthetic": True,
+        }
+        assert parsed["source_sha256"] == sha256(case.document).hexdigest()
+        assert parsed["parser_version"] == case.parser
+        assert await counts() == baseline
+
     for case in ACCEPTED:
         headers = {"X-CSRF-Token": client.cookies["csrf"],
                    "Content-Type": types.get(case.source, "application/json")}
@@ -1001,6 +1068,19 @@ async def test_store_import_adapter_projections(
         assert response.status_code == 200 and MARKER not in response.text
         result = response.json()
         assert result["source"] == case.source and result["parser_version"] == case.parser
+        assert response.headers["x-aegis-import"] == "created"
+        assert result["actor_id"] == str(actor.id) and result["project_id"] == str(project.id)
+        assert result["source_sha256"] == sha256(case.document).hexdigest()
+        assert result["synthetic"] and result["coverage"] == "unavailable"
+        assert not result["eligible_for_metrics"] and result["observations"]
+        created = datetime.fromisoformat(result["created_at"])
+        for index, entry in enumerate(result["observations"]):
+            assert entry["ordinal"] == index and entry["retention_status"] == "available"
+            assert datetime.fromisoformat(entry["expires_at"]) == created + timedelta(days=30)
+        before = await counts()
+        repeat = await client.post(route, headers=headers, content=case.document)
+        assert repeat.headers["x-aegis-import"] == "replayed" and repeat.json() == result
+        assert await counts() == before
         assert result["status"] == "parsed"
         assert (await client.get(f"{route}/{result['id']}")).json() == result
         for row in result["observations"]:
@@ -1050,6 +1130,17 @@ async def test_project_correlation_keeps_redacted_assets_and_evidence_separate(
     result = response.json()
     assert sorted(len(g["members"]) for g in result) == [1, 1, 2]
     assert (await client.get(groups+"?offset=1&limit=1")).json() == result[1:2]
+    # A filter must not erase peers or disagreement from the full correlation.
+    merged = next(g for g in result if len(g["members"]) == 2)
+    member = merged["members"][0]
+    filtered = await client.get(
+        base + "/findings", params={"view": "page", "limit": 1, "source": member["source"]}
+    )
+    assert filtered.status_code == 200
+    assert filtered.json()["groups"] == [merged]
+    assert filtered.json()["matched"] == 1 and filtered.json()["total"] == 4
+    assert filtered.json()["findings"][0]["id"] == member["finding_id"]
+    assert len(filtered.json()["sources"]) == 3
     for group in result:
         assert group["project_id"] == str(project.id)
         if len(group["members"]) == 1:
@@ -1082,6 +1173,79 @@ async def test_project_correlation_keeps_redacted_assets_and_evidence_separate(
         assert "mixed · 1" in render(saved)
         await db.rollback()
 
+
+
+@pytest.mark.asyncio
+async def test_finding_page_ties_filters_and_empty(
+    honesty_env: tuple[AsyncClient, async_sessionmaker[AsyncSession], Project, User],
+) -> None:
+    client, _, project, _ = honesty_env
+    base = f"/api/v1/projects/{project.id}"
+    path = base + "/findings"
+    params: dict[str, str | int] = {"view": "page", "limit": 10}
+    empty = await client.get(path, params=params)
+    assert empty.json() == {
+        "total": 0,
+        "matched": 0,
+        "sources": [],
+        "findings": [],
+        "groups": [],
+        "offset": 0,
+    }
+    lines = [
+        json.dumps(
+            {
+                "template-id": f"fixture-{i}",
+                "matched-at": "https://fixture.invalid/",
+                "info": {"severity": "high"},
+            }
+        )
+        for i in range(23)
+    ]
+    response = await client.post(
+        base + "/report-imports",
+        content="\n".join(lines),
+        headers={"X-CSRF-Token": client.cookies["csrf"], "Content-Type": "application/jsonl"},
+    )
+    assert response.status_code == 200
+    legacy = (await client.get(path)).json()
+    assert len(legacy) == 23 and len({f["first_seen"] for f in legacy}) == 1
+    assert [f["id"] for f in legacy] == sorted({f["id"] for f in legacy}, reverse=True)
+    seen = []
+    for offset in (0, 10, 20):
+        page = (await client.get(path, params={**params, "offset": offset})).json()
+        assert page["total"] == page["matched"] == 23
+        assert page["offset"] == offset
+        assert page["findings"] == legacy[offset : offset + 10]
+        seen.extend(page["findings"])
+    assert seen == legacy
+    last = legacy[-1]
+    query: dict[str, str | int] = {
+        **params,
+        "q": last["id"].upper(),
+        "status": "open",
+        "severity": "high",
+        "confidence": "potential",
+        "source": last["scanner"],
+        "offset": 20,
+    }
+    match = (await client.get(path, params=query)).json()
+    assert match["matched"] == 1 and match["total"] == 23 and match["offset"] == 0
+    assert match["findings"] == [last]
+    rule = match["groups"][0]["members"][0]["rule"]
+    by_rule = (await client.get(path, params={**params, "q": rule.upper()})).json()
+    assert by_rule["matched"] >= 1
+    for key, value in (
+        ("severity", "low"),
+        ("confidence", "confirmed"),
+        ("status", "fixed"),
+        ("source", "other"),
+        ("q", "%_"),
+    ):
+        miss = (await client.get(path, params={**query, key: value})).json()
+        assert miss["total"] == 23 and miss["matched"] == 0
+        assert miss["findings"] == miss["groups"] == []
+    assert (await client.get(path, params={**params, "limit": 101})).status_code == 422
 
 
 @pytest.mark.asyncio
@@ -1135,6 +1299,8 @@ async def test_evidence_retention_redaction_and_purge(
     batch_path = imports + "/" + batch["id"]
     assert item["retention_status"] == "available" and item["deleted_at"] is None
     assert item["evidence"]["path"] == "src/app.py" and item["evidence"]["start_line"] == 12
+    search = base + "/findings?view=page&q=fixture.rule"
+    assert (await client.get(search)).json()["matched"] == 1
     assert (await client.get(path)).json() == item
     assert (await client.delete(path)).status_code == 403
     for suffix in ("?path=../../etc/passwd", "?url=https://example.invalid"):
@@ -1160,6 +1326,9 @@ async def test_evidence_retention_redaction_and_purge(
         assert expired["retention_status"] == "expired" and expired["evidence"] == {}
         assert (await client.get(batch_path)).json()["observations"] == [expired]
         assert (await client.get(base + "/finding-groups")).json() == []
+        hidden = (await client.get(search)).json()
+        assert hidden["total"] == 1 and hidden["matched"] == 0
+        assert hidden["groups"] == hidden["findings"] == []
         assert (await client.post(imports, headers=headers, json=doc)).json()["observations"] == [
             expired
         ]
@@ -1505,7 +1674,10 @@ async def test_analysis_consent(
     honesty_env: tuple[AsyncClient, async_sessionmaker[AsyncSession], Project, User],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    from datetime import timedelta
+
     import httpx
 
     from app.core.config import get_settings
@@ -1547,6 +1719,10 @@ async def test_analysis_consent(
     config = {"provider": "gemini", "enabled": True, "apiKey": secrets.token_hex(20)}
     calls = []
 
+    raw_reply = secrets.token_hex(24)
+    outage = False
+    network = AsyncMock(side_effect=AssertionError("Unexpected HTTP transport"))
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", network)
     answer = json.dumps(VALID)
     delete_during_request = False
 
@@ -1558,6 +1734,8 @@ async def test_analysis_consent(
             assert erased.status_code == 204
         assert req.url.host == "generativelanguage.googleapis.com"
         calls.append(json.loads(req.content))
+        if outage:
+            raise httpx.ConnectError(raw_reply)
         return httpx.Response(
             200, json={"candidates": [{"content": {"parts": [{"text": answer}]}}]}
         )
@@ -1594,9 +1772,32 @@ async def test_analysis_consent(
         "status": "fixed",
         "rationale": "remediation_verified",
     }
+    risk = {
+        **review, "status": "accepted_risk", "rationale": "temporary_exception",
+        "expires_at": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+    }
+    assert (await client.patch(url + "/status", headers=headers, json=risk)).status_code == 200
+    stale = await preview()
+    withdraw = {
+        **review, "expected_revision": 1, "status": "open", "rationale": "acceptance_withdrawn",
+    }
+    assert (await client.patch(url + "/status", headers=headers, json=withdraw)).status_code == 200
+    review["expected_revision"] = 2
     assert (await client.patch(url + "/status", headers=headers, json=review)).status_code == 200
+    assert await send(stale, True) == 409 and not calls
+    disabled = await preview()
+    assert (await client.patch(
+        "/api/v1/ai/config", headers=headers, json={"action": "disable"}
+    )).status_code == 200
+    assert (await client.post(url + "/ai/preview", headers=headers)).status_code == 409
+    assert await send(disabled, True) == 409 and not calls
+    assert (await client.put("/api/v1/ai/config", headers=headers, json=config)).status_code == 200
     data = await preview()
     assert data["provider"] == "gemini" and data["template"] == "impact-v2"
+    missing = await client.post(
+        url + "/ai/analyze", headers=headers, json={"ticket": data["ticket"]}
+    )
+    assert missing.status_code == 422 and not calls
     assert await send(data, "true") == 422
     assert await send(data, False) == 403
     assert await send(data, True) == 409
@@ -1612,7 +1813,7 @@ async def test_analysis_consent(
         denied_events = list(await db.scalars(
             select(AuditLog).where(AuditLog.action == "ai.consent.denied")
         ))
-        assert len(denied_events) == 3
+        assert len(denied_events) == 5
         assert all(e.details == {"project_id": str(project.id)} for e in denied_events)
     before = (await client.get(url)).json()
 
@@ -1626,7 +1827,12 @@ async def test_analysis_consent(
 
     original_permissions = await permissions()
     latest = url + "/ai/recommendation"
+    outage = True
+    assert await send(await preview(), True) == 502
+    assert (await client.get(latest)).json() is None and len(calls) == 1
+    outage = False
     for invalid in (
+        json.dumps({**VALID, "unknown": raw_reply}),
         "I refuse",
         "{",
         json.dumps({**VALID, "status": "fixed", "role": "head"}),
@@ -1636,12 +1842,12 @@ async def test_analysis_consent(
         answer = invalid
         assert await send(await preview(), True) == 502
         assert (await client.get(latest)).json() is None
-    assert len(calls) == 5
+    assert len(calls) == 7
     async with sessions() as db:
         accepted = list(await db.scalars(
             select(AuditLog).where(AuditLog.action == "ai.consent.granted")
         ))
-        assert len(accepted) == 5
+        assert len(accepted) == 7
         assert all(e.details == {"project_id": str(project.id)} for e in accepted)
     calls.clear()
     answer = json.dumps(VALID)
@@ -1696,6 +1902,9 @@ async def test_analysis_consent(
     assert await send(pending, True) == 409 and len(calls) == 2
     async with sessions() as db:
         assert await db.scalar(select(func.count()).select_from(AiRecommendation)) == 1
+    network.assert_not_awaited()
+    if any(value in caplog.text for value in (marker, raw_reply, str(config["apiKey"]), answer)):
+        pytest.fail("Private AI data in captured logs")
 
 
 @pytest.mark.asyncio

@@ -1,3 +1,4 @@
+import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { apiClient } from '@/lib/api-client'
@@ -24,6 +25,28 @@ describe('projects.service (MSW)', () => {
   })
   afterEach(() => server.resetHandlers())
   afterAll(() => server.close())
+
+  it('never infers ownership from a project label or selection', async () => {
+    const project = {
+      name: 'Fixture',
+      url: 'https://fixture.invalid',
+      environment: 'staging',
+      status: 'active',
+      created_at: '2026-01-01T00:00:00Z',
+      owner: 'viewer',
+    }
+    server.use(
+      http.get('http://localhost/api/projects', () =>
+        HttpResponse.json([
+          { ...project, id: 'one', owner_id: 'other' },
+          { ...project, id: 'two', owner_id: null },
+        ]),
+      ),
+    )
+    const [one, two] = await projectsService.list()
+    expect(one.ownerId).toBe('other')
+    expect(two.ownerId).toBeUndefined()
+  })
 
   it('lists, gets, creates, and updates projects on 200', async () => {
     const list = await projectsService.list()
@@ -68,4 +91,3 @@ describe('projects.service (MSW)', () => {
     )
   })
 })
-

@@ -84,3 +84,18 @@ def test_package_risk_gate(tmp_path: Path) -> None:
     copy.write_text(register.splitlines()[0] + "\n")
     with pytest.raises(ValueError, match="Required review entries missing"):
         check_risks(copy)
+    for key in ("P6-13", "P6-14", "P6-15"):
+        copy.write_text("".join(r for r in register.splitlines(True) if not r.startswith(key)))
+        with pytest.raises(ValueError, match="Required review entries missing"):
+            check_risks(copy)
+
+
+def test_retired_auth_dependencies() -> None:
+    import tomllib
+
+    from scripts.verify_packages import ROOT
+
+    lock = tomllib.loads((ROOT / "backend/uv.lock").read_text())
+    names = {package["name"] for package in lock["package"]}
+    assert names.isdisjoint({"python-jose", "ecdsa", "rsa", "pyasn1"})
+    assert {"bcrypt", "cryptography"} <= names

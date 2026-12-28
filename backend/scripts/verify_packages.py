@@ -6,6 +6,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def check_risks(path: Path) -> None:
     """Block package acceptance on unresolved serious risks or an incomplete register."""
-    required = {f"P6-{number:02}" for number in range(1, 13)}
+    required = {f"P6-{number:02}" for number in range(1, 16)}
     seen: set[str] = set()
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream, strict=True)
@@ -49,15 +50,70 @@ def check_risks(path: Path) -> None:
         raise ValueError("Required review entries missing")
 
 
+def _failure_reason(output: bytes) -> str:
+    """Only emit fixed labels. Child output may include credentials or control codes."""
+    data = output.lower()
+    for fragment, reason in (
+        (b"no interpreter found", "No interpreter found for the requested Python"),
+        (b"failed to query python", "Could not query the selected Python interpreter"),
+        (b"failed to parse", "Could not parse a build input"),
+        (b"readme file", "Check the declared README"),
+        (b"no such file or directory", "Required file or directory missing"),
+        (b"permission denied", "Permission denied"),
+        (b"no space left on device", "No space left on device"),
+        (b"not found in the cache", "Required dependency missing from offline cache"),
+        (b"network connectivity is disabled", "Dependency unavailable offline"),
+        (b"no solution found", "Build requirements could not be resolved"),
+        (b"missing locked dependency", "Missing locked dependency"),
+        (b"installed dependency differs", "Installed dependency differs from lock"),
+        (b"error ts", "TypeScript compilation error"),
+        (b"could not resolve", "Unresolved build input"),
+    ):
+        if fragment in data:
+            return reason
+    return "Unclassified build error. Reproduce privately with synthetic inputs"
+
+
+class BuildFailure(RuntimeError):
+    """A fixed-label diagnostic safe to display without a traceback."""
+
+
+def _run_build(folder: Path, args: tuple[str, ...], env: dict[str, str], marker: bytes) -> None:
+    stage = {
+        "uv": {"cli": "cli wheel", "backend": "backend wheel"}.get(folder.name, "package wheel"),
+        "node": "frontend lock metadata",
+        "npm": "frontend production build",
+    }.get(args[0] if args else "")
+    if stage is None:
+        raise BuildFailure("Unsupported package build command")
+    print(f"BEGIN packages / {stage}", flush=True)
+    try:
+        result = subprocess.run(args, cwd=folder, env=env, capture_output=True, timeout=150)
+    except subprocess.TimeoutExpired:
+        raise BuildFailure(f"{stage} timed out after 150s") from None
+    except FileNotFoundError as exc:
+        raise BuildFailure(
+            f"{stage} executable or working directory missing (errno {exc.errno})"
+        ) from None
+    except OSError as exc:
+        raise BuildFailure(f"{stage} launch failed (errno {exc.errno})") from None
+    output = result.stdout + result.stderr
+    if marker in output:
+        raise BuildFailure(f"{stage} emitted a private marker (exit {result.returncode})")
+    if result.returncode:
+        raise BuildFailure(f"{stage} failed (exit {result.returncode}): {_failure_reason(output)}")
+
+
 def inspect_packages(work: Path, *, wheel_only: bool = False) -> None:
     check_risks(ROOT / "docs/P6_RISKS.csv")
     print("PASS P6 risk policy")
     marker = secrets.token_hex(32)
-    env = {
-        k: os.environ[k] for k in ("PATH", "HOME", "UV_CACHE_DIR", "UV_PYTHON") if k in os.environ
-    }
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "UV_CACHE_DIR") if k in os.environ}
     env.update(
         SOURCE_DATE_EPOCH=os.environ.get("SOURCE_DATE_EPOCH", "1704067200"),
+        # The temporary tree has no .venv and intentionally omits the caller's XDG paths.
+        # Use the synced interpreter directly, just as scripts/package.py does.
+        UV_PYTHON=sys.executable,
         UV_OFFLINE="1",
         APP_SECRET_KEY=marker,
         AI_API_KEY=marker,
@@ -77,9 +133,7 @@ def inspect_packages(work: Path, *, wheel_only: bool = False) -> None:
             raise RuntimeError(f"Sensitive content in {name}")
 
     def run(folder: Path, *args: str) -> None:
-        result = subprocess.run(args, cwd=folder, env=env, capture_output=True, timeout=150)
-        if result.returncode or marker.encode() in result.stdout + result.stderr:
-            raise RuntimeError(f"Failed or unsafe {folder.name} build")
+        _run_build(folder, args, env, marker.encode())
 
     for name in ("cli",) if wheel_only else ("cli", "backend", "frontend"):
         src = ROOT / name
@@ -122,9 +176,23 @@ def inspect_packages(work: Path, *, wheel_only: bool = False) -> None:
             with ZipFile(wheel) as package:
                 for member in package.namelist():
                     inspect(member, package.read(member))
-            print("PASS", name, "wheel", wheel.stat().st_size, "bytes")
+                if name == "backend":
+                    assert "backend/__init__.py" in package.namelist()
+                    assert not any(
+                        member.startswith(("app/", "migrations/", "dashboard/"))
+                        for member in package.namelist()
+                    )
+            label = "backend placeholder" if name == "backend" else name
+            print("PASS", label, "wheel", wheel.stat().st_size, "bytes")
+
+
+def main() -> None:
+    try:
+        with TemporaryDirectory(dir="/tmp") as temp:
+            inspect_packages(Path(temp))
+    except BuildFailure as exc:
+        raise SystemExit(str(exc)) from None
 
 
 if __name__ == "__main__":
-    with TemporaryDirectory(dir="/tmp") as temp:
-        inspect_packages(Path(temp))
+    main()

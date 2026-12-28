@@ -175,11 +175,13 @@ def test_absent_project_never_probes_another_local_api(core, monkeypatch):
     monkeypatch.setattr(cli, "readiness", lambda: pytest.fail("unexpected probe"))
     result = runner.invoke(cli.app, ["status", "--json"])
     assert result.exit_code == 5
-    assert json.loads(result.stdout)["api"] == "not_checked"
+    data = json.loads(result.stdout)
+    assert data["api"] == "not_checked"
+    assert "aegis doctor" in data["error"] and "--release" not in data["error"]
 
 
 def test_entrypoint_flags_outside_checkout(tmp_path):
-    for option, expected in [("--version", "aegis 0.2.0"), ("--help", "doctor")]:
+    for option, expected in [("--version", "aegis 0.2.1"), ("--help", "doctor")]:
         result = subprocess.run(
             [Path(sys.executable).with_name("aegis"), option],
             cwd=tmp_path,
@@ -197,7 +199,9 @@ def test_release_stack_is_separate(core, monkeypatch):
     (root / ".env.release").touch(mode=0o600)
     for name, target in (("backend", "runtime"), ("postgres", "database")):
         manifest[name]["build"] = {
-            "context": str(root), "dockerfile": "Dockerfile.release", "target": target,
+            "context": str(root),
+            "dockerfile": "Dockerfile.release",
+            "target": target,
         }
     manifest["redis"]["image"] = "redis:7-alpine"
     manifest["postgres"]["environment"] = {
@@ -236,6 +240,7 @@ def test_release_stack_is_separate(core, monkeypatch):
         ports=[{"host_ip": "127.0.0.1", "published": "9876", "target": 8765}],
     )
     calls = []
+    state = "running"
 
     def docker(argv, **kwargs):
         assert argv[4:8] == [
@@ -254,7 +259,7 @@ def test_release_stack_is_separate(core, monkeypatch):
         )
         if argv[8] == "ps":
             output = json.dumps(
-                [{"Service": name, "State": "running"} for name in cli.CORE]
+                [{"Service": name, "State": state} for name in cli.CORE]
             )
         return subprocess.CompletedProcess(argv, 0, stdout=output.encode())
 
@@ -302,8 +307,59 @@ def test_release_stack_is_separate(core, monkeypatch):
         *cli.CORE,
     ] in calls
     assert ["stop", *reversed(cli.CORE)] in calls
+    state = "exited"
+    monkeypatch.setattr(
+        httpx, "get", lambda *a, **kw: pytest.fail("unexpected HTTP probe")
+    )
+    stopped = runner.invoke(cli.app, [*flags, "doctor"])
+    assert stopped.exit_code == 0
+    assert "Runtime policy unverified" in stopped.output
+    assert "Custom port selected" in stopped.output
+    result = runner.invoke(cli.app, [*flags, "status", "--json"])
+    assert result.exit_code == 5
+    data = json.loads(result.stdout)
+    assert not data["ok"] and data["api"] == "not_checked"
+    assert "Backend stopped" in data["error"]
+    assert "aegis --release --port PORT doctor" in data["error"]
+    assert all(args[0] in {"up", "stop", "version", "config", "ps"} for args in calls)
+    assert not any("--volumes" in args or "-v" in args for args in calls)
     manifest["redis"]["ports"] = [{"host_ip": "127.0.0.1"}]
     assert runner.invoke(cli.app, [*flags, "doctor"]).exit_code == 2
     assert (
         runner.invoke(cli.app, ["--release", "--port", "65536", "start"]).exit_code == 2
     )
+
+
+def test_doctor_warns_about_shadowed_checkout_without_running_other_cli(
+    core, monkeypatch
+):
+    root, _, calls = core
+    launcher = root / "cli/.venv/bin/aegis"
+    launcher.parent.mkdir(parents=True)
+    launcher.touch(mode=0o700)
+    other = root / "old-bin"
+    other.mkdir()
+    (other / "aegis").touch(mode=0o700)
+    monkeypatch.setenv("PATH", str(other))
+    result = runner.invoke(cli.app, ["doctor"])
+    assert result.exit_code == 0
+    assert "type -a aegis" in result.stderr and "--version" in result.stderr
+    assert "compose.infrastructure.yaml" in result.stdout
+    assert "compose.backend.yaml" in result.stdout
+    assert str(root) not in result.output
+    assert [args[0] for args in calls] == ["version", "config", "ps"]
+    monkeypatch.setenv("PATH", str(launcher.parent))
+    assert not runner.invoke(cli.app, ["doctor"]).stderr
+
+
+@pytest.mark.parametrize(
+    "flags,manifest",
+    [([], "compose.backend.yaml"), (["--release"], "compose.release.yaml")],
+)
+def test_missing_checkout_before_docker(core, monkeypatch, flags, manifest):
+    root, _, calls = core
+    monkeypatch.setenv("AEGIS_ROOT", str(root / "missing"))
+    result = runner.invoke(cli.app, [*flags, "doctor"])
+    assert result.exit_code == 2
+    assert manifest in result.output and "AEGIS_ROOT" in result.output
+    assert not calls

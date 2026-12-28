@@ -25,4 +25,6 @@ mv dist ../dashboard/ui/
 cd ../backend
 UV_PROJECT_ENVIRONMENT="$work/packages/app/.venv" uv sync --offline --no-dev --no-editable --frozen
 cd ..
-node frontend/tests/release.mjs --cached
+args=(--cached)
+if [[ ${2:-} == --measure-findings ]]; then args+=(--measure-findings); fi
+node frontend/tests/release.mjs "${args[@]}"

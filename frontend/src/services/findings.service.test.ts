@@ -203,15 +203,28 @@ describe('findings.service (MSW)', () => {
   it('keeps preview warnings and rejects mismatched projects', async () => {
     const projectId = crypto.randomUUID()
     const path = 'http://localhost/api/projects/' + projectId + '/report-imports/preview'
+    const actor = crypto.randomUUID()
     const preview = {
-      provenance: { project_id: projectId, source: 'nuclei_jsonl', synthetic: true },
+      provenance: {
+        project_id: projectId,
+        actor_id: actor,
+        source: 'nuclei_jsonl',
+        synthetic: true,
+      },
+      source_sha256: 'a'.repeat(64),
+      parser_version: 'nuclei-jsonl/1.0',
+      rejected_lines: [2],
       observations: [{ rule: 'fixture' }],
       coverage: 'unavailable',
       eligible_for_metrics: false,
       import_status: 'partial',
-      warnings: ['Line 2: malformed'],
+      warnings: ['Line 2: malformed', 'Line 3: duplicate ignored'],
     }
-    server.use(http.post(path, () => HttpResponse.json(preview)))
+    server.use(
+      http.post(path, () =>
+        HttpResponse.json(preview, { headers: { 'X-Aegis-Import': 'existing' } }),
+      ),
+    )
     const send = () =>
       findingsService.previewReport(
         projectId,
@@ -223,6 +236,12 @@ describe('findings.service (MSW)', () => {
       status: 'partial',
       count: 1,
       warnings: preview.warnings,
+      rejectedLines: [2],
+      duplicates: 1,
+      actorId: actor,
+      sourceSha256: preview.source_sha256,
+      parserVersion: preview.parser_version,
+      existing: true,
     })
     server.use(
       http.post(path, () =>
@@ -303,11 +322,12 @@ describe('findings.service (MSW)', () => {
         HttpResponse.json({ ...finding, batch, observation }),
       ),
     )
-    const saved = await findingsService.importReport(
+    const { replayed, ...saved } = await findingsService.importReport(
       projectId,
       new TextEncoder().encode(documentText).buffer,
       'application/jsonl',
     )
+    expect(replayed).toBe(false)
     expect(saved).toMatchObject({
       status: 'partial',
       rejectedLines: [2],
@@ -335,6 +355,48 @@ describe('findings.service (MSW)', () => {
       batch: summary,
       observation: saved.observations[0],
     })
+    const scoped = {
+      findings: [finding],
+      groups: [],
+      total: 250,
+      matched: 1,
+      offset: 0,
+      sources: [batch.source],
+    }
+    const filters = {
+      offset: 0,
+      limit: 10,
+      severity: 'high',
+      confidence: 'potential',
+      source: batch.source,
+      status: 'open',
+      q: 'fixture',
+    }
+    server.use(
+      http.get(base + '/findings', ({ request }) => {
+        expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({
+          ...filters,
+          offset: '0',
+          limit: '10',
+          view: 'page',
+        })
+        return HttpResponse.json(scoped)
+      }),
+    )
+    const result = await findingsService.importedPage(projectId, filters)
+    expect(result.findings).toEqual([item])
+    expect([result.matched, result.total]).toEqual([1, 250])
+    for (const invalid of [
+      { ...scoped, findings: [{ ...finding, project_id: crypto.randomUUID() }] },
+      { ...scoped, offset: 10 },
+      { ...scoped, total: 0 },
+      { ...scoped, matched: 2, findings: [finding, finding] },
+    ]) {
+      server.use(http.get(base + '/findings', () => HttpResponse.json(invalid)))
+      await expect(findingsService.importedPage(projectId, filters)).rejects.toMatchObject({
+        status: 502,
+      })
+    }
     const pages = Array.from({ length: 101 }, () => ({ ...finding, id: crypto.randomUUID() }))
     server.use(
       http.get(base + '/finding-groups', () => HttpResponse.json([])),

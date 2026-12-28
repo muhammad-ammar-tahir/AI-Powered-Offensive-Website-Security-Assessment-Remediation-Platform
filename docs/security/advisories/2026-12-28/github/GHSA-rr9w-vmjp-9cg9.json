@@ -1,0 +1,27 @@
+{
+  "affected": [
+    {
+      "ecosystem": "PyPI",
+      "package": "pillow",
+      "ranges": [
+        {
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "last_affected": "13.0.0"
+            }
+          ],
+          "type": "ECOSYSTEM"
+        }
+      ],
+      "versions": []
+    }
+  ],
+  "id": "GHSA-rr9w-vmjp-9cg9",
+  "modified": "2026-12-22T00:26:05Z",
+  "severity": "MODERATE",
+  "source": "https://raw.githubusercontent.com/github/advisory-database/762e20b56416af1312449b107b38fd1136c8c184/advisories/github-reviewed/2026/12/GHSA-rr9w-vmjp-9cg9/GHSA-rr9w-vmjp-9cg9.json",
+  "source_sha256": "43a03f932f5e945e198eb268e8577f5fb47fe956942dc17388d5d7603a5b3a03"
+}

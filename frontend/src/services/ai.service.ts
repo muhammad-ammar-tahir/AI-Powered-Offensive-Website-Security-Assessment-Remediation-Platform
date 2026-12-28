@@ -100,7 +100,7 @@ export const aiService = {
     )
     return result
   },
-  async preview(project: string, finding: string) {
+  async preview(project: string, finding: string, revision: number) {
     const { data } = await apiClient.post<unknown>(findingPath(project, finding) + 'preview')
     const result = z
       .object({
@@ -109,6 +109,7 @@ export const aiService = {
         template: z.literal('impact-v2'),
         instructions: z.string().min(1).max(4096),
         content: z.string().min(1).max(4096),
+        revision: z.literal(revision),
         ticket: z.string().regex(/^[a-f0-9]{64}$/),
       })
       .safeParse(data)

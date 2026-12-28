@@ -26,16 +26,16 @@ if [[ $format == deb ]]; then
 else
   cp dist/l4-0.2.0/aegis-local-0.2.0-1.x86_64.rpm "$work/pair/previous.rpm"
 fi
-# Build the current source under a fixture-only next version. Preserve original locks.
+# Build the actual next version. Never relabel a package for an upgrade.
 tar --exclude='.env*' --exclude='__pycache__' --exclude='*.pyc' -cf - \
   Dockerfile.release Dockerfile.release.dockerignore compose.release.yaml \
   backend/{app,migrations,src,README.md,pyproject.toml,uv.lock,alembic.ini,release-init.sql,grants.sql.inc,scripts} \
-  cli/{src,pyproject.toml,uv.lock,README.md} docs/P6_RISKS.csv scripts/{package.py,check-installed.cjs} \
+  cli/{src,pyproject.toml,uv.lock,README.md} docs/P6_RISKS.csv scripts/{package.py,check_runtime.py,check-installed.cjs} \
   frontend/{public,src,tests/mocks,index.html,package*.json,tsconfig*.json,vite.config.ts} \
   | tar -C "$work/src" -xf -
 ln -s "$source_root/frontend/node_modules" "$work/src/frontend/node_modules"
 cd "$work/src"
-sed -i '0,/^version = "0.2.0"$/s//version = "0.2.1"/' cli/{pyproject.toml,uv.lock}
+grep -Fxq 'version = "0.2.1"' cli/pyproject.toml
 "$source_root/backend/.venv/bin/python" scripts/package.py "$format" --desktop --output "$work/new"
 mv "$work/new/"*."$format" "$work/pair/candidate.$format"
 cd "$work"

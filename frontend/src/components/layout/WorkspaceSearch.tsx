@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { FolderKanban, Search, Menu } from 'lucide-react'
 import {
@@ -10,8 +9,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { queryKeys } from '@/lib/query-keys'
-import { projectsService } from '@/services/projects.service'
+import { useAuthorizedProjects } from '@/hooks/useProjectQueries'
 import type { UserRole } from '@/services/auth.service'
 import { Sidebar } from './Sidebar'
 
@@ -19,12 +17,7 @@ export function WorkspaceSearch({ role }: { role?: UserRole }) {
   const [open, setOpen] = useState(false)
   const [term, setTerm] = useState('')
   const filter = term.trim().toLowerCase()
-  const projects = useQuery({
-    queryKey: queryKeys.projects.list(),
-    queryFn: () => projectsService.list(),
-    enabled: open,
-    retry: false,
-  })
+  const projects = useAuthorizedProjects(open)
   const matches = projects.data?.filter((p) =>
     [p.name, p.url].some((text) => text.toLowerCase().includes(filter)),
   )

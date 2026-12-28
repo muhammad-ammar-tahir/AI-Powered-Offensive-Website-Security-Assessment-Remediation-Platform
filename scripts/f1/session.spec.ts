@@ -16,6 +16,7 @@ async function session(page: Page) {
   }
   await page.context().addCookies([{ name: 'csrf', value: csrf, url: origin }])
   const state = {
+    ownedProjects: false,
     me: 0,
     refresh: 0,
     logout: 0,
@@ -53,7 +54,9 @@ async function session(page: Page) {
     }
     if (path === 'auth/login') {
       state.signedIn = true
-      return reply({ ...user, id: randomUUID() })
+      user.id = randomUUID()
+      if (state.ownedProjects) user.role = 'developer'
+      return reply(user)
     }
     if (path === 'auth/logout' || path === 'auth/refresh') {
       state.csrfOK &&=
@@ -83,6 +86,14 @@ async function session(page: Page) {
     releaseLate()
     if (path === 'projects' && state.replayStatus !== 200) {
       return reply({ detail: 'Fixture denies this resource' }, state.replayStatus)
+    }
+    if (state.ownedProjects && path === 'projects') {
+      return reply([{
+        id: state.logout ? '54d77786-c54d-41e8-9f36-b3aca56369ed' : '78e1b55f-8384-4313-adbc-d3a23658bcc5',
+        owner_id: user.id, name: state.logout ? 'Second owner only' : 'First owner only',
+        url: 'https://fixture.invalid', environment: 'staging', status: 'active',
+        created_at: '2026-01-01T00:00:00Z',
+      }])
     }
     return reply([])
   })
@@ -215,4 +226,37 @@ test('a demotion returned by refresh removes head-only navigation', async ({ pag
   await expect(page.getByRole('link', { name: 'Audit Logs' })).toHaveCount(0)
   await expect(page.getByText('Developer', { exact: true }).first()).toBeVisible()
   expect([state.me, state.refresh]).toEqual([1, 1])
+})
+
+test('workspace switches owners after logout and Back and limits developer routes', async ({
+  page,
+}) => {
+  const state = await session(page)
+  state.ownedProjects = true
+  await page.goto('/dashboard')
+  await page.getByRole('link', { name: 'Projects', exact: true }).click()
+  await expect(page.getByText('First owner only').first()).toBeVisible()
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('First owner only')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: 'User menu' }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: login })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('First owner only')
+  await page.locator('#login-email').fill('other@example.test')
+  await page.locator('#login-password').fill(randomUUID())
+  await page.getByRole('button', { name: 'Sign In' }).click()
+  await expect(page.getByRole('heading', { name: dashboard })).toBeVisible()
+  await page.keyboard.press('Control+k')
+  await expect(dialog.getByText('Second owner only')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('First owner only')
+  await expect(dialog.getByRole('link', { name: /Audit Logs|AI Settings/ })).toHaveCount(0)
+  for (const path of ['/audit-logs', '/ai-settings']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: 'Access restricted' })).toBeVisible()
+  }
 })

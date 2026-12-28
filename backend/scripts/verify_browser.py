@@ -96,6 +96,26 @@ def serve() -> None:
                 )
                 db.commit()
 
+    elif os.environ.get("R5_FIXTURE") and os.environ["B6_STAGE"] == "restart":
+        # The guarded R5 database contains exactly one synthetic membership.
+        # Revoke it while the API is offline. Advance only the evidence clock,
+        # leaving session and export validity independent of evidence expiry.
+        from app.models import ProjectMember
+        from app.services import evidence
+
+        with Session(create_engine(config["DATABASE_URL"])) as db:
+            member = db.scalars(
+                select(ProjectMember)
+                .join(Project, Project.id == ProjectMember.project_id)
+                .join(User, User.id == ProjectMember.user_id)
+                .where(Project.name == "Synthetic shared")
+                .where(User.email == "developer@example.invalid")
+            ).one()
+            db.delete(member)
+            db.commit()
+        expired_at = datetime.now(UTC) + timedelta(days=31)
+        evidence.now = lambda: expired_at
+
     def resolve(host: str) -> list[str]:
         if host != "project.invalid":
             raise OSError("Unexpected fixture hostname")
@@ -158,7 +178,7 @@ def verify_browser(directory: Path, env: dict[str, str], *, reports: bool = Fals
         sock.listen()
         browser = None
         try:
-            for stage in (("initial",) if reports else ("initial", "restart")):
+            for stage in ("initial", "restart"):
                 server = subprocess.Popen(
                     [sys.executable, "-m", "scripts.verify_browser"],
                     cwd=ROOT,
@@ -176,7 +196,7 @@ def verify_browser(directory: Path, env: dict[str, str], *, reports: bool = Fals
                     deadline = time.monotonic() + 25
                     while time.monotonic() < deadline:
                         if server.poll() is not None:
-                            raise SystemExit(f"FAIL B6 API {stage} startup")
+                            raise SystemExit(f"FAIL {phase} API {stage} startup")
                         conn = HTTPConnection("127.0.0.1", port, timeout=1)
                         try:
                             conn.request("GET", "/ready")
@@ -188,7 +208,7 @@ def verify_browser(directory: Path, env: dict[str, str], *, reports: bool = Fals
                             conn.close()
                         time.sleep(0.15)
                     else:
-                        raise SystemExit(f"FAIL B6 API {stage} readiness")
+                        raise SystemExit(f"FAIL {phase} API {stage} readiness")
                     print(f"PASS {phase} API {stage} ready", flush=True)
                     if browser is None:
                         browser = subprocess.Popen(
@@ -205,20 +225,15 @@ def verify_browser(directory: Path, env: dict[str, str], *, reports: bool = Fals
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                         )
-                        if reports:
-                            if browser.wait(timeout=115) or not (work / "complete").exists():
-                                raise SystemExit("FAIL R5 browser")
-                            print("PASS R5 Chromium 1 passed, 0 skipped", flush=True)
-                            return
-                        deadline = time.monotonic() + 70
+                        deadline = time.monotonic() + (100 if reports else 70)
                         while not (work / "restart").exists():
                             if browser.poll() is not None or time.monotonic() > deadline:
-                                raise SystemExit("FAIL B6 before restart")
+                                raise SystemExit(f"FAIL {phase} before restart")
                             time.sleep(0.1)
                     else:
                         (work / "ready").touch()
                         if browser.wait(timeout=75) or not (work / "complete").exists():
-                            raise SystemExit("FAIL B6 after restart")
+                            raise SystemExit(f"FAIL {phase} after restart")
                 finally:
                     stop(server)
         finally:
@@ -229,7 +244,7 @@ def verify_browser(directory: Path, env: dict[str, str], *, reports: bool = Fals
                 for line in evidence.read_text().splitlines():
                     if line.isascii() and line.replace(" ", "").isalnum() and len(line) < 90:
                         print(line, flush=True)
-    print("PASS B6 Chromium 1 passed, 0 skipped", flush=True)
+    print(f"PASS {phase} Chromium 1 passed, 0 skipped", flush=True)
 
 
 if __name__ == "__main__":

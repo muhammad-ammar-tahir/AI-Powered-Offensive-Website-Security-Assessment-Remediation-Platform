@@ -1,6 +1,8 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
 import { HttpError, mapHttpError, ServerError, UnauthorizedError } from '@/lib/errors'
+import { queryClient } from '@/lib/query-client'
+import { queryKeys } from '@/lib/query-keys'
 import type { User } from '@/types/domain'
 
 const MUTATING_METHODS = new Set(['post', 'put', 'patch', 'delete'])
@@ -108,6 +110,11 @@ apiClient.interceptors.response.use(
     const { status, data } = error.response
     const failure = mapHttpError(status, data, error.message)
     const request = error.config as RetryableRequestConfig | undefined
+    // A scoped denial can mean membership was withdrawn or just a forbidden
+    // action. Reconcile against the authorized list without expiring the user.
+    if (status === 403 && request?._session === session && request.url?.startsWith('/projects/')) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projects.list(), exact: true })
+    }
     if (
       status !== 401 ||
       !request?._batch ||

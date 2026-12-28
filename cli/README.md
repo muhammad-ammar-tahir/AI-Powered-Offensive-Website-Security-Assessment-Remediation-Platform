@@ -1,4 +1,4 @@
-# AEGIS CLI 0.2.0
+# AEGIS CLI 0.2.1
 
 For the operational sequence, see the [operator guide](../docs/operator-guide.md).
 These source-checkout instructions are separate from [native compatibility results](../docs/linux-compatibility.md). There is no published package
@@ -19,12 +19,34 @@ aegis --version
 aegis --help
 ```
 
-Expect `aegis 0.2.0`. For a persistent checkout selection, put
+Expect `aegis 0.2.1`. For a persistent checkout selection, put
 `root = "/absolute/path/to/AEGIS"` in `$XDG_CONFIG_HOME/aegis/config.toml`
 (default `~/.config/aegis/config.toml`). The absolute `AEGIS_ROOT` takes
 precedence. Editable installs can fall back to their source checkout. Wheels
 need explicit configuration. Never trust a directory solely because it is
 the current directory.
+
+## Check command selection
+
+From the trusted source root, inspect resolution locally before running a
+launcher. Keep paths and shell definitions private.
+
+```bash
+type -a aegis
+command -v aegis
+./cli/.venv/bin/aegis --version
+./cli/.venv/bin/aegis --help
+```
+
+If the selected command is trusted, compare `aegis --version` and
+`aegis --help` with those results. An old executable or shell alias can
+hide new flags. Run the explicit checkout launcher to bypass aliases and
+stale command caches. A matching version alone cannot identify a checkout.
+Doctor reports its version, mode and manifest names and warns when PATH
+selects a different file from the checkout launcher. It never executes
+the other launcher. Shell aliases and functions are visible to the shell
+only. The native package launcher selects its packaged root and adds
+`--release` automatically.
 
 ## Shipped commands
 

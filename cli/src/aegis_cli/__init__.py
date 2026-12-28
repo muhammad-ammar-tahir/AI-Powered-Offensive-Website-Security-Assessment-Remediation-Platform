@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tomllib
@@ -104,17 +105,23 @@ def checkout_root() -> Path:
     return Path(value)
 
 
+def require_release_manifest(root: Path) -> None:
+    if not (root / "compose.release.yaml").is_file():
+        raise Problem(
+            2, "Release manifest missing. Check AEGIS_ROOT for compose.release.yaml."
+        )
+
+
 def checkout(port: int | None) -> Stack:
     root = checkout_root()
     if port:
         if installed := managed(root, port):
             return installed
-        if not all(
-            (root / name).is_file() for name in ("compose.release.yaml", ".env.release")
-        ):
+        require_release_manifest(root)
+        if not (root / ".env.release").is_file():
             raise Problem(
                 2,
-                "Release requires compose.release.yaml and .env.release in AEGIS_ROOT.",
+                "Release settings missing. Check the original operator account, checkout and installation data.",
             )
         try:
             info = (root / ".env.release").lstat()
@@ -132,11 +139,47 @@ def checkout(port: int | None) -> Stack:
         return Stack(root, port)
     if not all((root / name).is_file() for name in FILES):
         raise Problem(
-            2, "Set AEGIS_ROOT to the checkout containing both Compose files."
+            2,
+            "Development requires compose.infrastructure.yaml and compose.backend.yaml. "
+            "Set AEGIS_ROOT or use --release for the compiled stack.",
         )
     if not all((root / name).is_file() for name in (".env", "backend/.env")):
         raise Problem(2, "Check .env and backend/.env against docs/dev-setup.md.")
     return Stack(root, None)
+
+
+def command_hint(port: int | None, action: str) -> str:
+    if port is None:
+        return f"aegis {action}"
+    custom = " --port PORT" if port != 8765 else ""
+    return f"aegis --release{custom} {action}"
+
+
+def describe_selection(port: int | None) -> None:
+    mode = (
+        "Release (compose.release.yaml)"
+        if port
+        else "Development (" + ", ".join(FILES) + ")"
+    )
+    typer.echo(f"aegis {version('aegis-management')} · {mode}")
+    if port and port != 8765:
+        typer.echo(
+            "Custom port selected. Use the original installation port for every command."
+        )
+    root = checkout_root()
+    if port:
+        require_release_manifest(root)
+    launcher = root / "cli/.venv/bin/aegis"
+    selected = shutil.which("aegis")
+    try:
+        if launcher.is_file() and (not selected or not launcher.samefile(selected)):
+            typer.echo(
+                "PATH does not select this checkout's CLI. Check type -a aegis and "
+                "compare --version with cli/.venv/bin/aegis from the trusted checkout.",
+                err=True,
+            )
+    except OSError:
+        typer.echo("Cannot verify CLI selection. Check type -a aegis.", err=True)
 
 
 def compose(
@@ -178,12 +221,14 @@ def compose(
         raise Problem(3, "Install Docker with Compose v2 and check PATH.") from None
     except subprocess.TimeoutExpired:
         raise Problem(
-            4, "Compose timed out. Check the local daemon and run aegis status."
+            4,
+            f"Compose timed out. Check the local daemon and run {command_hint(stack.port, 'status')}.",
         ) from None
     except OSError, subprocess.CalledProcessError:
         raise Problem(
             3 if args[0] in ("version", "ps") else 4,
-            "Check Docker Compose v2, local socket access and development settings.",
+            "Check Docker Compose v2, access to /var/run/docker.sock and "
+            + ("release settings." if stack.port else "development settings."),
         ) from None
     return result.stdout.decode(errors="replace")
 
@@ -462,7 +507,15 @@ def status(
         code, error = problem.code, str(problem)
     api = readiness(ctx.obj) if states["backend"] == "running" else "not_checked"
     if not code and (api != "ready" or any(s != "running" for s in states.values())):
-        code, error = 5, "Core unavailable. Check aegis doctor, then aegis start."
+        code = 5
+        if states["backend"] in {"exited", "absent"}:
+            error = (
+                "Backend stopped or absent. API not checked. "
+                f"Confirm the installation with {command_hint(ctx.obj, 'doctor')} "
+                f"before using {command_hint(ctx.obj, 'start')}."
+            )
+        else:
+            error = f"Core unavailable. Check {command_hint(ctx.obj, 'doctor')}."
     if as_json:
         typer.echo(
             json.dumps({"services": states, "api": api, "ok": not code, "error": error})
@@ -511,6 +564,8 @@ def release_policy(port: int, *, running: bool) -> None:
 
 def manage(action: str, port: int | None) -> None:
     try:
+        if action == "doctor":
+            describe_selection(port)
         stack = checkout(port)
         validate(stack)
         if action == "doctor":
@@ -542,7 +597,9 @@ def manage(action: str, port: int | None) -> None:
                 *CORE,
                 timeout=1200 if port else 600,
             )
-            typer.echo("Core start requested. Check readiness with aegis status.")
+            typer.echo(
+                f"Core start requested. Check readiness with {command_hint(port, 'status')}."
+            )
         elif action == "stop":
             compose(stack, "stop", *reversed(CORE), timeout=90)
             typer.echo("Core stopped. Volumes retained.")

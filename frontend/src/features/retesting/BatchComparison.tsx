@@ -7,18 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useAuth } from '@/features/auth'
 import { findingsService as service } from '@/services/findings.service'
-import { projectsService } from '@/services/projects.service'
-import { queryKeys } from '@/lib/query-keys'
+import { useAuthorizedProjects } from '@/hooks/useProjectQueries'
 
 const control = 'block max-w-full rounded border border-slate-700 bg-slate-900 p-2'
 
 export function BatchComparison() {
   const { projectId, jobId } = useParams()
   const { currentUser } = useAuth()
-  const projects = useQuery({
-    queryKey: queryKeys.projects.list(),
-    queryFn: () => projectsService.list(),
-  })
+  const projects = useAuthorizedProjects()
   const [selected, setSelected] = useState<string>()
   const project = projects.data?.find((p) => p.id === (selected ?? projectId))
   return (
@@ -34,20 +30,17 @@ export function BatchComparison() {
       {jobId && <p>Job comparisons are unavailable. Choose two stored report batches.</p>}
       {projects.isError ? (
         <Button onClick={() => void projects.refetch()}>Retry loading projects</Button>
+      ) : !projects.isFetchedAfterMount || !projects.data ? (
+        <p role="status">Loading projects…</p>
       ) : (
         <>
-          <ProjectPicker
-            projects={projects.data ?? []}
-            project={project}
-            disabled={!projects.data}
-            onSelect={setSelected}
-          />
+          <ProjectPicker projects={projects.data} project={project} onSelect={setSelected} />
           {projects.data && !project && (selected ?? projectId) && <p>Project unavailable.</p>}
           {project && currentUser && (
             <Pair
               key={project.id}
               project={project.id}
-              review={currentUser.role === 'head' || project.owner === currentUser.id}
+              review={currentUser.role === 'head' || project.ownerId === currentUser.id}
             />
           )}
         </>
@@ -61,7 +54,7 @@ function Pair({ project, review }: { project: string; review: boolean }) {
   const [after, setAfter] = useState('')
   const batches = useQuery({
     queryKey: ['comparison-batches', project],
-    queryFn: () => service.comparisonBatches(project),
+    queryFn: ({ signal }) => service.comparisonBatches(project, signal),
     gcTime: 0,
   })
   const left = batches.data?.find((b) => b.id === before)

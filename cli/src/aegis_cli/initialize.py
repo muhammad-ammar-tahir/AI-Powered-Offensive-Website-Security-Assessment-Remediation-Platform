@@ -68,10 +68,12 @@ def managed(root: Path, port: int, *, pending: bool = False) -> Stack | None:
         private(home / "installation.json")
         meta = json.loads((home / "installation.json").read_text())
         identity = UUID(meta["id"])
-        if meta["root"] != str(root.resolve()) or meta["port"] != port:
+        if meta["root"] != str(root.resolve()):
+            raise Problem(2, "Use the original release checkout. Check AEGIS_ROOT.")
+        if meta["port"] != port:
             raise Problem(
                 2,
-                "Use the original checkout and --release --port selected during init.",
+                "Release port mismatch. Check AEGIS_PORT and use --release --port with the original installation port. Do not reinitialize.",
             )
         rows = settings.read_text().splitlines()
         if (
