@@ -2382,3 +2382,36 @@ matched byte for byte. Wheel installation and removal passed.
 - Local verification only. No real scanning, live provider, publishing,
   or installed package changes. Existing L7 artifacts predate this work.
   Native Linux acceptance remains open.
+
+## N18 — Local candidate 02 · 2026-12-28
+
+Reference 15a1e08960baa7ca9aba5bc076949d29e85194f8. Local candidate
+42c80a84c4fe86b21e45e32ff632c07f10ca3a76, CLI 0.2.1. See the
+[build record and test-signing plan](N18.md) and [manifest](l7-local-02/manifest.json).
+01 remains unchanged. Both original hashes and all 282 inputs matched
+the historical record at 30bc398. The N17 handoff remains historical.
+
+Approved offline removal of python-jose, ecdsa, pyasn1 and rsa resolved
+P6-13 and P6-14 in new builds. Retained registry records compared equal.
+Clean sync confirmed absent imports. Guarded B3 passed 14 preflight and
+25 authentication/security tests, with teardown. Release secrets and policy
+passed 13 tests, repeated in the clean candidate copy. Missing P6-13 through
+P6-15 rows now fail. Handoff 4, manifest 2 and advisory matcher 4 passed.
+Focused Ruff and mypy passed after correcting a long line.
+
+Cached CLI passed 90 tests, packages 9 and staged runtime checks, reports
+14 guards and 12 R2 tests with 3 warnings (categories suppressed by runner).
+PDF passed 16 pages, all 96 IDs and references, margins and canary checks.
+No reported skips. Earlier interrupted CI was excluded. An initial automatic
+approval review could not run due to credits. A private offline cache avoided
+shared cache writes. The restricted runtime probe timed out at 60 s and
+restricted dpkg rejected ownership metadata. Approved local retries passed
+with unchanged checks and disposable paths. Two clean clones produced
+identical DEBs, CLI wheels and manifests. Compared 287 inputs to Git blobs
+including Brand and SeverityChart. DEB inspection confirmed retired packages
+absent. Alternate-root unpack, fixture, local dashboard and removal passed.
+
+Local wheel and DEB reproducibility PASS. Upgrade and distribution BLOCKED.
+No rpmbuild, signed pair, compatibility sign-off, VM or reboot result.
+P6-11 image provenance, P6-12 independent dependency review and P6-15
+Pillow remediation remain open. No waiver, production signature or push.
