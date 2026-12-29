@@ -110,6 +110,54 @@ requires the configured projects to be nonempty and checks executed counts.
 Live orchestration is discovery-only. B6 uses an independent synthetic
 fixture. The CI runner does not print raw browser errors or upload traces.
 
+### Replay one reviewed commit
+
+Developer mode uses `git ls-files -co --exclude-standard`. It copies modified
+files and non-ignored additions in the selected paths. A new test can pass
+locally even when the commit omits it. Compare the developer run with a
+fresh local clone before attributing results to a commit.
+
+From the repository root, use the same pinned Linux tools and offline
+dependency caches for both runs. Preload the two test images and the
+Playwright browser revision. Use an isolated test account or temporary
+home. Keep standard system tool directories available to the disposable
+Debian package tests. Check `command -v ldconfig start-stop-daemon` before
+running them. The wrapper clears inherited variables, so enforce offline
+uv and npm through the tools on PATH. Make the pinned Python available to
+the initial locked sync in isolated storage. Avoid a second matching
+interpreter on PATH that could mask staged wheel discovery failures.
+Omit `--cached` to run `npm ci` from the
+lock in each applicable job. Run sequentially with the guarded ports free.
+
+For the current main tip, compare the printed SHA with the reviewed SHA
+before continuing. The temporary clone excludes uncommitted repairs.
+
+```bash
+git rev-parse HEAD
+git status --short
+```
+
+```bash
+(
+  set -euo pipefail
+  sha=$(git rev-parse --verify HEAD)
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  git clone --quiet --no-local --no-tags --single-branch --branch main . "$work/repo"
+  cd "$work/repo"
+  test "$(git rev-parse HEAD)" = "$sha"
+  test -z "$(git status --porcelain --untracked-files=all)"
+  bash scripts/ci.sh all
+  test -z "$(git status --porcelain --untracked-files=all)"
+)
+```
+
+Run `bash scripts/ci.sh all` separately from the original repository root
+for the developer comparison. Record each run's first failure and which
+jobs never started. Keep individual retries separate. Hosted acceptance
+requires all eight jobs and acceptance to succeed in one Actions run for
+the same full SHA.
+
 ### Separate release evidence
 
 The host checks remain required for release. The offline jobs cannot certify

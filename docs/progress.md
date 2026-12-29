@@ -2383,6 +2383,674 @@ matched byte for byte. Wheel installation and removal passed.
   or installed package changes. Existing L7 artifacts predate this work.
   Native Linux acceptance remains open.
 
+## 2026-12-27 — N01 · Failed revision matched
+
+Actions run 51982191585, attempt 1, check suite 140524881563, and local
+HEAD all identify 15a1e08960baa7ca9aba5bc076949d29e85194f8. The ZIP was
+unavailable locally. Direct Actions job evidence showed six green jobs.
+
+| Failed job | Evidence from Actions |
+| --- | --- |
+| reports | 14 guards and 12 R2 cases passed with 3 warnings. PDF layout then failed because pdftotext was absent. |
+| packages | CLI wheel verification failed. The shared exception covers both nonzero exit and canary detection. Cause undetermined. |
+| acceptance | Ran and failed because two of eight prerequisites failed. |
+
+Pre-existing edits in .github/workflows/ci.yml, scripts/ci-job.sh and
+backend/scripts/verify_packages.py differ from the run. scripts/ci.sh and
+both pyproject.toml files match. The edited package job requires untracked
+backend/scripts/test_package_build.py. Local CI includes untracked sources.
+
+From the repository root, bash scripts/ci.sh packages --cached passed
+three diagnostics, both wheels and 46 assets. bash scripts/ci.sh reports
+--cached passed 14 guards, 12 R2 cases with three warnings, teardown and
+16 PDF pages with 96 groups. No skips reported. A separate git archive
+of HEAD passed inspect_packages(wheel_only=True) locally (21926 bytes).
+Hosted recovery remains unverified. No CI gates or implementation changed.
+
+## 2026-12-27 — N02 · Existing CI repair verified locally
+
+HEAD 15a1e08960baa7ca9aba5bc076949d29e85194f8. AEGIS-CI-Repair.patch
+already present. Forward check failed on existing edits as expected.
+Check against the clean index and reverse check against the working tree
+both passed. No patch reapplied. Reviewed .github/workflows/ci.yml,
+scripts/ci-job.sh, backend/scripts/verify_packages.py and the untracked
+backend/scripts/test_package_build.py (all 47 lines match the patch).
+The test must accompany the tracked edits in any future revision.
+
+Bash syntax and Git whitespace checks passed. All nine jobs and the
+acceptance block are preserved. No lock, version or release changes.
+Four stubbed Poppler availability cases passed without host installation.
+Both cached CI jobs passed locally. Packages ran three diagnostic tests,
+built CLI and backend wheels (21926 and 1774 bytes) and 46 frontend files.
+Reports passed 14 guards and 12 R2 cases with three warnings, teardown and
+16 PDF pages with 96 groups. No skips reported. Hosted runner provisioning
+and recovery remain unverified. The original wheel cause is still unknown.
+
+## 2026-12-27 — N03 · Mandatory PDF verification
+
+HEAD 15a1e08960baa7ca9aba5bc076949d29e85194f8 plus the existing N02
+working-tree repair. No implementation edits. Kali poppler-utils 26.11.0-3
+provided /usr/bin/pdftotext and /usr/bin/pdftoppm. Four stubbed combinations
+of tool availability passed against the Ubuntu reports step. Hosted package
+installation remains unverified.
+
+Both guarded loopback ports were free. From the repository root,
+`bash scripts/ci.sh reports` with a temporary offline-only uv wrapper
+exited 0. Passed 14 guards, migration, connections, 12 R2 tests (14.52 s,
+3 warnings, no skips), project teardown and mandatory PDF verification.
+The synthetic fixture had 96 distinct group IDs and 96 references. All
+were found, no canary appeared in extracted text, and all 16 rasterized
+pages contained visible content with a clear 28-pixel perimeter at 72 dpi.
+The assertion remains more than one page. A separate disposable R2 replay
+with a temporary pytest_warning_recorded hook counted only class names:
+3 SADeprecationWarning, 12 passed, no skips, teardown passed. No warning
+messages retained. No hosted rerun or publication.
+
+## 2026-12-27 — N04 · Offline wheel discovery
+
+HEAD 15a1e08960baa7ca9aba5bc076949d29e85194f8 plus the existing N02
+repair. Used git archive HEAD inputs and the working-tree verifier in
+a temporary checkout. Copied the already available Python 3.14.10 runtime
+into isolated XDG storage. Empty temporary home, only uv 0.13.13 on
+PATH, downloads disabled, local cache. Ran uv sync --locked --offline
+once per project and uv lock --check --offline in each. Both passed.
+Checked both uv_build pins, README files (backend file is empty in Git),
+source modules and locks. CLI module is aegis_cli.
+
+The in-place CLI uv build --offline --wheel exited 0. Ran inspect_packages
+with wheel_only=True twice from the synced backend interpreter at the
+same staging path with one synthetic marker. All ten input files matched
+by SHA-256. HEAD exited 2 in uv with no interpreter found. The existing
+sys.executable repair exited 0. No marker or warning in either build's
+output. This reproduces a failure mechanism locally. The old hosted
+diagnostic cannot establish its historical cause.
+
+From the root, bash scripts/ci.sh packages exited 0 with disposable HOME,
+offline uv and npm wrappers and cached inputs. No --cached fallback.
+Three diagnostics, P6 policy, marker checks, 601 frontend lock entries,
+CLI and backend wheels (21926 and 1774 bytes) and 46 release assets
+(1708833 bytes) passed. No skips or warnings reported. The test module
+remains untracked. Hosted execution pending. No implementation changes.
+
+## 2026-12-27 — N05 · Private package failure diagnostics
+
+HEAD 15a1e08960baa7ca9aba5bc076949d29e85194f8 plus the existing repair.
+A synthetic nonstandard folder name was echoed by _run_build. The normal
+callers supply fixed names. No production disclosure established. Restricted
+stage labels, rejected unknown executables, and handled BuildFailure at the
+entry point without traceback paths. _failure_reason retains fixed causes.
+
+From backend, .venv/bin/python -B -m unittest scripts.test_package_build
+passed 9 tests. Four separate synthetic subprocess checks verified exact
+public streams and verifier exit 1 for missing interpreter, unknown error
+and marker on child exits 0 and 7. Focused Ruff and mypy passed. Focused
+mypy noted unused dependency sections. From root, bash scripts/ci.sh backend
+with offline uv passed lint, mypy (151 files), 14 guards, migration,
+connections, 557 unit tests in 98.25 s and teardown. No skips or warnings
+reported. The diagnostic test module remains untracked and is run by the
+packages job separately from backend. No hosted run or publication.
+
+## 2026-12-27 — N06 · Commit comparison · FAIL
+
+Reviewed main at 15a1e08960baa7ca9aba5bc076949d29e85194f8. The wrapper
+selected 444 tracked inputs and 445 developer inputs. The extra file is
+backend/scripts/test_package_build.py. The workflow, ci-job.sh, package
+verifier and progress log already differed from HEAD. N06 added clean
+replay instructions to CONTRIBUTING.md. No change to jobs or acceptance.
+
+Ran bash scripts/ci.sh all sequentially without --cached in a fresh
+single-branch local clone and then the developer tree. Pinned uv 0.13.13,
+Python 3.14.10 and Node 24.22.2, temporary homes, local uv and npm caches,
+offline wrappers, installed Chromium and disposable Docker services.
+The Python runtime was supplied for locked sync with no second matching
+Python on PATH. An earlier attempt stopped at CLI (73 passed, 14 dpkg
+fixture errors) before migrations, reports and packages. Restoring system
+tool directories cleared those errors. The following complete runs each
+reached all eight jobs. Actions metadata was queried for the same SHA.
+
+| Job | Clean | Developer | Actions 51982191585 | Local evidence |
+| --- | --- | --- | --- | --- |
+| frontend | PASS | PASS | PASS | 1 guard, 57 Vitest, 24 mock-api, 5 demo, two Vite chunk warnings |
+| backend | PASS | PASS | PASS | Ruff, 151 mypy files, 557 unit |
+| ws-delivery | PASS | PASS | PASS | 2 Chromium |
+| integration | PASS | PASS | PASS | 2 readiness, 36 top-level with 9 warnings, 1 B6 |
+| cli | PASS | PASS | PASS | 87 tests, wheel smoke and uninstall, hardlink warning |
+| migrations | PASS | PASS | PASS | 4 disposable cases |
+| reports | PASS | PASS | FAIL | 12 with 3 warnings, Poppler available, 16 pages and 96 groups |
+| packages | FAIL | PASS | FAIL | HEAD ambiguous CLI build error. Developer 9 tests, P6, wheels 21926 and 1774 bytes, 46 assets |
+| Aggregate | 7/8 exit 1 | 8/8 exit 0 | 6/8 acceptance failed | No green committed candidate |
+
+Guarded suites also passed 14 setup checks per invocation. No unexpected
+skips reported. Host isolation and live orchestration remained excluded.
+The old generic error does not identify a unique cause. A reviewed commit
+containing the repair and test is required for a fresh clone replay and
+one green hosted run. No staging, commit or push.
+
+## 2026-12-28 — N07 · CLI selection and stopped-state diagnostics
+
+Base 15a1e08960baa7ca9aba5bc076949d29e85194f8. The shell resolved a
+different launcher from the checkout CLI. Its version was not established
+and it was not executed. Doctor now reports version, mode and manifests
+and warns if PATH selects a different launcher. Improved missing root,
+managed port, Docker and stopped-service messages without altering status
+JSON fields or exit codes. Documented source and native launcher selection.
+
+The initial manifest check broke 14 disposable package update tests.
+Restored managed lookup precedence. From the repository root with an
+isolated home and offline uv, bash scripts/ci.sh cli passed Ruff, 90 tests,
+wheel installation, headless URL and removal. No skips or warnings reported.
+Ran the CLI portion of scripts/verify-operator.sh in its disposable fixture
+through the stopped status check. Version 0.2.0, help, development and
+release URLs including 9876, release doctor and status 5 passed. Compose
+rendering used synthetic inputs and ps was stubbed. Fake stop calls retained
+volumes. No existing installation, daemon state or volume data verified or
+changed. No staging or push.
+
+## 2026-12-28 — N08 · Managed first run and restart
+
+Base 15a1e08960baa7ca9aba5bc076949d29e85194f8 with existing local edits.
+Used a fresh source copy without environment files, temporary HOME and
+XDG storage, generated credentials, a private no-echo PTY and a free
+loopback port. Offline locked sync, npm ci and release build matched
+601 lock entries. Vite warned about chunk size. Supplied local dashboard
+and Python build contexts only for Compose up with no build network and
+pull disabled. No live AI or target activity.
+
+Managed preflight passed. Two initial fixture attempts stopped during
+PostgreSQL startup before prompting. The temporary extraction had made
+SQL files 0600. Restoring source permissions and readable build inputs
+in a fresh private fixture resolved startup. Exact database error unproven.
+The final CLI run used --release --port PORT with preflight, interactive
+init, repeat init, start, status --json, doctor, dashboard, stop, stopped
+status, preflight, start, status, doctor, dashboard, repeat init and stop.
+Both stops produced status exit 5. Both starts confirmed ready, runtime
+policy and the selected numeric loopback dashboard origin.
+
+scripts/l6_fixture.py checkpoint and frontend/tests/linux-vm.mjs passed
+twice in Chromium 159.0.8154.6. A new login recovered the same installation
+UUID/head, owned project, synthetic import batch, finding, report and
+private PDF/JSON hashes. Database checks found exactly one user, one active
+head matching the installation UUID and one initial-head audit event.
+Settings, metadata and completion marker had unchanged digests, inodes,
+mtime and mode 0600. Separate synthetic legacy checkout passed doctor and
+status 5 with real Compose rendering and a stubbed empty ps. No legacy
+init, settings changes or managed data creation. No skipped checkpoints.
+Verified disposable project teardown and removed temporary data.
+
+Recovery follows docs/operator-guide.md First run and Diagnose and recover.
+Keep the original account, checkout, port and private XDG location. Resume
+interrupted init only with intact matching storage. For missing state stop
+and recover the matching protected settings and volumes together. This
+does not establish native VM reboot, live legacy persistence or hosted CI.
+
+## 2026-12-28 — N09 · Offline runtime contract
+
+Base 15a1e08960baa7ca9aba5bc076949d29e85194f8 plus existing local changes.
+The backend wheel packages the placeholder backend:main. The runtime uses
+app.release:app from copied application sources. See docs/packaging.md.
+The packages job now calls scripts/package.py check, retaining the wheel,
+asset and privacy checks and staging the native payload. Native builds run
+a positive check before packaging. The isolated child uses synthetic settings,
+no service lifespan, offline Alembic SQL, in-process HTTP and shipped dependencies.
+
+From the repository root, bash scripts/ci.sh packages --cached passed on
+Python 3.14.10. Nine unit tests, P6 policy, 601 lock entries, CLI 22508
+bytes, backend placeholder 1774 bytes and 46 assets (1708833 bytes).
+Verified API health, SPA deep link, referenced JS/CSS, API 404 and offline
+migration rendering. Alembic reported 16 revisions, head c32bb1a980dc.
+Built a temporary DEB with backend/.venv/bin/python scripts/package.py deb,
+extracted with dpkg-deb -x and repeated verify_runtime on the payload.
+Both negative checks rejected a copy missing app/release.py with the
+specific missing-module exit 3. No test skips or warnings reported. Ruff,
+focused mypy, shell syntax and Git whitespace passed. Mypy noted unused
+dependency settings. No RPM build (rpmbuild unavailable), image startup,
+live storage policy, native installation or hosted run claimed.
+
+## 2026-12-28 — N10 · Workspace access and registration
+
+Working tree based on 15a1e08960baa7ca9aba5bc076949d29e85194f8. Prior local edits preserved.
+Reproduced a selected project's name remaining after a scoped 403. Search and picker
+pages reused cached membership. The display owner could also substitute for an ID
+in review controls. No unauthorized server write was demonstrated.
+
+- WorkspaceSearch and the ProjectPicker callers use the shared authorized list.
+  Recheck on navigation, search open, foreground return, scoped 403 and every
+  15 seconds while active. Hide pending search results, gate project details and
+  restrict activity to listed projects. Only server owner_id counts for owner controls.
+  Revocation visibility depends on a new response, with no push guarantee.
+- From the repository root, sequential disposable runs on cached locked dependencies
+  (601 entries matched) all exited 0. No skips reported.
+  - `bash scripts/ci.sh frontend --cached` — one inventory guard, typecheck, lint,
+    58 Vitest cases in 13 files, 28 mock API and 5 demo Chromium cases passed.
+    Both builds warned about chunks over 500 kB.
+  - `bash scripts/ci.sh ws-delivery --cached` — 2 Chromium cases passed.
+  - `bash scripts/ci.sh integration --cached` — 14 guards on each of two setups,
+    2 readiness/health and 36 top-level tests passed. The wrapper suppressed details
+    for 9 warnings. One B6 Chromium journey passed with local API restart, dashboard
+    registration, owner identity, draft removal, synthetic coverage exclusion,
+    developer denials and logout. Both disposable projects tore down.
+- Focused mock-api workspace rerun passed 5 cases including two accounts, Back,
+  delayed suggestions, revoked selection, keyboard operation and 375 px overflow
+  assertions. A separate temporary release build passed two mock cases using the
+  registration assertions from frontend/tests/release.mjs and the owner-switch test.
+  Full container release workflow and real-time membership mutation were not run.
+  No hosted CI claim. git diff --check passed.
+
+### 2026-12-28 — N10 follow-up · Disposable release verification — PASS
+
+Working tree based on `15a1e08960baa7ca9aba5bc076949d29e85194f8`.
+Extended `frontend/tests/release.mjs` and ran `node --check frontend/tests/release.mjs`,
+`bash scripts/verify-release.sh --installed` and `git diff --check` from the repository
+root. All exited 0. The offline build matched 601 dependency entries. The release
+harness emitted 19 PASS checkpoints, zero failures and no reported skips on
+Chromium 159.0.8154.6. Vite warned about chunks above 500 kB. Two uv syncs
+fell back from hardlinks to file copies.
+
+- Used the compiled release dashboard and real loopback FastAPI, PostgreSQL and
+  Redis in a fresh Compose project. Generated accounts and synthetic records only.
+  Dashboard registration returned 201 without a client-supplied owner ID. The
+  server owner matched the signed-in head. The selected project survived reload
+  and the previously observed draft stayed cleared.
+- The developer's project GET returned 403 before membership, 200 after grant
+  and 403 after revocation. Findings also returned 403. The list retained exactly
+  the other project, the developer session returned 200 and the owner retained 200.
+  With search open and the project selected, the active refresh cleared its name,
+  URL and picker selection without forced navigation. The measured interval from
+  committed removal through UI checks and dialog dismissal was 15,262 ms.
+  Back and reload kept it unavailable. Width checks passed at 375 px.
+- The full harness also passed synthetic dashboard exclusion, restart persistence
+  and teardown. A separate Compose project label check found zero remaining
+  containers, volumes and networks. No live scanning or external AI was used.
+- Limits remain. There is no membership mutation endpoint, so the harness granted
+  and removed one disposable database row directly. This verifies real API read
+  enforcement, not an administrative removal workflow or its audit trail.
+  Refresh is polling-based. The observed delay is one foreground sample, not an
+  instantaneous purge or a bound for background tabs. No hosted CI claim.
+
+## 2026-12-28 — N11 · Findings first page — PASS locally
+
+Working tree based on `15a1e08960baa7ca9aba5bc076949d29e85194f8`.
+Records previously called findingsService.importedProject and collected every
+100-row findings and group page before rendering ten rows. The legacy helper
+remains available. BatchComparison still needs the full import selector via
+comparisonBatches. Both active reads now pass the query cancellation signal.
+
+The existing readable-project endpoint returns its legacy array by default.
+With view=page it returns filtered and total counts, all source options, the
+page and its complete groups. Sort is first_seen DESC then UUID DESC. Search
+uses public labels and excludes unavailable rule text. Typed filters apply
+before paging. Whole-group correlation is still necessary for mergeable
+identities. Free-text search visits candidates on the server. Offset paging
+is deterministic for unchanged data, not a snapshot across concurrent writes.
+
+From the repository root, `bash scripts/verify-release.sh --installed --measure-findings`
+ran on the original and updated product using isolated release builds, real
+loopback API, PostgreSQL and Chromium 159.0.8154.6. Generated JSONL singleton
+observations, three reloads per size. Counted only findings and group requests,
+decoded response body bytes and milliseconds from first such request until
+the count and ten rows appeared. No import time, navigation or asset bytes.
+
+| Rows | Requests before → after | Bytes before → after | Before ms | After ms | Median ms |
+|---:|---:|---:|---|---|---:|
+| 20 | 2 → 1 | 20,492 → 10,332 | 86, 55, 96 | 63, 132, 79 | 86 → 79 |
+| 250 | 6 → 1 | 256,206 → 10,336 | 223, 290, 288 | 110, 86, 152 | 288 → 110 |
+| 2,000 | 42 → 1 | 2,049,714 → 10,337 | 7820, 6778, 9319 | 144, 301, 100 | 7820 → 144 |
+
+The baseline exited 1 after measurement at credential export. The suppressed
+diagnostic did not establish the cause. A dump exceeding the default 1 MiB
+capture limit was suspected. Raised only the benchmark dump capture bound to
+8 MiB, preserving full inspection. Updated release exited 0 with 20 PASS
+checkpoints, including last-row search, empty results, group disagreement,
+revocation, CLI compatibility, restart, export and teardown. Both projects
+tore down. Vite warned about chunks above 500 kB and uv used copy fallback.
+
+- `bash scripts/ci.sh frontend --cached` passed inventory guard, typecheck,
+  lint, 58 Vitest tests in 13 files, 29 mock API and 5 demo browser cases.
+  Chromium observed cancellation on project change. Both builds warned about chunk size.
+- `bash scripts/ci.sh integration --cached` passed 14 guards on each setup,
+  2 readiness/health cases, 37 top-level cases (34 warnings) and B6 Chromium.
+  Verified 23 tied timestamps across three pages with exact legacy order,
+  off-page matches, full filtered groups, empty results and access denial.
+- After these runs, removed deprecated Result.tuples calls from the new query
+  and added an expired-rule search assertion. In backend with freshly generated
+  guarded settings, temporary services and migrations, ran
+  `.venv/bin/python -m pytest -q --tb=no tests/test_scan_honesty.py::{test_evidence_retention_redaction_and_purge,test_finding_page_ties_filters_and_empty,test_project_correlation_keeps_redacted_assets_and_evidence_separate}`.
+  All three passed with 7 SADeprecationWarning warnings remaining, down from 36
+  on the focused run. The complete gates and timings predate that cleanup.
+  `.venv/bin/ruff check app tests/test_scan_honesty.py` and
+  `.venv/bin/mypy --explicit-package-bases app tests/test_scan_honesty.py`
+  passed (98 files checked by mypy). No skips reported. No hosted CI claim.
+
+## 2026-12-28 — N12 · Initial dashboard transfer — PASS locally
+
+Working tree based on `15a1e08960baa7ca9aba5bc076949d29e85194f8`, preserving
+earlier edits. From the repository root, `bash scripts/f6/measure-initial.sh`
+built a clean temporary release copy before and after the changes (Node 24.22.2,
+601 installed lock entries matched, Chromium 159.0.8154.6). Fresh browser
+contexts used a loopback fixture with gzip level 6 for text and unchanged WOFF2.
+Static bytes are browser encoded response bodies including HTML, CSS, JS and
+fonts, excluding headers, favicon and mock API traffic. The dashboard used a
+synthetic authorized project with aggregate findings unavailable.
+
+| Cold route | Static bytes before → after | JS bytes before → after | JS requests |
+|---|---:|---:|---:|
+| Login | 296,445 → 257,602 | 228,532 → 189,723 | 2 → 6 |
+| Dashboard | 441,484 → 348,541 | 333,167 → 240,258 | 12 → 9 |
+| Reports | 350,273 → 338,321 | 241,956 → 230,038 | 11 → 7 |
+
+The measured baseline index chunk was 724.65 kB minified (historical review
+707.51 kB, difference unexplained). It included the authenticated shell,
+Radix UI, login form and schema dependencies. The 311.04 kB dashboard chunk
+included Recharts/D3 even with no chart to display. Separate login, shell and
+page imports, a standalone Brand, local tooltip provider, on-demand reports
+summary and lazy SeverityChart reduced the release index to 436.40 kB.
+The deferred chart chunk is 295.41 kB. The 500 kB threshold is unchanged.
+The baseline warned about large chunks. Final release, normal and demo builds
+did not. An early Reports selector used the wrong label and was corrected.
+The module check caught and rejected an intermediate split that loaded the
+shell on login. Final checks passed for cold routes, Reports reload, focus,
+on-demand summary and absence of eager chart/report modules.
+
+`bash scripts/ci.sh frontend --cached` passed the inventory guard, typecheck,
+lint, 58 Vitest tests in 13 files, normal and demo builds, 29 mock API and
+5 demo browser cases, zero skipped. The demo asserts chart rendering and
+loading completion alongside keyboard, validation, mobile and wizard checks.
+`bash -n scripts/f6/measure-initial.sh`, `node --check scripts/f6/measure-initial.mjs`,
+frontend changed-file Prettier and `git diff --check` passed.
+This compares payloads under controlled compression, not deployed server
+compression or latency. Login uses four additional JS requests. WebSocket and
+integration projects were discovered only. No hosted CI or live backend claim.
+
+## 2026-12-28 — N13 · Local report preview and replay
+
+Base `15a1e08960baa7ca9aba5bc076949d29e85194f8` with pre-existing working
+tree changes. The file picker already separated preview and save. Generic
+errors and an unconditional saved message obscured replays. Findings now
+explains the selected format, offers discard, names rejected lines and
+summarizes duplicates. Authorized preview checks the project replay key.
+The save response reports the database insert outcome even after a race.
+
+The following synthetic pairs from `tests/unit/test_import_contract.py`
+ran through `test_store_import_adapter_projections` against the local API.
+Each left column returned 200 on preview, then created a batch on explicit
+save and replayed the same batch. Each right column returned 422 on preview.
+
+| Accepted example | Rejected variant |
+|---|---|
+| Fixture v1, missing label | version 2 |
+| Nmap XML 1.05, IPv4 | XML output version 9.99 |
+| httpx JSONL, URL and status | schema_version 99 |
+| ZAP single site 2.15.0 | @version 3.0 |
+| Nuclei HTTP JSONL | schema_version 99 |
+| Semgrep JSON | schema_version 99 |
+| Redacted Gitleaks JSON | schemaVersion 99 |
+| SARIF 2.1.0 | version 3.0.0 |
+| Trivy JSON schema 2 | SchemaVersion 99 |
+| Dependency-Check JSON 1.1 | reportSchema 99 |
+| testssl.sh JSON | schema_version 99 |
+| Sanitized Lynis text | schema_version 99 |
+
+Preview left batch, observation, finding, job and audit counts unchanged.
+Twelve saves produced seven findings. Every batch preserved project, actor,
+source, digest, parser, synthetic status and unavailable coverage. Each
+observation retained its ordinal and 30-day evidence expiry. Replays by a
+second authorized actor retained the first actor. Concurrent submissions
+produced one creation and one replay. At 65,536 and 65,537 bytes the API
+returned 200 and 413. At 64 and 65 Nuclei lines it returned 200 and 422.
+Malformed JSON and an extra actor field returned 422.
+
+From `backend/`, `.venv/bin/python -m scripts.verify_test --s8` passed 167.
+With generated temporary test settings, disposable PostgreSQL and Redis,
+Alembic upgrade to head and guarded connection checks, the focused run was
+
+```bash
+.venv/bin/python -m pytest -q --tb=short \
+  tests/test_scan_honesty.py::test_import_preview_boundaries \
+  tests/test_scan_honesty.py::test_store_import_adapter_projections \
+  tests/test_scan_honesty.py::test_import_storage_replay_and_project_access \
+  tests/test_scan_honesty.py::test_evidence_retention_redaction_and_purge
+```
+
+Four passed, zero skips, three SADeprecationWarning instances. Disposable
+teardown passed. Ruff passed on the three affected Python files and mypy
+passed on 98 files. No schema, dependency, permission or CI gate changes.
+
+From the repository root, `bash scripts/ci.sh frontend --cached` exited 0.
+Lock metadata matched 601 entries. Typecheck, lint, both builds, one Node
+test, 58 Vitest tests in 13 files and Chromium mock-api 29 and demo 5
+passed with zero skips. The frontend gate discovered ws-delivery 2 and
+integration 1 without running those projects. `bash scripts/verify-release.sh --installed`
+exited 0 with Chromium 159.0.8154.6 and the real local API. Verified size
+limits, discard, partial line 3, malformed JSON guidance, replay with the
+same expiry, restart persistence, deletion and disposable teardown.
+Two uv hardlink warnings fell back to file copies. No live providers,
+targets or hosted checks. `node --check frontend/tests/release.mjs` and
+`git diff --check` passed. **N13 PASS locally.**
+
+## 2026-12-28 — N14 · Full local review journey
+
+Working tree based on `15a1e08960baa7ca9aba5bc076949d29e85194f8`.
+The initial R5 run passed 14 guards, one Chromium journey and seven report
+tests with two warnings. It ended before restart and covered an unrelated
+project but did not remove a previously authorized member.
+
+Extended `scripts/b6/reports.ts:verifyReports` and the R5 fixture in
+`backend/scripts/verify_browser.py`. The first expanded run stopped at an
+incorrect new header assertion. The route sets private, no-store and
+`app.main.evidence_response` sets the final response to no-store. The test
+now checks that exact response, nosniff and the attachment name. Application
+policy and CI gates are unchanged.
+
+From `backend/`, `.venv/bin/python -m scripts.verify_test --r5` exited 0
+on the corrected run. Cached local images, temporary configuration,
+migration, database and Redis identity checks, production build, API
+readiness before and after restart and project teardown passed. Fourteen
+guards, one Chromium journey and seven report tests passed with zero skips.
+The seven tests reported two warnings. The runner suppresses warning detail.
+
+- Four saved synthetic Trivy batches. The matching pair produced one new,
+  one persistent and one candidate resolved with coverage unavailable.
+  The omitted finding remained open at revision zero with empty history.
+  Versions 2 and 3 yielded two unverified records with explicit inventory
+  reasons and no fix action.
+- Developer submission and head approval reached task revision 3. A stale
+  revision 2 review returned 409. Reload preserved approval and the
+  underlying finding stayed open.
+- Lost acknowledgement and retry returned one report. Browser and CLI PDF
+  and JSON bytes matched each other and their pre-restart copies. CLI files
+  were 0600. An authorized developer downloaded the same PDF before restart.
+  The fixture removed only that membership during the restart. The same
+  session returned 200 for current user and 403 for both downloads. Both
+  CLI exports exited 3 without writing output.
+- The restarted API advanced only its evidence clock by 31 days. Expired
+  evidence returned 410 and empty detail payloads for the evidence field.
+  The original comparison then yielded four unverified records. The stored
+  report remained within its separate lifetime. This exercised API process
+  restart and simulated expiry, without a host reboot or elapsed retention wait.
+
+From `backend/`, `.venv/bin/python -m scripts.verify_test --r4` exited 0.
+Fourteen repeated guards and 33 comparison, history, correlation and evidence
+tests passed, including partial omissions. No skips or warnings reported.
+Teardown passed. Ruff, mypy, Prettier and `git diff --check` passed.
+**N14 PASS locally.** No hosted CI or deployment claims.
+
+## 2026-12-28 — N15 · Optional, reviewed AI suggestions
+
+Working base `15a1e08960baa7ca9aba5bc076949d29e85194f8` with prior changes.
+Resumed the outstanding browser verification after the filesystem filled.
+The first release attempt stopped at startup and its retry hit ENOSPC.
+The guarded backend setup initially waited for prior loopback connections
+to clear. No port guard was bypassed.
+
+Completed N15 checks retained across the interruption, using disposable
+test settings, migrated PostgreSQL and Redis and existing mock transports.
+Commands from `backend/` after isolated setup:
+
+```bash
+.venv/bin/python -m pytest -q --tb=short tests/unit/test_ai_providers.py \
+  tests/unit/test_ai_recommendations.py \
+  tests/test_scan_honesty.py::test_private_ai_settings \
+  tests/test_scan_honesty.py::test_analysis_consent
+.venv/bin/python -m scripts.verify_test --r5
+```
+
+The focused run passed 72 tests with no skips or warnings. The AI-off R5
+run passed 14 guards, one Chromium journey and seven report tests with
+two warnings (details suppressed by the runner), zero skips and teardown.
+Private PDF and JSON bytes agreed between CLI and browser across API restart.
+
+| Synthetic case | Observed result |
+|---|---|
+| Disabled provider | Preview and previously issued ticket denied with 409, no send |
+| Missing or non-boolean consent | 422, no send |
+| Explicit refusal, then reuse | 403 then 409, no send |
+| Changed review revision or provider | 409 before dispatch |
+| Mock transport outage | 502, no recommendation |
+| Six invalid responses including an unknown field | 502, no recommendation |
+| Concurrent use of one ticket | 200 and 409, one mock invocation |
+| Evidence deleted during generation | 409, no stale result stored |
+
+The analysis test guarded the normal HTTP transport and checked captured
+logs for generated credentials, evidence and provider reply markers.
+The API keeps human review independent of finding status and permissions.
+A declined ticket is consumed. Withdrawing approval controls subsequent
+visibility and cannot recall previously sent data.
+
+The client previously discarded the preview revision. A new service test
+failed before revision matching and passed after it. The release browser
+also reproduced a developer view still displaying an approved suggestion
+12 seconds after withdrawal. The active view now rechecks shared approval
+every five seconds against the local API and refreshes on focus. The check
+does not trigger generation. Existing session clearing and keyed page
+remounts remain in place. AI cache keys include the actor, with project,
+finding, revision and role for guidance. Late updates only target existing
+entries. These checks do not promise instant removal in suspended tabs.
+
+From the root, `bash scripts/verify-release.sh --installed` exited 0 with
+Chromium 159.0.8154.6, a real loopback API and the existing local Ollama
+stub. No external browser requests were recorded. No tested ticket,
+preview, reply summary or credential markers appeared in backend logs.
+Two uv hardlink warnings fell back to copying. Disposable teardown passed.
+
+| Browser state | Verified visibility |
+|---|---|
+| Disabled or disconnected | Preview disabled or settings unavailable |
+| Declined send and simulated quota failure | No new guidance |
+| Pending suggestion | Head only, developer receives null and cannot review |
+| Human approval | Developer read-only with evidence and uncertainty |
+| Withdrawal | Open developer view clears within 12-second assertion, reload returns null |
+| Project change and logout | Panel absent on switch, Back remains protected, request returns 401 |
+| Deleted evidence | UI hides suggestion, recommendation endpoint returns 409 |
+
+`bash scripts/ci.sh frontend --cached` exited 0. Lock metadata matched 601,
+typecheck, lint, production and demo builds passed. Node 1, Vitest 59 in
+13 files, mock-api 29 and demo 5 passed with zero skips. ws-delivery 2
+and integration 1 were discovered only. The focused frontend command
+`npm test -- src/services/ai.service.test.ts` passed four tests including
+the additional identity and late-update assertions. Prettier, release
+script syntax, Python lint and typing, and whitespace checks passed.
+**N15 PASS locally.** No hosted or live provider verification.
+
+## 2026-12-28 — N16 · Release risk review · BLOCKED
+
+Working tree based on `15a1e08960baa7ca9aba5bc076949d29e85194f8`. See
+[P6 review](P6_REVIEW.md#n16-update--2026-12-28--local-review-by-codex)
+for sources, full digests, update procedure, responsibilities and gaps.
+Only the evidence cells of P6-11 and P6-12 changed in the register.
+Both remain medium and open. No waiver, package update or image pin.
+
+- P6-11, release engineering. Anonymous public Docker Hub tag records
+  agreed with Docker Library repo-info at 1ef50451a596195435273f162532bce414098690
+  for four index and linux/amd64 child manifest digests. The metadata
+  commit was unsigned. Local Docker inspection found matching Redis
+  repository and config digests, different Python and PostgreSQL values
+  and no Node image. Publisher attestations and other platforms unverified.
+- P6-12, independent dependency reviewer. No approved dated advisory source
+  was available. No vulnerability disposition for any of 95 PyPI or 628 npm
+  name/version pairs. Two local packages, six bundled entries lacking
+  individual integrity, container OS packages and build tools need review.
+- Root `python3 scripts/l7_manifest.py --locks-only` reproduced all 754
+  entries twice and matched docs/l7/dependencies.json byte for byte.
+  Synthetic package parity and four invalid CLI argument checks passed.
+  Ruff passed after shortening the option help. `git diff --check` passed.
+- Backend `.venv/bin/python -m pytest -q --tb=no tests/unit/test_release_secrets.py::test_package_risk_gate`
+  passed once with temporary settings, including high and critical denial
+  and missing rows. No skips. The blocking policy is unchanged.
+- Root `bash scripts/ci.sh packages --cached` first hit a read-only uv cache
+  lock. The retry with local cache access exited 0, nine tests passed.
+  CLI wheel 22,508 bytes, placeholder backend wheel 1,774 bytes, frontend
+  50 files totaling 1,711,404 bytes. Staged entry point, offline migration
+  head, dashboard, missing entry point rejection and P6 policy passed.
+- Root `bash scripts/verify-release.sh --installed` exited 0 using the
+  existing offline fixture, Chromium 159.0.8154.6, restart and teardown.
+  Two uv hardlink warnings used copies. No reported skips. This run used
+  cached inputs, without verification of the new upstream image set.
+
+### N16 follow-up · 2026-12-28 · approved advisory sources
+
+The operator approved the GitHub Advisory Database and OSV after the
+preliminary inventory-only entry. The [dated snapshot](security/advisories/2026-12-28/README.md)
+supersedes the earlier advisory gap and package pass. Public metadata was
+retrieved separately from offline builds. No dependency list was submitted.
+Initial single transfers timed out. OSV recovery used generation-checked
+byte ranges. The incomplete GitHub archive was excluded. Public GitHub
+records for matches were checked individually at the pinned database commit.
+
+Python matches introduced open P6-13 (critical), P6-14 (high) and P6-15
+(medium). These are locked-version findings, with reachability unresolved.
+No waivers or dependency changes. The unchanged `check_risks` rejected P6-13.
+Root `bash scripts/ci.sh packages --cached` now exited 1, nine unit tests
+ran with one error in `test_offline_uses_running_interpreter` from that
+policy denial. No final package build followed. The isolated focused
+`test_package_risk_gate` also failed once on the real register, as its
+first assertion requires an acceptable baseline. No assertion changed.
+The prior runtime rebuild exercised unchanged application inputs only.
+
+Final N16 review. Both generation-checked OSV ZIPs matched published
+transfer checksums. The offline matcher read 27,478 PyPI and 234,876 npm
+documents. All 723 external pairs were looked up. Five Python affected
+records represented three package versions after alias reconciliation.
+No npm version matched. Forty-five Python outcomes spanning 13 pairs
+still need Git-range review. The three pinned GitHub projections agreed
+with OSV on severity and affected bounds. Modification timestamps differ.
+Four matcher tests passed, no skips. Two offline runs produced identical
+records.jsonl and summary.json. Ruff and final whitespace checks passed.
+**BLOCKED** under the existing policy. Release engineering owns P6-11,
+independent dependency review owns P6-12, backend security owns P6-13
+and P6-14, and reporting owns P6-15. No production pin or waiver.
+
+## N17 — Synthetic recovery and source handoff · 2026-12-28
+
+HEAD 15a1e08960baa7ca9aba5bc076949d29e85194f8 matches the reference.
+The recovery checks used the current working tree. The source manifest
+uses only the pinned commit. Pre-existing edits remain outside the ZIP.
+
+- From backend, ran `.venv/bin/python -m scripts.verify_backup` with a
+  temporary home, clean process environment, PostgreSQL 16 tools and
+  private Unix sockets. Initial restricted pg_ctl startup failed. Local
+  execution succeeded. The baseline discarded its destination before
+  restart. The extended drill passed a CLI dry run in 1.172 s and CLI
+  restore in 3.027 s wall time (1.804 s internal). One evidence link,
+  13 records and all 17 table checksums matched. Developer denied, head
+  allowed. Corrupt and incompatible archives rejected.
+- Second empty destination using scripts.recovery.load took 1.758 s
+  including setup and comparison. PostgreSQL restart and recheck took
+  0.307 s. The project, profile and two audit rows matched the source
+  snapshot exactly both times. The chain verified and every table digest
+  matched both times. The source alone gained one post-capture receipt.
+  Compose transport was substituted. No host reboot or live restore.
+- Backend tests/unit/test_backup.py passed 8 tests and CLI
+  tests/test_backup.py passed 9. Backend Ruff and mypy passed on
+  scripts/verify_backup.py. The four offline tests in
+  scripts/test_source_handoff.py passed, including synthetic marker,
+  file type and path rejection. No test skips or warnings reported.
+- Two runs of `python3 -B scripts/source_handoff.py` to new temporary
+  paths produced identical ZIPs (cmp and unzip -tqq passed). Existing
+  output was refused and remained unchanged. 424 files, 2,900,932 bytes,
+  three lockfiles and only four example environment files. See
+  [the allowlist and hashes](handoff/15a1e08.manifest.json).
+  Local historical review only. No publication or release gate change.
+
 ## N18 — Local candidate 02 · 2026-12-28
 
 Reference 15a1e08960baa7ca9aba5bc076949d29e85194f8. Local candidate

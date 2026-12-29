@@ -109,3 +109,32 @@ returns 503 with unavailable status. No telemetry leaves the installation.
 From backend, `.venv/bin/python -m scripts.verify_backup` runs the disposable
 drill with the installed sibling CLI environment. It replaces Compose dispatch
 with a local subprocess and exercises the real producer, CLI and PostgreSQL.
+
+### Checking persistence and handing off source
+
+The synthetic drill requires both locked Python environments and PostgreSQL
+server tools on PATH. Run with assertions enabled. The CLI drill discards its
+destination. A second empty PostgreSQL cluster loads the same validated rows
+through the recovery loader, restarts on a private Unix socket and checks all
+table digests, project and profile fields, audit rows and chain integrity again.
+Compare against the capture point. The backup receipt is written afterward
+and stays on the source. Neither destination is an installation to promote.
+
+Keep source review separate from disaster recovery. From the checkout root
+with the reviewed Git objects available, run the following in a private shell.
+
+```sh
+python3 -B scripts/test_source_handoff.py
+work=$(mktemp -d) && python3 -B scripts/source_handoff.py "$work/source.zip"
+```
+
+The [review manifest](handoff/15a1e08.manifest.json) is the exact allowlist.
+Verify the revision and archive SHA-256 against a trusted copy of the manifest.
+The builder reads Git blobs directly, checks regular file modes, paths and
+per-file hashes, then creates a new file exclusively. It never repacks a
+development archive. The manifest provides checksums, not a signature.
+Review the file list and content again before changing the pin. Pattern
+checks cannot identify every possible secret. This historical source subset
+omits the development seeder, local changes, installation data and generated
+evidence. Use it for review only. Do not install from it or share a backup,
+key, development archive or local environment alongside it.

@@ -14,8 +14,10 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from sqlalchemy import URL, create_engine, text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import Session
 
+from app.services.backup import Rows
 from scripts.verify_audit_release import ROOT, disposable_release
 
 LOCAL_TRANSPORT = """
@@ -137,6 +139,7 @@ async def diagnostics(head: str, dev: str) -> None:
 
     async with AsyncSessionLocal() as db:
         await AuditService.event(db, None, "maintenance.fixture", uuid4())
+        await AuditService.event(db, None, "maintenance.fixture_review", uuid4())
         await db.commit()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://local") as client:
         path = "/api/v1/admin/readiness"
@@ -164,6 +167,47 @@ async def diagnostics(head: str, dev: str) -> None:
     )
 
 
+async def read_snapshot(url: URL) -> Rows:
+    """Use a new connection each time, including after the destination restart."""
+    from app.services.audit import AuditService
+    from app.services.backup import snapshot
+
+    engine = create_async_engine(url)
+    try:
+        async with AsyncSession(engine) as db:
+            await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+            assert await db.scalar(text("SHOW listen_addresses")) == ""
+            rows = await snapshot(db, capture=True)
+            chain = await AuditService.verify_chain(db)
+            assert chain.status == "valid" and chain.checked == len(rows["audit_logs"])
+            return rows
+    finally:
+        await engine.dispose()
+
+
+def restart_drill(source: Rows, rows: Rows) -> None:
+    from app.services.backup import manifest
+    from scripts.recovery import load
+
+    start = time.monotonic()
+    with TemporaryDirectory(dir="/tmp", prefix="n17_") as directory:
+        target = Path(directory)
+        with disposable_release(target) as (url, run):
+            assert not any(asyncio.run(read_snapshot(url)).values())
+            assert asyncio.run(load(url, rows)) == 1
+            for stage in ("restored", "restarted"):
+                if stage == "restarted":
+                    start = time.monotonic()
+                    run("pg_ctl", "-w", "-t", "25", "-l", str(target / "log"), "restart")
+                actual = asyncio.run(read_snapshot(url))
+                assert actual["projects"] == source["projects"]
+                assert actual["scan_profiles"] == source["scan_profiles"]
+                assert actual["audit_logs"] == source["audit_logs"]
+                assert manifest(actual) == manifest(source)
+                print(f"PASS {stage} project, profile, audit chain and all tables "
+                      f"in {time.monotonic() - start:.3f} seconds")
+
+
 def verify(work: Path) -> None:
     from app.services.backup import encode, manifest, unpack
 
@@ -175,6 +219,8 @@ def verify(work: Path) -> None:
         )
         head, dev = seed(url)
         asyncio.run(diagnostics(head, dev))
+        source = asyncio.run(read_snapshot(url))
+        assert len(source["projects"]) == 1 and len(source["audit_logs"]) == 2
         key = secrets.token_bytes(32)
         archive = work / "fixture.aegis"
         keyfile = work / "key"
@@ -197,6 +243,11 @@ def verify(work: Path) -> None:
         blob = archive.read_bytes()
         assert json.loads(result.stdout)["sha256"] == hashlib.sha256(blob).hexdigest()
         rows = unpack(blob, key)
+        assert source == rows
+        # The export receipt is committed after capture and belongs only to the source.
+        after = asyncio.run(read_snapshot(url))
+        assert len(after["audit_logs"]) == 3
+        assert sum(r["action"] == "maintenance.backup_created" for r in after["audit_logs"]) == 1
         assert b"omitted-canary" not in encode(rows) and head.encode() not in encode(rows)
         assert len(rows["import_observations"]) == len(rows["scan_profiles"]) == 1
         assert rows["scan_profiles"][0]["concurrency"] == 3
@@ -228,6 +279,7 @@ def verify(work: Path) -> None:
         report["sha256"],
     )
     print({k: len(v) for k, v in rows.items() if v})
+    restart_drill(source, rows)
     for bad in (blob[:-1], b"AEGIS-P3-2" + blob[10:]):
         archive.write_bytes(bad)
         rejected = subprocess.run(
